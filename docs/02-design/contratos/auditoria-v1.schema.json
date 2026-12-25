@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/higerotech/vanaheim/docs/02-design/contratos/auditoria-v1.schema.json",
+  "title": "Evento de auditoría de Vanaheim, versión 1 (US-023, RNF-104, RNF-109)",
+  "description": "Un evento por decisión, aceptada o rechazada. acciones y energia lo escriben en journald como campos nativos (VANAHEIM_CLASE=confidencial y MESSAGE con este JSON). Gná lo lleva a Loki con {host=\"vanaheim\", servicio, clase=\"confidencial\"}, que lo retiene 400 días. Nunca contiene el PIN, su hash, una llave ni el token (AC-232).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "ts", "solicitud", "evento", "origen"],
+  "properties": {
+    "v": { "const": 1 },
+    "ts": { "type": "string", "format": "date-time", "description": "UTC con milisegundos" },
+    "solicitud": { "type": "string", "format": "uuid" },
+    "evento": {
+      "enum": [
+        "solicitada", "aceptada", "ejecutada", "fallida",
+        "rechazada_fuera_de_lista", "rechazada_estado", "rechazada_enfriamiento", "rechazada_origen",
+        "pin_incorrecto", "bloqueo_iniciado", "bloqueo_activo", "confirmacion_caducada", "cancelada",
+        "pin_cambiado", "encendido_automatico"
+      ]
+    },
+    "origen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tipo"],
+      "properties": {
+        "tipo": { "enum": ["consola", "ssh", "automatico_tras_apagon", "administracion"] },
+        "huella": { "type": "string", "pattern": "^SHA256:[A-Za-z0-9+/]{43}$", "description": "Huella de la llave, solo en ssh; sacada del journal de sshd" },
+        "ip": { "type": "string", "description": "IP de la sesión ssh, de logind" },
+        "uid": { "type": "integer" }
+      }
+    },
+    "accion": { "type": "string", "maxLength": 40 },
+    "destino": { "type": "string", "maxLength": 80, "description": "host/id de la lista cerrada" },
+    "resultado": { "enum": ["ok", "error", "sin_respuesta", "no_cambio_led"] },
+    "duracion_ms": { "type": "integer", "minimum": 0 },
+    "fallos_seguidos": { "type": "integer", "minimum": 0, "description": "Solo en pin_incorrecto" },
+    "bloqueo_hasta": { "type": "string", "format": "date-time", "description": "Solo en bloqueo_iniciado y bloqueo_activo" },
+    "detalle": { "type": "string", "maxLength": 200 }
+  }
+}

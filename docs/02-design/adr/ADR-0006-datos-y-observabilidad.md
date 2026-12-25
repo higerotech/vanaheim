@@ -1,0 +1,119 @@
+# ADR-0006: Datos y observabilidad: puertas mínimas hacia Mimir y Loki, Gná ligero y SQLite en la SD
+
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
+* **Fecha:** 2026-12-25
+* **Decisores:** Jeremi
+* **Fase AI-DLC:** 02-design
+* **Versión:** 1.0.0
+* **ID:** ADR-0006
+* **Supersede / Superseded-by:** —
+* **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
+* **Requisitos:** US-003 (AC-020 a AC-024), US-013 (AC-131), AC-234, RNF-002, RNF-005, RNF-104, RNF-108, RNF-109,
+  Urd RF09 y RNF03, THR-007, THR-009
+
+## Contexto
+
+Infraestructura de Yggdrasil observada en midgard el 2026-12-25:
+
+- **Mimir (Prometheus 3.14):** sin puertos publicados y con `--web.enable-lifecycle`. Quien lo alcance puede apagarlo
+  con `POST /-/quit`.
+- **Loki:** recibe a nidavellir por `loki-puerta`, un socat que solo admite un rango de origen
+  (`LOKI_EMISORES=192.0.2.2/32`) y reenvía toda la API de Loki, lectura incluida. Retiene 90 días.
+- **Nornas** sirve el resumen v2 en `192.0.2.1:1880/hlidskjalf/resumen`, con token.
+- **Alertmanager** y **Sleipnir** sin puertos publicados (ver ADR-0004).
+- **En nidavellir, Gná es Grafana Alloy,** con `mem_limit` de 256 MB. Solo él supera el presupuesto completo del Pi.
+
+Los requisitos piden:
+
+- gráficas de la última hora de Mimir en Vör (AC-131);
+- las métricas de cada servicio en Mimir (AC-021);
+- los eventos y la auditoría en Loki, con 400 días para la auditoría y para los eventos confidenciales (AC-234 y la
+  clasificación de datos);
+- reanudar sin pérdida si Loki cae (AC-234);
+- 50 MB al día o menos de escrituras en la SD (AC-013).
+
+## Decisión
+
+1. **Puerta de Vanaheim en midgard:** un nginx en el compose de yggdrasil, con `read_only`, `cap_drop: ALL`, 32 MB y
+   el digest fijado. Tiene dos servidores, y los dos admiten solo a `192.0.2.171`:
+
+   | Escucha | Admite | Hacia | Todo lo demás |
+   |---|---|---|---|
+   | `192.0.2.1:9090` | `GET /api/v1/query` y `GET /api/v1/query_range` | `mimir:9090` | 403 |
+   | `192.0.2.1:3101` | `POST /loki/api/v1/push`, con cuerpo de 1 MB como máximo | `loki:3100` | 403 |
+
+   Desde la red, el Pi **lee Mimir sin poder apagarlo** y **escribe en Loki sin poder leerlo**. Así, un Pi
+   comprometido no saca de Loki los eventos de puertas ni la auditoría (MU-008). La `loki-puerta` de nidavellir no se
+   toca.
+2. **Etiquetas de Loki**, de cardinalidad baja y fija:
+   - `host="vanaheim"`;
+   - `servicio`: `acciones`, `energia`, `urd`, `vanaheimd` o `radio`;
+   - `clase`: `publica`, `interna` o `confidencial`, según la clasificación de datos.
+
+   El detalle va en el cuerpo JSON de cada línea, nunca en etiquetas.
+3. **Retención por flujo en Loki:** `retention_stream` con `{host="vanaheim", clase="confidencial"}` a 9600 h (400
+   días). El resto sigue en 90 días. Es la auditoría y, cuando lleguen, los eventos de puertas y movimiento.
+4. **Gná del Pi:** un binario de Rust de unos 5 MB que:
+   - sigue el journal de las unidades `vanaheim-*` y `urd`;
+   - toma solo los registros con el campo `VANAHEIM_CLASE`, que los servicios escriben con `sd_journal` nativo;
+   - los envía a Loki por lotes, cada 5 s o cada 500 líneas;
+   - guarda su **cursor de journald** en `/var/lib/vanaheim-gna/cursor` solo tras un envío confirmado.
+
+   Si Loki o midgard caen, los eventos esperan en el journal persistente (ADR-0003) y Gná reanuda desde el cursor
+   (AC-234). Se reutiliza el nombre Gná porque cumple el mismo papel que en nidavellir.
+5. **Métricas:** cada servicio publica `/metrics` en su puerto (9472 a 9476), y el cortafuegos del Pi solo deja entrar
+   a midgard. En yggdrasil se añaden:
+   - los objetivos de Prometheus con `host="vanaheim"`;
+   - una alerta de servicio caído por puerto, a los 5 min (AC-022), con pruebas de promtool probadas contra el Mimir
+     real.
+
+   El catálogo de métricas está en [contratos/metricas.md](../contratos/metricas.md).
+6. **Lecturas de `vanaheimd`:**
+   - **Resumen de Hlidskjalf:** el token vive en `/etc/vanaheim/hlidskjalf.token`, de `root:vanaheim` con modo 640.
+     Se pide cada 5 s con 3 s de plazo, y si el resumen tiene más de 60 s o no responde, se marca la antigüedad
+     (AC-111 y RNF-108). Se valida contra el esquema v2 de yggdrasil
+     (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`).
+   - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
+     sesiones.
+7. **SQLite de Urd en la SD:**
+   - modo WAL, `synchronous=NORMAL` y una escritura por minuto (Urd RNF03);
+   - 400 días de muestras por minuto son unas 576 000 filas, del orden de 40 MB. Una purga diaria borra lo que pase de
+     400 días;
+   - **respaldo nocturno:** `VACUUM INTO` a un fichero temporal en `/var/lib/urd/respaldo/`, que se envía por ssh a
+     midgard con una llave propia de Urd y comando forzado `rrsync -wo <directorio de respaldos de Vanaheim en el
+     NAS>`. Esa llave solo puede escribir en ese directorio. Se queda la última copia local y el NAS guarda 30 noches.
+8. **Presupuesto de escritura en la SD (AC-013), estimado:**
+
+   | Fuente | Cálculo | Al día |
+   |---|---|---|
+   | journald | Tope de 64 MB y rotación; Vanaheim escribe eventos, no trazas | menos de 10 MB |
+   | SQLite de Urd | 1440 escrituras con WAL y checkpoint (unos 8 KB cada una) | unos 12 MB |
+   | Respaldo nocturno | Una copia de unos 40 MB, sobrescrita | unos 40 MB, **una vez** |
+   | Estado de acciones y cursor de Gná | Unos pocos KB | menos de 1 MB |
+
+   El respaldo diario solo agota el presupuesto si se hace en la SD. Por eso **`VACUUM INTO` escribe en `/run`**
+   (tmpfs), que tiene 450 MB de RAM libres, y de ahí se envía. El total queda en unos 25 MB al día. Se mide en el
+   primer Bolt de R1.
+
+## Alternativas consideradas
+
+| Opción | Pros | Contras | Riesgo de seguridad |
+|---|---|---|---|
+| **nginx con rutas permitidas y Gná propio** (elegida) | Lectura y escritura separadas; Mimir no se puede apagar desde el Pi; poco consumo | Un contenedor más en midgard y un binario más en el Pi | Bajo |
+| socat como `loki-puerta` | Patrón ya revisado en yggdrasil | Expone `/-/quit` de Mimir y la lectura de Loki | Alto para Mimir |
+| Alloy en el Pi | El mismo Gná que en nidavellir | 256 MB: no cabe en el presupuesto de 150 MB | — |
+| Cada servicio envía a Loki directamente | Sin Gná | Cada servicio tendría que guardar lo pendiente; se perderían eventos si el proceso cae | Medio para la auditoría |
+| Historia propia de Vör en SQLite | Sin depender de Mimir | Duplica Mimir y escribe en la SD; descartado en el Gate 0 | — |
+
+## Consecuencias
+
+- **Positivas:**
+  - La auditoría y los eventos confidenciales viven 400 días en Loki y no se leen desde el Pi.
+  - El Pi escribe poco en la SD.
+  - Si midgard cae, nada se pierde: queda en el journal.
+- **Negativas / deuda asumida:**
+  - Tres cambios en yggdrasil, que van con su issue y su PR allí: la puerta, la retención por flujo y los objetivos y
+    alertas.
+  - Gná es un componente propio que mantener.
+- **Impacto en el threat model:** cubre THR-007 (lectura de la auditoría), THR-009 (resumen falso o caído), THR-013
+  (abuso de la API de Mimir) y THR-014 (lectura de Loki desde la LAN).

@@ -1,0 +1,85 @@
+# ADR-0002: Procesos separados por privilegio y sockets Unix con SO_PEERCRED
+
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
+* **Fecha:** 2026-12-25
+* **Decisores:** Jeremi
+* **Fase AI-DLC:** 02-design
+* **Versión:** 1.0.0
+* **ID:** ADR-0002
+* **Supersede / Superseded-by:** —
+* **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
+* **Requisitos:** AC-006, AC-142, AC-153, AC-205, AC-215, AC-442, RNF-101, RNF-106, RNF-107, THR-003, THR-004, THR-005
+
+## Contexto
+
+Vör corre a la vez en la consola física, donde cualquiera con el teclado la usa, y en sesiones ssh de Jeremi. Los
+requisitos exigen varias cosas:
+
+- que el proceso de Vör de la consola no pueda leer el hash del PIN (AC-215);
+- que solo el servicio de energía toque los pines (AC-006 y AC-442);
+- que solo el de acciones tenga las llaves ssh (AC-006);
+- que varias sesiones de Vör convivan sin estorbarse (AC-153).
+
+Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más sensible.
+
+## Decisión
+
+1. **Un proceso por capacidad sensible, cada uno con su usuario de sistema** (ver la tabla de contenedores en
+   [architecture.md](../architecture.md)):
+   - `vor`: la TUI;
+   - `vanaheim`: el núcleo, con el token de Hlidskjalf;
+   - `vanaheim-acciones`: el PIN, las llaves y la auditoría;
+   - `vanaheim-energia`: los pines GPIO;
+   - `urd`: el puerto serie;
+   - `vanaheim-gna`: la lectura del journal.
+2. **Comunicación local por sockets Unix** en `/run/vanaheim/` (`RuntimeDirectory=` de systemd), con JSON por líneas
+   y un tamaño máximo de 8 KiB por mensaje ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
+   - lee el uid y el pid del cliente con `SO_PEERCRED`, que da el kernel y el cliente no puede falsificar;
+   - decide con permisos de grupo y una lista de uids:
+
+     | Socket | Modo | Grupo | uids admitidos |
+     |---|---|---|---|
+     | `estado.sock` | 0660 | `vanaheim-lectura` | `vor` y `jalcala` |
+     | `acciones.sock` | 0660 | `vanaheim-actores` | `vor` y `jalcala` |
+     | `energia.sock` | 0600 | dueño `vanaheim-energia` | además, solo el uid de `vanaheim-acciones` (doble comprobación) |
+
+3. **El origen de una acción lo decide `acciones`, nunca Vör.** El uid `vor` es la consola: pide PIN. Un uid de
+   `vanaheim-actores` con una sesión de logind de tipo remoto, cuyo líder es `sshd`, es ssh: no pide PIN (AC-205). La
+   huella de la llave se saca del evento `Accepted publickey` de sshd en el journal, por el pid del líder de la sesión.
+   No se lee de una variable de entorno, que el cliente podría fijar. Cualquier otro caso se rechaza y se audita.
+4. **Endurecimiento de systemd en cada servicio:**
+   - `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes` y `PrivateTmp=yes`;
+   - `CapabilityBoundingSet=` vacío, salvo que el sondeo necesite `CAP_NET_RAW`. Se evita fijando
+     `net.ipv4.ping_group_range` al grupo de `vanaheim`;
+   - `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `SystemCallFilter=@system-service`;
+   - `ReadWritePaths=` limitado a su directorio de `/var/lib`, `MemoryMax=` según la tabla y `Restart=on-failure`;
+   - `DevicePolicy=closed` con `DeviceAllow=`: `/dev/gpiochip0` solo para energía y `/dev/urd` solo para urd.
+5. **Vör es un cliente fino:** no abre conexiones de red ni lee ficheros de configuración sensibles. Recibe el estado
+   por el socket cada 5 s (el núcleo empuja) y dibuja. Así, varias sesiones no multiplican las consultas a Yggdrasil:
+   el núcleo consulta una vez para todas (AC-153).
+6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
+   el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
+   modo 600 (AC-241), y rechaza los PIN triviales (AC-243).
+
+## Alternativas consideradas
+
+| Opción | Pros | Contras | Riesgo de seguridad |
+|---|---|---|---|
+| **Procesos separados con sockets Unix** (elegida) | Mínimo privilegio verificable por el kernel; cada pieza se reinicia por separado | Más unidades y un protocolo IPC que mantener | Bajo |
+| Un solo daemon privilegiado con Vör como cliente | Menos piezas | El PIN, las llaves y el GPIO en el mismo proceso: un fallo en uno da los tres | Medio |
+| Un binario Vör con setuid o capacidades | Sin IPC | El proceso de la consola tendría el hash y las llaves; incumple AC-215 | Alto |
+| D-Bus con polkit | Estándar de escritorio | Más pesado; polkit añade una política más que auditar | Bajo, con más complejidad |
+| HTTP en localhost | Fácil de depurar | Sin uid del cliente: haría falta un token, que sería otro secreto | Medio |
+
+## Consecuencias
+
+- **Positivas:**
+  - Si alguien escapa de Vör en la consola, solo obtiene el usuario `vor`: sin hash, sin llaves y sin GPIO.
+  - La política de origen es una función pura del uid, la sesión y el tty, fácil de probar con casos de tabla.
+- **Negativas / deuda asumida:**
+  - El protocolo IPC se versiona (`v: 1`). Un cambio incompatible exige instalar todos los binarios a la vez, y el
+    instalador lo hace porque reemplaza la versión completa.
+  - La huella de la llave depende del formato del log de sshd. Hay una prueba de contrato contra la versión de
+    OpenSSH del Pi, y si el formato cambia, el origen queda como `ssh (huella desconocida)` y se avisa.
+- **Impacto en el threat model:** cubre THR-003, THR-004, THR-005, THR-010 (suplantar a Vör en un socket) y THR-017
+  (huella falsificada en la auditoría).

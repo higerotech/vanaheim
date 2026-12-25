@@ -1,0 +1,58 @@
+# Lista cerrada de acciones de Vanaheim: ejemplo versionado (ADR-0004).
+#
+# La instalación real vive en /etc/vanaheim/lista-cerrada.yaml, de root y con modo 644, en el Pi y en cada host. El
+# instalador la genera desde este fichero y desde los datos de la instalación, que no van al repo. vanaheim-orden la
+# lee en cada orden; acciones, al arrancar y con SIGHUP.
+#
+# Reglas:
+# - Una petición solo elige una entrada por su clave (`id`): el nombre del contenedor o de la unidad sale de aquí,
+#   nunca de la petición.
+# - `destructiva: true` aplica el enfriamiento de 1 min por host (AC-222) y la confirmación reforzada (AC-220).
+#   Todo lo de midgard es reforzado, porque midgard es el router.
+# - No entran: docker.service (reiniciaría todos los contenedores), andvari-openbao (al reiniciar se sella y pide la
+#   clave de desellado) ni nada que no vigile Thor o Yggdrasil.
+version: 1
+
+hosts:
+  midgard:
+    direccion: 192.0.2.1           # RFC 5737; la real, en la instalación
+    confirmacion: reforzada        # AC-220: cualquier reinicio sobre midgard
+    aviso: "midgard es el router: la casa y esta sesión ssh se quedarán sin red un momento"   # AC-221
+    contenedores:
+      - {id: loki,         nombre: yggdrasil-loki,         destructiva: false}
+      - {id: grafana,      nombre: yggdrasil-grafana,      destructiva: false}
+      - {id: nornas,       nombre: yggdrasil-node-red,     destructiva: false}
+      - {id: ratatosk,     nombre: yggdrasil-mosquitto,    destructiva: false}
+      - {id: gjallarhorn,  nombre: yggdrasil-alertmanager, destructiva: false}
+      - {id: mimir,        nombre: yggdrasil-prometheus,   destructiva: false}
+      - {id: sleipnir,     nombre: yggdrasil-throughput-probe, destructiva: false}
+    servicios:
+      - {id: wan-balancer, unidad: wan-balancer.service, destructiva: true}
+      - {id: pia-tunel,    unidad: pia-tunel.service,    destructiva: true}
+      - {id: dnsmasq,      unidad: dnsmasq.service,      destructiva: true}   # corta DNS y DHCP de 1 a 2 s
+      - {id: cd-receiver,  unidad: cd-receiver.service,  destructiva: false}
+    silencios:
+      duraciones: [1h, 4h, 24h]    # AC-201
+      alertmanager: yggdrasil-alertmanager
+    sleipnir:
+      contenedor: yggdrasil-throughput-probe
+      intervalo_minimo: 10m        # cada medida gasta datos de las WAN
+
+  nidavellir:
+    direccion: 192.0.2.2
+    confirmacion: simple
+    contenedores:
+      - {id: bragi,        nombre: bragi,           destructiva: false}
+      - {id: hive-api,     nombre: hive-api,        destructiva: false}
+      - {id: hive-portal,  nombre: hive-portal,     destructiva: false}
+      - {id: bifrost,      nombre: bifrost-nats,    destructiva: false}
+      - {id: hermod,       nombre: hermod-rabbitmq, destructiva: false}
+      - {id: gna,          nombre: yggdrasil-gna,   destructiva: false}
+    servicios:
+      - {id: cd-receiver,  unidad: cd-receiver.service, destructiva: false}
+
+# Energía (ADR-0005): no pasa por ssh; la ejecuta el servicio energia en el Pi. Encender es simple; el apagado
+# forzado y el reset son siempre destructivos y reforzados (AC-411 y AC-422).
+energia:
+  midgard:    {encender: true, apagado_forzado: true, reset: true, encendido_automatico: true}
+  nidavellir: {encender: true, apagado_forzado: true, reset: true, encendido_automatico: true}

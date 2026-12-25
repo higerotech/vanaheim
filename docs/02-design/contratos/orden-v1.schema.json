@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/higerotech/vanaheim/docs/02-design/contratos/orden-v1.schema.json",
+  "title": "Petición y respuesta de vanaheim-orden, versión 1 (ADR-0004)",
+  "description": "La petición llega por stdin del comando forzado: un único objeto JSON de 4 KiB como máximo, terminado en salto de línea. La respuesta sale por stdout con el mismo formato. Los campos desconocidos se rechazan.",
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+    "peticion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "orden", "solicitud"],
+      "properties": {
+        "v": { "const": 1 },
+        "solicitud": { "type": "string", "format": "uuid", "description": "Id de la solicitud en el Pi, para cruzar las dos auditorías" },
+        "origen": { "type": "string", "maxLength": 80, "description": "consola, ssh:SHA256:<huella> o automatico; solo se registra" },
+        "orden": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["tipo", "id"],
+              "properties": { "tipo": { "enum": ["reiniciar_contenedor", "reiniciar_servicio"] }, "id": { "$ref": "#/$defs/id" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["tipo", "alerta", "duracion"],
+              "properties": {
+                "tipo": { "const": "silenciar" },
+                "alerta": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+                "duracion": { "enum": ["1h", "4h", "24h"] }
+              }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["tipo", "silencio"],
+              "properties": { "tipo": { "const": "quitar_silencio" }, "silencio": { "type": "string", "format": "uuid" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["tipo"],
+              "properties": { "tipo": { "const": "medir_sleipnir" } }
+            }
+          ]
+        }
+      }
+    },
+    "respuesta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "solicitud", "ok", "duracion_ms"],
+      "properties": {
+        "v": { "const": 1 },
+        "solicitud": { "type": "string", "format": "uuid" },
+        "ok": { "type": "boolean" },
+        "rechazo": { "enum": ["fuera_de_lista", "formato", "enfriamiento", "silencio_ajeno", "alerta_inexistente", "plazo"], "description": "Solo si la orden no se ejecutó" },
+        "codigo": { "type": "integer", "description": "Código de salida del comando, si se ejecutó" },
+        "salida": { "type": "string", "maxLength": 1024, "description": "Primeras líneas de la salida, recortada; nunca el entorno" },
+        "silencio": { "type": "string", "format": "uuid", "description": "Id del silencio creado, en silenciar" },
+        "duracion_ms": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "oneOf": [ { "$ref": "#/$defs/peticion" }, { "$ref": "#/$defs/respuesta" } ]
+}

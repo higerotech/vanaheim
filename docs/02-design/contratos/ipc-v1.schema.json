@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/higerotech/vanaheim/docs/02-design/contratos/ipc-v1.schema.json",
+  "title": "Protocolo local de Vanaheim, versión 1 (ADR-0002)",
+  "description": "JSON por líneas sobre sockets Unix en /run/vanaheim/. Un mensaje por línea, 8 KiB como máximo; si se excede, se cierra la conexión. Todo mensaje lleva v=1 y tipo. Los campos desconocidos se rechazan. El servidor identifica al cliente por SO_PEERCRED, nunca por un campo del mensaje. estado.sock: vor a vanaheimd. acciones.sock: vor a acciones. energia.sock: acciones a energia. energia publica además su estado en /run/vanaheim/energia-estado.json (0644, tmpfs, renombrado atómico cada segundo), que vanaheimd lee para Vör.",
+  "$defs": {
+    "base": { "type": "object", "required": ["v", "tipo"], "properties": { "v": { "const": 1 }, "tipo": { "type": "string" } } },
+    "uuid": { "type": "string", "format": "uuid" },
+    "severidad": { "enum": ["normal", "aviso", "degradada", "critica", "sin_datos"], "description": "Vör la muestra con color y con texto o símbolo (RNF-006)" },
+    "item": {
+      "type": "object", "additionalProperties": false, "required": ["id", "nombre", "severidad"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "nombre": { "type": "string", "maxLength": 60 },
+        "severidad": { "$ref": "#/$defs/severidad" },
+        "texto": { "type": "string", "maxLength": 120 },
+        "edad_s": { "type": "integer", "minimum": 0, "description": "Antigüedad del dato; Vör atenúa si supera el umbral (AC-111)" }
+      }
+    },
+
+    "suscribir": {
+      "description": "vor a vanaheimd: pide el estado; el servidor responde con estado y empuja uno nuevo cada 5 s",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "properties": { "v": true, "tipo": { "const": "suscribir" } }, "additionalProperties": false
+    },
+    "estado": {
+      "description": "vanaheimd a vor",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["estado_global", "fuentes", "bloques", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "estado" },
+        "version": { "type": "string", "description": "versión y commit instalados (AC-007)" },
+        "estado_global": { "$ref": "#/$defs/severidad" },
+        "cabecera": { "type": "string", "maxLength": 120, "description": "p. ej. «midgard no responde (sondeo local)» (AC-121, AC-122)" },
+        "fuentes": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "resumen": { "type": "object", "properties": { "ok": { "type": "boolean" }, "edad_s": { "type": "integer" } }, "additionalProperties": false },
+            "mimir": { "type": "object", "properties": { "ok": { "type": "boolean" } }, "additionalProperties": false },
+            "sondeo": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+          }
+        },
+        "bloques": {
+          "type": "object", "additionalProperties": false, "required": ["red", "nodos", "alertas", "sensores"],
+          "properties": {
+            "red": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "nodos": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "alertas": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+            "sensores": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+          }
+        }
+      }
+    },
+    "detalle": {
+      "description": "vor a vanaheimd: abre el detalle de un elemento; la respuesta incluye una serie de la última hora de Mimir (AC-131)",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["id"], "additionalProperties": false,
+      "properties": { "v": true, "tipo": { "const": "detalle" }, "id": { "type": "string", "maxLength": 80 } }
+    },
+    "serie": {
+      "description": "vanaheimd a vor",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["id"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "serie" }, "id": { "type": "string" },
+        "unidad": { "type": "string", "maxLength": 16 },
+        "puntos": { "type": "array", "maxItems": 240, "items": { "type": "array", "prefixItems": [ { "type": "integer" }, { "type": "number" } ], "minItems": 2, "maxItems": 2 } },
+        "error": { "enum": ["mimir_sin_responder", "sin_datos"] }
+      }
+    },
+
+    "ofertas": {
+      "description": "vor a acciones (sin campos): ¿qué acciones admite cada elemento? La respuesta repite el tipo con la lista",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "ofertas" },
+        "acciones": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["accion", "destino", "confirmacion"],
+            "properties": {
+              "accion": { "enum": ["reiniciar_contenedor", "reiniciar_servicio", "silenciar", "quitar_silencio", "medir_sleipnir", "encender", "apagado_forzado", "reset"] },
+              "destino": { "type": "string", "maxLength": 80 },
+              "confirmacion": { "enum": ["simple", "reforzada"] },
+              "disponible": { "type": "boolean" },
+              "motivo": { "type": "string", "maxLength": 120, "description": "Por qué no está disponible: LED encendido, enfriamiento, sin PIN fijado (AC-242)…" }
+            }
+          }
+        }
+      }
+    },
+    "solicitar": {
+      "description": "vor a acciones",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["accion", "destino"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "solicitar" },
+        "accion": { "type": "string", "maxLength": 40 },
+        "destino": { "type": "string", "maxLength": 80 },
+        "duracion": { "enum": ["1h", "4h", "24h"], "description": "Solo para silenciar" }
+      }
+    },
+    "pide_pin": {
+      "description": "acciones a vor: solo si el origen es la consola (AC-210)",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud"], "additionalProperties": false,
+      "properties": { "v": true, "tipo": { "const": "pide_pin" }, "solicitud": { "$ref": "#/$defs/uuid" } }
+    },
+    "pin": {
+      "description": "vor a acciones. El PIN viaja solo por el socket local y acciones lo borra de memoria tras verificarlo; nunca se registra (AC-232)",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud", "pin"], "additionalProperties": false,
+      "properties": { "v": true, "tipo": { "const": "pin" }, "solicitud": { "$ref": "#/$defs/uuid" }, "pin": { "type": "string", "pattern": "^[0-9]{6,12}$" } }
+    },
+    "pide_confirmacion": {
+      "description": "acciones a vor",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud", "modo", "caduca_s"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "pide_confirmacion" }, "solicitud": { "$ref": "#/$defs/uuid" },
+        "modo": { "enum": ["simple", "reforzada"] },
+        "texto_esperado": { "type": "string", "maxLength": 32, "description": "En reforzada, el nombre del host (AC-220)" },
+        "aviso": { "type": "string", "maxLength": 160, "description": "p. ej. que midgard es el router (AC-221)" },
+        "caduca_s": { "const": 30 }
+      }
+    },
+    "confirmar": {
+      "description": "vor a acciones",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud"], "additionalProperties": false,
+      "properties": { "v": true, "tipo": { "enum": ["confirmar", "cancelar"] }, "solicitud": { "$ref": "#/$defs/uuid" }, "texto": { "type": "string", "maxLength": 32 } }
+    },
+    "rechazo": {
+      "description": "acciones a vor",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["motivo"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "rechazo" }, "solicitud": { "$ref": "#/$defs/uuid" },
+        "motivo": { "enum": ["fuera_de_lista", "estado_no_admite", "enfriamiento", "pin_incorrecto", "bloqueado", "sin_pin_fijado", "origen_no_admitido", "confirmacion_incorrecta", "caducada", "ocupado"] },
+        "bloqueo_hasta": { "type": "string", "format": "date-time" }
+      }
+    },
+    "resultado": {
+      "description": "acciones a vor (AC-200: 30 s o menos; AC-206: «no se pudo» en 15 s o menos)",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud", "ok", "duracion_ms"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "resultado" }, "solicitud": { "$ref": "#/$defs/uuid" },
+        "ok": { "type": "boolean" }, "detalle": { "type": "string", "maxLength": 200 }, "duracion_ms": { "type": "integer" }
+      }
+    },
+    "ultimas": {
+      "description": "vor a acciones: las 20 últimas acciones (AC-235); la respuesta repite el tipo con los eventos de auditoría-v1",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "additionalProperties": false,
+      "properties": { "v": true, "tipo": { "const": "ultimas" }, "eventos": { "type": "array", "maxItems": 20 } }
+    },
+
+    "pulso": {
+      "description": "acciones a energia: un pulso ya autorizado. energia vuelve a comprobar el estado del host y el enfriamiento",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud", "host", "pulso"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "pulso" }, "solicitud": { "$ref": "#/$defs/uuid" },
+        "host": { "enum": ["midgard", "nidavellir"] },
+        "pulso": { "enum": ["encender", "apagado_forzado", "reset"], "description": "La duración la fija el binario (500, 6500 y 200 ms), no el mensaje" }
+      }
+    },
+    "pulso_resultado": {
+      "description": "energia a acciones",
+      "allOf": [ { "$ref": "#/$defs/base" } ],
+      "required": ["solicitud", "ok"], "additionalProperties": false,
+      "properties": {
+        "v": true, "tipo": { "const": "pulso_resultado" }, "solicitud": { "$ref": "#/$defs/uuid" },
+        "ok": { "type": "boolean" },
+        "estado_final": { "enum": ["encendido", "apagado", "suspendido", "desconocido", "sin_lectura"] },
+        "motivo": { "enum": ["estado_no_admite", "enfriamiento", "no_cambio_led", "sin_lectura"] },
+        "pulso_ms": { "type": "integer", "description": "Duración real medida del contacto cerrado" }
+      }
+    }
+  }
+}
