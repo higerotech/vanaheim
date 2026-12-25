@@ -1,0 +1,94 @@
+# Fuente de verdad de IDs y trazabilidad del Gate 0 de Vanaheim.
+# Los PRD de docs/01-requirements/*.md se derivan de este fichero.
+# Etapa actual: P1 (definición del problema) -> checkpoint CP-0.1.
+version: 0.0.1
+fecha: 2026-12-25
+director: Jeremi
+
+vision: >-
+  Una Raspberry Pi 3B junto a midgard, en el UPS, es el centro de control y captura del mundo físico de la casa.
+  Vör junta en una pantalla de terminal internet, nodos, servicios, alertas y sensores, sin depender de midgard
+  para saber si midgard cayó, y permite actuar con PIN en la consola y con llave por ssh. Capta el tanque (Urd),
+  los sensores de 433 MHz y el estado de la radio. Todo publica en Mimir y Loki.
+vision_confirmada: {por: Jeremi, fecha: 2026-12-25}
+
+problema:
+  enunciado: >-
+    Como administrador de la casa, tengo dificultad para saber qué falla y actuar sobre ello, porque el estado
+    está repartido entre la tablet, Grafana, los avisos de ntfy y sesiones ssh desde el PC. Además, los hosts no
+    vuelven solos tras un apagón que agota el UPS, y no hay medida del mundo físico (agua, clima, puertas). Eso
+    resulta en diagnósticos lentos, visitas físicas para pulsar botones y eventos de la casa de los que me entero
+    por casualidad.
+  quien_sufre: Jeremi (administrador); la familia, de forma indirecta, cuando falta internet, agua o un servicio
+  situacion: >-
+    Casa con dos WAN, midgard como router y nidavellir como servidor, los dos en un UPS de 1200 VA desde el
+    2026-12-05. Ya existen Yggdrasil (Mimir, Gjallarhorn, Hlidskjalf en la tablet) y avisos por ntfy.
+  costo_actual: '<TODO: confirmar> minutos por diagnóstico y por visita física; sin medir'
+  evidencia:
+    - {fuente: 'Mimir, ALERTS CorrienteCaida en 90 días (consulta del 2026-12-25)', dato: '2 apagones, 55 min con la alerta disparada', tipo: hecho}
+    - {fuente: 'journalctl --list-boots en midgard y nidavellir (2026-12-25)', dato: '12 arranques de cada host entre el 2026-10-15 y el 2026-12-24, por apagones, mantenimiento y actualizaciones', tipo: hecho}
+    - {fuente: 'Jeremi (AskUserQuestion, 2026-12-25)', dato: 'midgard y nidavellir no arrancan solos al volver la corriente: hay que pulsar el botón', tipo: hecho}
+    - {fuente: Jeremi (2026-12-25), dato: 'cuatro problemas: vista dispersa, recuperación tras apagón, actuar sin PC y ceguera física', tipo: hecho}
+    - {fuente: 'Urd Gate 0 (v0.1.0)', dato: 'el suministro de agua de la calle es intermitente y hoy no se sabe cuándo llega ni cuánta queda', tipo: hecho}
+    - {fuente: supuesto, dato: 'el tiempo de diagnóstico actual es de varios minutos, porque obliga a abrir 2 o 3 herramientas', tipo: hipotesis}
+  causa_raiz:
+    sintoma: Diagnosticar y recuperar la casa exige herramientas dispersas y presencia física
+    cadena:
+      - Yggdrasil se diseñó para observar (tablero de pared y avisos), no para operar
+      - Las acciones (reiniciar, silenciar, encender) solo existen como comandos ssh desde un PC
+      - Encender un host solo se puede hacer con su botón físico, sin control remoto ni Wake-on-LAN configurado
+      - No hay un nodo de captura para sensores físicos; Urd iba a colgar del router
+    causa: Falta un nodo de control, en el UPS y con acceso físico a los hosts, que una la vista, la acción y la captura del mundo físico
+  jtbd: >-
+    Cuando algo falla en la casa (internet, un host, un servicio, el agua), quiero verlo y corregirlo desde una
+    sola pantalla, sin PC ni visita física, para recuperar el servicio rápido y saber qué pasa en el mundo físico.
+  metrica_exito:
+    principal:
+      nombre: Tiempo hasta diagnóstico (abrir Vör → saber qué falla y dónde)
+      linea_base: null
+      meta: 30 s [SUPUESTO]
+      plazo: Al cerrar F1
+      instrumento: Cronometraje en 5 incidentes reales o simulados, antes (herramientas actuales) y después (Vör)
+    secundarias:
+      - {nombre: Tiempo de recuperación de un host apagado o colgado, linea_base: null, meta: '10 min sin presencia física [SUPUESTO]', plazo: Al cerrar F4, instrumento: Desde la acción en Vör hasta Thor publicando del host}
+      - {nombre: Pasos por acción, linea_base: null, meta: '4 o menos, contando el PIN [SUPUESTO]', plazo: Al cerrar F2, instrumento: Recuento en la prueba de aceptación}
+      - {nombre: Sensores físicos con dato fresco, linea_base: 0, meta: 'todos los dados de alta, avisando en 15 min si callan [SUPUESTO]', plazo: Al cerrar F5, instrumento: Mimir}
+  alcance_negativo:
+    - Acceso desde fuera de la LAN (sin puertos abiertos)
+    - Actuadores domésticos (luces, cerraduras, bombas, válvulas)
+    - Wifi en el Pi y evaluación de wifi (el SDR no llega a 2,4 GHz)
+    - Transmitir por radio
+    - Zigbee, Z-Wave y Home Assistant
+    - Lectura del UPS por NUT, hasta conocer el modelo
+    - Reemplazar Hlidskjalf
+    - Videovigilancia (Fenrir)
+  impacto_si_no_se_resuelve: >-
+    Cada apagón largo exige que alguien vaya a pulsar los botones de midgard y nidavellir; mientras tanto, la casa
+    está sin internet. Los diagnósticos siguen dependiendo del PC, y Urd y los sensores no tienen dónde vivir
+    salvo en el router.
+
+registro:
+  supuestos:
+    - {id: SUP-001, texto: 'Las metas de las métricas (30 s, 10 min, 4 pasos, 15 min) son propuestas', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
+    - {id: SUP-002, texto: 'La auditoría se guarda 400 días, como los eventos', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
+    - {id: SUP-003, texto: 'El inventario de radio y los barridos se guardan 30 días', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
+    - {id: SUP-004, texto: 'Las placas base de midgard y nidavellir tienen conectores estándar de botón, reset y LED de encendido accesibles', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: true}
+  preguntas_abiertas:
+    - {id: PA-001, texto: 'Marca y modelo del UPS, para ver si admite NUT por USB', duenyo: Jeremi, bloqueante: false}
+    - {id: PA-002, texto: '¿Se acepta medir las líneas base (tiempo de diagnóstico y de recuperación) en el primer Bolt de F1 y F4?', duenyo: Jeremi, bloqueante: true}
+    - {id: PA-003, texto: 'Modelos de sensores de 433 MHz: salen del estudio de compatibilidad con rtl_433 en F5', duenyo: Jeremi, bloqueante: false}
+  decisiones:
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Nodo Vanaheim; app Vör; repo único con Urd fusionado y archivado'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Rust en todo el workspace (Vör, captura, GPIO)'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Acciones completas: PIN en la consola y llave por ssh'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Energía: encender, apagado forzado y reset de midgard y nidavellir'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'SDR RTL2832: sensores de 433 MHz, inventario, barrido y ADS-B; diseño para un segundo dongle'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Pi junto a midgard, en el UPS; nidavellir también en el UPS; enlace al tanque en un ADR'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Orden: F1 Vör de solo lectura, F2 acciones, F3 Urd, F4 energía, F5 sensores de 433 MHz, F6 evaluación de RF'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Eventos de puertas y movimiento retenidos 400 días'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'Monitor HDMI existente para la consola física'}
+
+checkpoints:
+  CP-0.1: {estado: pendiente, aprobado_por: null, fecha: null}
+  CP-0.2: {estado: pendiente, aprobado_por: null, fecha: null}
+  CP-0.3: {estado: pendiente, aprobado_por: null, fecha: null}

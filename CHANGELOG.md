@@ -14,3 +14,6 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   hacia `main`.
 - **Urd entra con su historia** bajo `urd/` (git subtree de `higerotech/urd` en `develop`, 5129e7c). Trae su
   Gate 0 cerrado (v0.1.0), el ADR-0001 del enlace y el contrato serie URD1. El repo `urd` se archiva.
+- **Gate 0, P0 y P1** (borrador): charter con la visión confirmada por Jeremi el 2026-12-25, glosario,
+  clasificación de datos (PIN y llaves como secretos; puertas y movimiento confidenciales, 400 días) y definición
+  del problema en `docs/01-requirements/vanaheim.yaml`.
