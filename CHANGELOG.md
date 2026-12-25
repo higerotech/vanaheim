@@ -8,6 +8,37 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+**Gate 1 aprobado por Jeremi**, que acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel del Pi) y RR-02
+(robo de la SD). El diseño de R1 a R4 separa los procesos por privilegio, actúa en los hosts con un comando forzado
+sin shell, protege los contactos de energía con varias capas y lleva el Mega al tanque por USB activo con aislador.
+La radio queda con un ADR preliminar.
+
+### Añadido
+
+- **Gate 1, diseño** (`docs/02-design/`):
+  - `architecture.md`: C4 Container y Component, la secuencia de una acción con PIN, los estados de energía de un
+    host, el ER de los datos persistentes, las clases del dominio y el presupuesto de recursos;
+  - `threat-model.md`: DFD con fronteras de confianza, STRIDE por elemento, 25 amenazas DREAD con su control,
+    patrones por amenaza y los riesgos residuales RR-01 y RR-02;
+  - ocho ADR:
+    - ADR-0001: placement edge y despliegue manual firmado;
+    - ADR-0002: procesos separados por privilegio;
+    - ADR-0003: plataforma del nodo;
+    - ADR-0004: acciones por ssh con `vanaheim-orden`;
+    - ADR-0005: energía por GPIO con optoacopladores;
+    - ADR-0006: datos y observabilidad;
+    - ADR-0007: enlace al tanque por USB activo;
+    - ADR-0008: radio, preliminar;
+  - contratos en `contratos/`: protocolo local, orden remota, lista cerrada, auditoría y métricas.
+- `.ai-dlc/state.yaml`, con el Gate 0 aprobado y el Gate 1 en revisión.
+
+### Cambiado
+
+- El ADR-0001 de Urd (Mega junto a midgard y sensores por Cat6) queda reemplazado por el ADR-0007 de Vanaheim, por
+  decisión de Jeremi del 2026-12-25.
+
 ## [0.1.0] - 2026-12-25
 
 **Gate 0 aprobado por Jeremi.** Vanaheim nace como centro de control y captura de la casa en una Raspberry Pi 3B, con
@@ -38,5 +69,6 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0

@@ -8,9 +8,9 @@ cosecha. Aquí entra lo que se mide del mundo físico: agua, clima, puertas, con
 
 | Pieza | Qué hace | Estado |
 |---|---|---|
-| **Vör** | Terminal tipo Glances con el estado de la casa: internet y red, nodos y servicios, alertas y sensores. Muestra datos por ssh y en la consola física, y permite acciones con PIN | Gate 0 aprobado (0.1.0) |
+| **Vör** | Terminal tipo Glances con el estado de la casa: internet y red, nodos y servicios, alertas y sensores. Muestra datos por ssh y en la consola física, y permite acciones con PIN | Gate 1 aprobado (0.2.0) |
 | **Urd** | Monitor del tanque de agua: Arduino Mega 2560 con HC-SR04 y DHT11 | Gate 0 cerrado (v0.1.0 en su repo), Gate 1 en curso |
-| **Energía** | Encendido, apagado forzado y reset de los hosts de la casa por GPIO, con optoacopladores | Gate 0 aprobado (0.1.0) |
+| **Energía** | Encendido, apagado forzado y reset de los hosts de la casa por GPIO, con optoacopladores | Gate 1 aprobado (0.2.0) |
 | **Radio** | Sensores de 433 MHz (clima, puertas, PIR) y evaluación de RF (inventario, barrido de espectro, ADS-B) con un SDR RTL2832 | Épica; requisitos en un incremento 0.1.x |
 
 Vör, sus servicios de captura y el control del GPIO se escriben en Rust, en un solo workspace de Cargo.
@@ -29,8 +29,8 @@ La documentación de cada fase está en `docs/`.
 `urd/` conserva el repo de Urd tal como estaba, con su historia. Sus documentos se irán integrando en las fases
 de Vanaheim.
 
-**Versión publicada:** `0.1.0` (2026-12-25), Gate 0 aprobado. Requisitos en `docs/01-requirements/`, que se derivan de
-`vanaheim.yaml` con `python tools/prd.py`.
+**Versión publicada:** `0.2.0` (2026-12-25), Gate 1 aprobado. Requisitos en `docs/01-requirements/`, que se derivan de
+`vanaheim.yaml` con `python tools/prd.py`; diseño, ADR y contratos en `docs/02-design/`.
 
 ## Ramas
 
