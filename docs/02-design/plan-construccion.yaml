@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.1
+version: 0.2.2
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -20,6 +20,16 @@ checkpoints:
     fecha: '2026-12-25'
     decisiones:
     - 'dry-run aprobado: cargar las 50 issues en Linear (HIG-271 a HIG-320), verificadas tras la carga'
+cambios:
+- fecha: '2026-12-25'
+  decidido_por: Jeremi
+  cambio: 'T-004 se divide: los ficheros de deploy quedan en T-004, sin dependencias, y la instalación pasa a T-007 (tras
+    T-003 y T-004). T-034 nueva en yggdrasil: Thor publica NRestarts, la mitad de AC-014 que ninguna tarea cubría. Toda tarea
+    con AC tiene pruebas protegidas (tests/aceptacion/<US>/** en vanaheim; las pruebas del árbol real en yggdrasil). Las tareas
+    Rust que dependían de T-004 dependen también de T-001. Rutas de yggdrasil corregidas contra su árbol (rules, docker-compose.yml,
+    nornas/hlidskjalf, sleipnir).'
+  carga: '2026-12-25: creadas HIG-321 (T-007) y HIG-322 (T-034); HIG-279 retitulada y sin bloqueo de HIG-275; HIG-271 bloquea
+    a HIG-283, 284, 286, 290, 310 y 314; 27 descripciones actualizadas; verificado en Linear'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -95,8 +105,10 @@ issues:
     - AGENTS.md
     - .github/workflows/ci.yml
     - deny.toml
+    - tests/aceptacion/US-001/**
     alcance_prohibido: []
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -156,8 +168,10 @@ issues:
     - .github/workflows/release.yml
     - deploy/minisign.pub
     - docs/05-deployment/**
+    - tests/aceptacion/US-001/**
     alcance_prohibido: []
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -246,7 +260,7 @@ issues:
       assisted_by: Claude Code:claude-opus-5-5
 - ref_local: T-004
   repo: higerotech/vanaheim
-  titulo: Usuarios, grupos, unidades systemd endurecidas, MemoryMax y métrica de reinicios
+  titulo: Usuarios, grupos y unidades systemd endurecidas con MemoryMax y reinicio (ficheros de deploy)
   hito: 'R1 MVP: ver'
   release: R1
   ciclo: Cycle 7
@@ -262,8 +276,7 @@ issues:
   estado: Todo
   linear: HIG-279
   asignado: Jeremi
-  depende_de:
-  - T-003
+  depende_de: []
   duplicado_de: null
   contrato:
     refs:
@@ -288,15 +301,19 @@ issues:
     - deploy/systemd/**
     - deploy/tmpfiles.d/**
     - deploy/sysusers.d/**
-    - crates/instalar/src/unidades.rs
+    - tests/aceptacion/US-001/**
+    - tests/aceptacion/US-002/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
+    - tests/aceptacion/US-002/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
     - 'carril Rojo: separación de privilegios'
+    - 'dividida: la instalación en el nodo va en T-007'
     revisores:
       requeridos: 2
       roles:
@@ -417,10 +434,12 @@ issues:
     alcance_permitido:
     - tests/rendimiento/**
     - docs/04-testing/presupuesto-recursos.md
+    - tests/aceptacion/US-002/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-002/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -433,6 +452,70 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-002
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-007
+  repo: higerotech/vanaheim
+  titulo: vanaheim-instalar instala sysusers, tmpfiles y unidades, recarga systemd y arranca los servicios
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-321
+  asignado: Jeremi
+  depende_de:
+  - T-003
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-006
+    - ADR-0002
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0002
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/instalar/src/unidades.rs
+    - tests/aceptacion/US-001/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: instala unidades como root en el nodo'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
       adicional: []
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
@@ -456,6 +539,7 @@ issues:
   asignado: Jeremi
   depende_de:
   - T-004
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -481,11 +565,13 @@ issues:
     alcance_permitido:
     - crates/vanaheimd/src/resumen/**
     - crates/dominio/src/estado/**
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
@@ -522,6 +608,7 @@ issues:
   asignado: Jeremi
   depende_de:
   - T-004
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -605,10 +692,12 @@ issues:
     alcance_permitido:
     - crates/vanaheimd/src/socket/**
     - crates/ipc/**
+    - tests/aceptacion/US-015/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-015/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -730,12 +819,16 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/vor/**
+    - tests/aceptacion/US-001/**
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-001/**
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -852,11 +945,13 @@ issues:
     alcance_permitido:
     - crates/vor/src/bloques/alertas.rs
     - crates/vor/src/bloques/sensores.rs
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
@@ -915,11 +1010,13 @@ issues:
     alcance_permitido:
     - crates/vor/src/cabecera.rs
     - crates/dominio/src/cabecera.rs
+    - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
@@ -1154,6 +1251,7 @@ issues:
   depende_de:
   - T-004
   - T-031
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -1237,12 +1335,14 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - deploy/prometheus/**
-    - deploy/prometheus/reglas/**
+    - deploy/prometheus/prometheus.yml
+    - deploy/prometheus/rules/vanaheim-alertas.yml
+    - deploy/prometheus/tests/vanaheim-alertas.test.yml
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/prometheus/tests/vanaheim-alertas.test.yml
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -1305,8 +1405,8 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - deploy/puerta-vanaheim/**
-    - deploy/compose.yml
-    - deploy/red/**
+    - deploy/docker-compose.yml
+    - deploy/host/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
@@ -1366,11 +1466,13 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - deploy/nornas/src/**
-    - hlidskjalf/src/**
+    - deploy/nornas/hlidskjalf/**
+    - deploy/nornas/tests/hlidskjalf.test.mjs
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/nornas/tests/hlidskjalf.test.mjs
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -1382,6 +1484,68 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-003
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-034
+  repo: higerotech/yggdrasil
+  titulo: Thor publica los reinicios de cada unidad de systemd (NRestarts) por host
+  hito: null
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: YGGDRASIL
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-322
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-002
+    - AC-014
+    - contrato metricas
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/cd/yggdrasil-thor.sh
+    - deploy/cd/tests/prueba-thor.sh
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - deploy/cd/tests/prueba-thor.sh
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: Thor corre como root en los tres hosts'
+    - 'baja: patrón de métricas de Thor ya probado'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-002
       adicional: []
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
@@ -1427,11 +1591,13 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - deploy/loki/**
+    - deploy/loki/loki.yaml
+    - deploy/loki/tests/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/loki/tests/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -1487,11 +1653,14 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - deploy/throughput-probe/**
+    - deploy/sleipnir/sleipnir.sh
+    - deploy/sleipnir/Dockerfile
+    - deploy/sleipnir/tests/prueba-sleipnir.sh
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/sleipnir/tests/prueba-sleipnir.sh
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores: []
@@ -1552,11 +1721,13 @@ issues:
     alcance_permitido:
     - crates/orden/**
     - tests/aceptacion/US-020/**
+    - tests/aceptacion/US-023/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-020/**
+    - tests/aceptacion/US-023/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -1617,10 +1788,12 @@ issues:
     alcance_permitido:
     - crates/instalar/src/host.rs
     - deploy/hosts/**
+    - tests/aceptacion/US-020/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-020/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -1727,6 +1900,7 @@ issues:
   asignado: Jeremi
   depende_de:
   - T-004
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -1751,11 +1925,13 @@ issues:
     alcance_permitido:
     - crates/acciones/src/pin/**
     - crates/acciones/src/bin/vanaheim-pin.rs
+    - tests/aceptacion/US-021/**
     - tests/aceptacion/US-024/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-021/**
     - tests/aceptacion/US-024/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
@@ -1821,11 +1997,13 @@ issues:
     - crates/acciones/src/pin/**
     - crates/vor/src/pin.rs
     - tests/aceptacion/US-021/**
+    - tests/aceptacion/US-024/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-021/**
+    - tests/aceptacion/US-024/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -2232,6 +2410,7 @@ issues:
   depende_de:
   - T-004
   - T-068
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -2503,10 +2682,12 @@ issues:
     alcance_permitido:
     - crates/urd/src/metricas.rs
     - crates/vanaheimd/src/sensores.rs
+    - tests/aceptacion/US-010/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-010/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -2560,11 +2741,13 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - deploy/prometheus/reglas/**
+    - deploy/prometheus/rules/urd-alertas.yml
+    - deploy/prometheus/tests/urd-alertas.test.yml
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/prometheus/tests/urd-alertas.test.yml
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
@@ -2618,11 +2801,13 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - deploy/nornas/src/**
-    - hlidskjalf/src/**
+    - deploy/nornas/hlidskjalf/**
+    - deploy/nornas/tests/hlidskjalf.test.mjs
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/nornas/tests/hlidskjalf.test.mjs
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores: []
@@ -2736,10 +2921,12 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - docs/04-testing/banco-energia.md
+    - tests/aceptacion/US-044/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-044/**
     entorno: banco_o_instalacion_fisica
     carril_riesgo: rojo
     factores:
@@ -2778,6 +2965,7 @@ issues:
   depende_de:
   - T-070
   - T-004
+  - T-001
   duplicado_de: null
   contrato:
     refs:
@@ -2806,11 +2994,15 @@ issues:
     - crates/energia/src/gpio/**
     - crates/energia/src/socket.rs
     - deploy/systemd/vanaheim-energia.*
+    - tests/aceptacion/US-040/**
+    - tests/aceptacion/US-041/**
     - tests/aceptacion/US-044/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-040/**
+    - tests/aceptacion/US-041/**
     - tests/aceptacion/US-044/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
@@ -3194,10 +3386,12 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - docs/05-deployment/cableado-energia.md
+    - tests/aceptacion/US-044/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-044/**
     entorno: banco_o_instalacion_fisica
     carril_riesgo: rojo
     factores:

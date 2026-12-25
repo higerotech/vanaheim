@@ -16,6 +16,10 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Issues de Linear HIG-271 a HIG-320: 43 en el proyecto VANAHEIM, con los hitos R1 a R4, y 7 en YGGDRASIL,
   sin hito, que bloquean su tarea de VANAHEIM. T-001 a T-005 y T-031 entran en el Cycle 7. Label nuevo
   `Componente › Vanaheim`.
+- T-007 (HIG-321): `vanaheim-instalar` instala sysusers, tmpfiles y unidades. Sale de T-004, que queda con los
+  ficheros de deploy y sin dependencias.
+- T-034 (HIG-322, YGGDRASIL): Thor publica los reinicios (NRestarts) de cada unidad. Es la mitad de AC-014 que
+  ninguna tarea cubría.
 
 ### Cambiado
 
@@ -23,6 +27,10 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   ellas (`carril`). `tools/prd.py` los toma del plan y falla si un AC no tiene tarea, si el plan cita un AC que
   no existe o si una tarea no tiene issue.
 - El CI de requisitos también corre cuando cambia el plan de construcción.
+- Plan 0.2.2, corrección tras CP-1.2 que decidió Jeremi el 2026-12-25: 52 tareas y 176 puntos. Toda tarea con AC
+  tiene pruebas protegidas (`tests/aceptacion/<US>/**` en vanaheim, las pruebas de su árbol en yggdrasil); las
+  tareas Rust que dependían de T-004 dependen también de T-001; las rutas de yggdrasil se corrigen contra su árbol
+  real (`rules`, `docker-compose.yml`, `nornas/hlidskjalf`, `sleipnir`). Linear actualizado y verificado.
 
 ## [0.2.0] - 2026-12-25
 
