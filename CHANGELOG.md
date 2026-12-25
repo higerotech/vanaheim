@@ -8,9 +8,35 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
+**Gate 0 aprobado por Jeremi.** Vanaheim nace como centro de control y captura de la casa en una Raspberry Pi 3B, con
+Urd fusionado. Tiene requisitos completos para el MVP (Vör de solo lectura), las acciones con PIN y la energía por
+GPIO: 19 historias, 111 criterios de aceptación y ASVS L2. Sensores de 433 MHz y evaluación de RF quedan como épicas
+hasta un incremento 0.1.x.
+
 ### Añadido
 
 - Repositorio creado el 2026-12-25: licencia GPL-3.0, GitFlow con `develop` por defecto y guardia de origen
   hacia `main`.
 - **Urd entra con su historia** bajo `urd/` (git subtree de `higerotech/urd` en `develop`, 5129e7c). Trae su
   Gate 0 cerrado (v0.1.0), el ADR-0001 del enlace y el contrato serie URD1. El repo `urd` se archiva.
+- **Gate 0, P0 y P1**: charter con la visión confirmada por Jeremi el 2026-12-25, glosario,
+  clasificación de datos (PIN y llaves como secretos; puertas y movimiento confidenciales, 400 días) y definición
+  del problema en `docs/01-requirements/vanaheim.yaml`.
+- **Gate 0, CP-0.1 aprobado** por Jeremi el 2026-12-25. **P2 y P3**: 5 objetivos, 7 épicas con MoSCoW,
+  corte del MVP en R1 (ver), mapa de impacto y C4 Context en `docs/01-requirements/vanaheim.md`.
+- **Gate 0, CP-0.2 aprobado** por Jeremi el 2026-12-25 (MVP = R1, profundidad escalonada, medición del proceso).
+  **P4 a P6**: 19 historias y 111 criterios de aceptación para la plataforma, Vör, las acciones con PIN
+  y la energía por GPIO. También:
+  - DoD base;
+  - 10 escenarios de abuso y evaluación DREAD inicial con DFD y fronteras de confianza;
+  - 10 requisitos de seguridad mapeados a ASVS L2 y OWASP Top 10:2025;
+  - 7 requisitos no funcionales y 11 obligaciones de prueba con sus fronteras críticas.
+
+  Los PRD son `vor.md`, `acciones.md`, `energia.md` y `urd-anexo.md`.
+- `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
+  DREAD y la RTM; el CI comprueba que están al día.
+
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0
