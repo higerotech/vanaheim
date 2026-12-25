@@ -1,6 +1,6 @@
 # Fuente de verdad de IDs y trazabilidad del Gate 0 de Vanaheim.
 # Los PRD de docs/01-requirements/*.md se derivan de este fichero.
-# Etapa actual: P1 (definición del problema) -> checkpoint CP-0.1.
+# Etapa actual: P2 y P3 (objetivos, épicas y MVP) -> checkpoint CP-0.2.
 version: 0.0.1
 fecha: 2026-12-25
 director: Jeremi
@@ -45,8 +45,8 @@ problema:
   metrica_exito:
     principal:
       nombre: Tiempo hasta diagnóstico (abrir Vör → saber qué falla y dónde)
-      linea_base: null
-      meta: 30 s [SUPUESTO]
+      linea_base: 'se mide en el primer Bolt de F1 (decisión del 2026-12-25)'
+      meta: 30 s
       plazo: Al cerrar F1
       instrumento: Cronometraje en 5 incidentes reales o simulados, antes (herramientas actuales) y después (Vör)
     secundarias:
@@ -67,15 +67,56 @@ problema:
     está sin internet. Los diagnósticos siguen dependiendo del PC, y Urd y los sensores no tienen dónde vivir
     salvo en el router.
 
+objetivos:
+  - {id: OBJ-001, objetivo: 'Vista única del estado de la casa', kr: 'Diagnóstico (abrir Vör → saber qué falla y dónde) en 30 s o menos en 5 de 5 casos cronometrados', metrica: tiempo_hasta_diagnostico_s, linea_base: 'se mide en el primer Bolt de F1', meta: 30, plazo: 'cierre de F1', problema: vista_dispersa}
+  - {id: OBJ-002, objetivo: 'Recuperar los hosts sin presencia física', kr: 'Host apagado o colgado operativo en 10 min o menos desde la acción en Vör, en 3 de 3 pruebas por host', metrica: tiempo_hasta_recuperacion_min, linea_base: 'se mide en el primer Bolt de F4', meta: 10, plazo: 'cierre de F4', problema: recuperacion_tras_apagon}
+  - {id: OBJ-003, objetivo: 'Actuar sin PC y sin riesgo', kr: 'Cada acción de la lista cerrada en 4 pasos o menos contando el PIN; el 100 % de las acciones en auditoría; 0 acciones ejecutadas sin autorización', metrica: pasos_por_accion, linea_base: 'hoy: abrir el PC, ssh y escribir el comando (sin medir)', meta: 4, plazo: 'cierre de F2', problema: actuar_sin_pc}
+  - {id: OBJ-004, objetivo: 'Ver el mundo físico de la casa', kr: 'Todos los sensores dados de alta publican a Mimir, y uno que calla avisa en 15 min o menos; Urd cumple sus 5 criterios de éxito (v0.1.0)', metrica: sensores_frescos_pct, linea_base: 0, meta: 100, plazo: 'cierre de F3 y F5', problema: ceguera_fisica}
+  - {id: OBJ-005, objetivo: 'Conocer el entorno de radio de la casa', kr: 'Inventario de 433 y 868 MHz con todo lo oído en los últimos 7 días; barrido de 24-1700 MHz cada 6 h o menos; ADS-B a demanda desde Vör', metrica: inventario_y_barrido_disponibles, linea_base: 'no existe', meta: 'los tres disponibles', plazo: 'cierre de F6', problema: ceguera_fisica}
+
+priorizacion:
+  metodo: MoSCoW
+  porque: 'No hay datos de alcance ni de esfuerzo para RICE o WSJF. MoSCoW marca qué entra en la primera versión útil; el orden de construcción lo decidió Jeremi el 2026-12-25'
+
+epicas:
+  - {id: EP-000, nombre: 'Plataforma del nodo', descripcion: 'Workspace de Cargo, compilación cruzada a aarch64, empaquetado y despliegue en el Pi, usuarios y permisos, integración con Yggdrasil (alias DNS, Mimir, Loki, tarjeta en Hlidskjalf) y presupuesto de RAM y CPU', objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], moscow: Must, fase: F1}
+  - {id: EP-001, nombre: 'Vör de solo lectura', descripcion: 'Cuatro bloques (red, nodos y servicios, alertas, sensores), detalle por entidad, frescura, sondeo local y dos pantallas (consola física y ssh)', objetivos: [OBJ-001], moscow: Must, fase: F1}
+  - {id: EP-002, nombre: 'Acciones con PIN', descripcion: 'Lista cerrada por host con comando forzado; PIN en la consola y llave por ssh; confirmaciones; auditoría en journald y Loki', objetivos: [OBJ-003, OBJ-002], moscow: Must, fase: F2}
+  - {id: EP-003, nombre: 'Urd en Vanaheim', descripcion: 'El PRD de Urd v0.1.0 sigue vigente; cambia el destino (el Pi, no midgard), el lenguaje (Rust, no Python) y el enlace al tanque (ADR)', objetivos: [OBJ-004], moscow: Should, fase: F3}
+  - {id: EP-004, nombre: 'Energía por GPIO', descripcion: 'Encender, apagado forzado y reset de midgard y nidavellir con optoacopladores; lectura del LED de encendido; estado seguro al arrancar el Pi', objetivos: [OBJ-002], moscow: Must, fase: F4}
+  - {id: EP-005, nombre: 'Sensores de 433 MHz', descripcion: 'rtl_433 con el RTL2832; alta de sensores por modelo e ID; clima, puertas y PIR a Mimir y Loki; avisos de sensor que calla y de ID desconocido', objetivos: [OBJ-004], moscow: Should, fase: F5}
+  - {id: EP-006, nombre: 'Evaluación de RF', descripcion: 'Inventario de 433 y 868 MHz, barrido de espectro y ADS-B; turnos con un solo dongle y diseño para un segundo', objetivos: [OBJ-005], moscow: Could, fase: F6}
+
+releases:
+  - {id: R1, nombre: 'MVP: ver', epicas: [EP-000, EP-001], porque: 'Valor sin comprar hardware; resuelve la vista dispersa'}
+  - {id: R2, nombre: 'Actuar', epicas: [EP-002]}
+  - {id: R3, nombre: 'Agua', epicas: [EP-003]}
+  - {id: R4, nombre: 'Energía', epicas: [EP-004]}
+  - {id: R5, nombre: 'Sensores', epicas: [EP-005]}
+  - {id: R6, nombre: 'Radio', epicas: [EP-006]}
+
+profundidad_gate0:
+  propuesta: >-
+    Historias, AC y DoD completos para EP-000, EP-001, EP-002 y EP-004: las del MVP más las de mayor riesgo
+    (acciones y energía, que pueden apagar el router). EP-003 hereda el PRD de Urd v0.1.0 con un anexo de
+    cambios. EP-005 y EP-006 quedan a nivel de épica, y sus historias se escriben en un incremento del Gate 0
+    (0.1.x) antes de diseñarlas, cuando se conozcan los sensores.
+  aprobada_por: null
+
+medicion_proceso:
+  propuesta: true
+  metricas:
+    - {dimension: utilizacion_ia, metrica: '% de PRs y líneas asistidas', contrametrica: 'cobertura de atribución (% de commits con Co-Authored-By)'}
+    - {dimension: flujo, metrica: 'lead time de cambio (primer commit → merge)', contrametrica: 'latencia de primera revisión'}
+    - {dimension: estabilidad, metrica: 'change fail rate de los despliegues al Pi', contrametrica: 'rework a 2 semanas'}
+  aprobada_por: null
+
 registro:
   supuestos:
-    - {id: SUP-001, texto: 'Las metas de las métricas (30 s, 10 min, 4 pasos, 15 min) son propuestas', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
     - {id: SUP-002, texto: 'La auditoría se guarda 400 días, como los eventos', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
     - {id: SUP-003, texto: 'El inventario de radio y los barridos se guardan 30 días', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: false}
-    - {id: SUP-004, texto: 'Las placas base de midgard y nidavellir tienen conectores estándar de botón, reset y LED de encendido accesibles', duenyo: Jeremi, fecha: 2026-12-25, bloqueante: true}
   preguntas_abiertas:
     - {id: PA-001, texto: 'Marca y modelo del UPS, para ver si admite NUT por USB', duenyo: Jeremi, bloqueante: false}
-    - {id: PA-002, texto: '¿Se acepta medir las líneas base (tiempo de diagnóstico y de recuperación) en el primer Bolt de F1 y F4?', duenyo: Jeremi, bloqueante: true}
     - {id: PA-003, texto: 'Modelos de sensores de 433 MHz: salen del estudio de compatibilidad con rtl_433 en F5', duenyo: Jeremi, bloqueante: false}
   decisiones:
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Nodo Vanaheim; app Vör; repo único con Urd fusionado y archivado'}
@@ -87,8 +128,11 @@ registro:
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Orden: F1 Vör de solo lectura, F2 acciones, F3 Urd, F4 energía, F5 sensores de 433 MHz, F6 evaluación de RF'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Eventos de puertas y movimiento retenidos 400 días'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Monitor HDMI existente para la consola física'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: metas aceptadas (30 s, 10 min, 4 pasos, 15 min); era SUP-001'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: líneas base de diagnóstico y recuperación medidas en el primer Bolt de F1 y F4, con 5 casos cronometrados con las herramientas actuales; era PA-002'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: midgard y nidavellir son placas ATX con conectores PWR_SW, RESET_SW y PWR_LED accesibles; era SUP-004'}
 
 checkpoints:
-  CP-0.1: {estado: pendiente, aprobado_por: null, fecha: null}
+  CP-0.1: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
   CP-0.2: {estado: pendiente, aprobado_por: null, fecha: null}
   CP-0.3: {estado: pendiente, aprobado_por: null, fecha: null}
