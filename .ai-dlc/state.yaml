@@ -1,0 +1,38 @@
+schema: ai-dlc-state/1
+proyecto:
+  slug: vanaheim
+  nombre: Vanaheim
+  dueno: Jeremi
+herramientas:
+  tracker: linear
+  equipo: HIG
+  escala_puntos: null            # se confirma en el plan de construcción (CP-1.1)
+  estrategia_merge: merge        # GitFlow: merge commits hacia develop y main
+  rama_principal: main
+placement:
+  - {componente: vor,            clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: vanaheimd,      clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: acciones,       clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: energia,        clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: urd,            clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: gna,            clase: E, destino: edge,    adr: ADR-0001, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: radio,          clase: E, destino: edge,    adr: ADR-0008, manifiesto: deploy/vanaheim.deploy.yaml}
+  - {componente: vanaheim-orden, clase: E, destino: on-prem, adr: ADR-0004, manifiesto: deploy/vanaheim-orden.deploy.yaml}
+features:
+  - id: F-vanaheim
+    prd: docs/01-requirements/vanaheim.md
+    yaml: docs/01-requirements/vanaheim.yaml
+    plan_construccion: docs/02-design/plan-construccion.yaml
+    estado_rtm: planificado
+    gates:
+      - {id: 0, estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25, version: '0.1.0',
+         evidencia: [.ai-dlc/gates/gate-0-requirements.md, docs/01-requirements/vanaheim.yaml]}
+      - {id: 1, estado: en_revision, aprobado_por: null, fecha: null, version: '0.2.0',
+         evidencia: [.ai-dlc/gates/gate-1-design.md, docs/02-design/architecture.md, docs/02-design/threat-model.md]}
+      - {id: 2, estado: pendiente, aprobado_por: null, fecha: null, version: '0.3.0', evidencia: []}
+      - {id: 3, estado: pendiente, aprobado_por: null, fecha: null, version: '0.4.0', evidencia: []}
+      - {id: 4, estado: pendiente, aprobado_por: null, fecha: null, version: '0.5.0', evidencia: []}
+      - {id: 5, estado: pendiente, aprobado_por: null, fecha: null, version: '1.0.0', evidencia: []}
+    cierre_funcional:
+      puertas: {PC-1: null, PC-2: null, PC-3: null, PC-4: null, PC-5: null}
+    reaperturas: []

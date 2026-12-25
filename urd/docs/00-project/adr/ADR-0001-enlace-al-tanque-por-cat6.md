@@ -1,12 +1,12 @@
 # ADR-0001: Enlace al tanque: Mega junto a midgard y sensores por Cat6
 
-* **Estado:** proposed
+* **Estado:** superseded by ADR-0007 de Vanaheim
 * **Fecha:** 2026-10-18
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
 * **Versión:** 0.1.0
 * **ID:** ADR-0001
-* **Supersede / Superseded-by:** —
+* **Supersede / Superseded-by:** superseded by [ADR-0007 de Vanaheim](../../../../docs/02-design/adr/ADR-0007-enlace-al-tanque-usb-activo.md) (2026-12-25: Mega en el tanque, USB activo y aislador junto al Pi)
 * **Requisitos:** RNF01, RNF02, RNF08, AB07, AB09
 * **Controles OWASP afectados:** A06 (diseño inseguro: un cable exterior que llega al router)
 
