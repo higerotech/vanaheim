@@ -1,6 +1,6 @@
 # Fuente de verdad de IDs y trazabilidad del Gate 0 de Vanaheim.
 # Los PRD de docs/01-requirements/*.md se derivan de este fichero.
-# Etapa actual: P2 y P3 (objetivos, épicas y MVP) -> checkpoint CP-0.2.
+# Etapa actual: P4 a P6 (historias, AC, DoD, seguridad y obligaciones de prueba) -> checkpoint CP-0.3.
 version: 0.0.1
 fecha: 2026-12-25
 director: Jeremi
@@ -101,7 +101,7 @@ profundidad_gate0:
     (acciones y energía, que pueden apagar el router). EP-003 hereda el PRD de Urd v0.1.0 con un anexo de
     cambios. EP-005 y EP-006 quedan a nivel de épica, y sus historias se escriben en un incremento del Gate 0
     (0.1.x) antes de diseñarlas, cuando se conozcan los sensores.
-  aprobada_por: null
+  aprobada_por: Jeremi (CP-0.2, 2026-12-25)
 
 medicion_proceso:
   propuesta: true
@@ -109,7 +109,398 @@ medicion_proceso:
     - {dimension: utilizacion_ia, metrica: '% de PRs y líneas asistidas', contrametrica: 'cobertura de atribución (% de commits con Co-Authored-By)'}
     - {dimension: flujo, metrica: 'lead time de cambio (primer commit → merge)', contrametrica: 'latencia de primera revisión'}
     - {dimension: estabilidad, metrica: 'change fail rate de los despliegues al Pi', contrametrica: 'rework a 2 semanas'}
-  aprobada_por: null
+  aprobada_por: Jeremi (CP-0.2, 2026-12-25)
+
+dod_base:
+  - Todos los AC de la historia con evidencia ejecutable posterior al último commit
+  - CI verde y determinista (cargo fmt --check, clippy -D warnings, cargo test, cargo audit sin avisos abiertos)
+  - Cobertura de rama de 80 % o más y mutación de 60 % o más (cargo-mutants) en los módulos críticos (acciones, PIN, GPIO)
+  - Pruebas de aceptación protegidas sin modificar por quien implementa
+  - Sin supresiones de lint ni de seguridad sin justificar en el código
+  - PRD reconciliado si hubo desviación; CHANGELOG actualizado
+  - Commits con atribución (Co-Authored-By cuando hay asistencia)
+  - Sin datos reales de la casa en el repo (gitleaks limpio; ejemplos RFC 5737)
+
+historias:
+  # ---------------------------------------------------------------- EP-000 Plataforma del nodo
+  - id: US-001
+    epica: EP-000
+    actor: Jeremi
+    historia: 'Como administrador, quiero instalar y actualizar Vanaheim en el Pi con un artefacto compilado por el CI, para no compilar en el Pi y poder volver atrás.'
+    prioridad: P1
+    criterios:
+      - {id: AC-001, formato: ears, tipo: funcional, texto: 'CUANDO se fusiona un cambio en main EL CI DEBERÁ publicar un artefacto para aarch64-unknown-linux-gnu con su suma SHA-256.'}
+      - {id: AC-002, formato: gherkin, tipo: funcional, texto: "Dado un Pi con la versión N instalada\nCuando se ejecuta el instalador con la versión N+1\nEntonces los servicios quedan en N+1 y la instalación anterior se conserva para volver atrás"}
+      - {id: AC-003, formato: gherkin, tipo: funcional, texto: "Dado el Pi en la versión N+1\nCuando se ejecuta el instalador con --volver\nEntonces los servicios vuelven a N en 60 s o menos"}
+      - {id: AC-004, formato: gherkin, tipo: error, texto: "Dado un artefacto cuya suma SHA-256 no coincide\nCuando se ejecuta el instalador\nEntonces aborta sin tocar la instalación actual y lo dice"}
+      - {id: AC-005, formato: ears, tipo: funcional, texto: 'CUANDO el instalador se ejecuta dos veces con la misma versión EL SISTEMA DEBERÁ quedar idéntico y no reiniciar ningún servicio la segunda vez.'}
+      - {id: AC-006, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ ejecutar cada servicio con su propio usuario sin privilegios; solo el de energía pertenece al grupo gpio y solo el de acciones tiene las llaves ssh.'}
+      - {id: AC-007, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en Vör la versión instalada y su commit.'}
+    dod: [Instalador probado en el Pi real y en una VM aarch64 de CI]
+  - id: US-002
+    epica: EP-000
+    actor: Jeremi
+    historia: 'Como administrador, quiero que Vanaheim quepa holgado en un Pi 3B, para que Vör, la captura y el SO no se pisen.'
+    prioridad: P1
+    criterios:
+      - {id: AC-010, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ mantener la memoria residente (RSS) de Vör en 30 MB o menos con los cuatro bloques llenos.'}
+      - {id: AC-011, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ mantener la suma de RSS de todos los servicios de Vanaheim en 150 MB o menos, sin contar rtl_433.'}
+      - {id: AC-012, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ mantener el uso medio de CPU de Vör en el 10 % de un núcleo o menos con refresco cada 5 s.'}
+      - {id: AC-013, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ escribir en la SD 50 MB al día o menos entre todos los servicios de Vanaheim (journald incluido).'}
+      - {id: AC-014, formato: ears, tipo: funcional, texto: 'CUANDO un servicio supera su límite de memoria de systemd (MemoryMax) EL SISTEMA DEBERÁ reiniciarlo y publicar el reinicio como métrica.'}
+    dod: ['Medición de RSS, CPU y escrituras durante 24 h en el Pi real, adjunta al PR']
+  - id: US-003
+    epica: EP-000
+    actor: Jeremi
+    historia: 'Como administrador, quiero que Vanaheim sea un nodo más de Yggdrasil, para que sus fallos lleguen por la cadena de alertas de siempre.'
+    prioridad: P1
+    criterios:
+      - {id: AC-020, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ resolver vanaheim.casa.lan a la IP del Pi en el DNS de midgard.'}
+      - {id: AC-021, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ publicar las métricas propias de Vanaheim en un endpoint que Mimir lee con host="vanaheim".'}
+      - {id: AC-022, formato: gherkin, tipo: error, texto: "Dado un servicio de Vanaheim caído\nCuando pasan 5 min\nEntonces Gjallarhorn tiene una alerta de ese servicio con host=\"vanaheim\""}
+      - {id: AC-023, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar una tarjeta VANAHEIM en Hlidskjalf con los mismos campos que las de MIDGARD y NIDAVELLIR.'}
+      - {id: AC-024, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ enviar los eventos y la auditoría de Vanaheim a Loki con la etiqueta host="vanaheim".'}
+    dod: [Reglas nuevas con pruebas de promtool en el repo yggdrasil, Consultas probadas contra el Mimir real]
+
+  # ---------------------------------------------------------------- EP-001 Vör de solo lectura
+  - id: US-010
+    epica: EP-001
+    actor: Jeremi
+    historia: 'Como administrador, quiero ver en una sola pantalla el estado global y los cuatro bloques (red, nodos y servicios, alertas, sensores), para saber qué falla sin abrir otra herramienta.'
+    prioridad: P1
+    criterios:
+      - {id: AC-100, formato: gherkin, tipo: funcional, texto: "Dado un resumen de Hlidskjalf en estado DEGRADADA con un incidente de wan2\nCuando abro Vör\nEntonces la cabecera dice DEGRADADA y el bloque de red marca wan2 con la severidad y el título del incidente"}
+      - {id: AC-101, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar el estado global con el mismo valor que estado_global.estado del resumen (NORMAL, DEGRADADA, CRITICA o SIN_DATOS).'}
+      - {id: AC-102, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en el bloque de red, por WAN: en ruta, pérdida, latencia p95 y la última medida de Sleipnir; y el túnel PIA con su número de equipos.'}
+      - {id: AC-103, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en el bloque de nodos, por host (midgard, nidavellir, vanaheim): CPU, RAM, temperatura, disco más lleno, servicios caídos, último respaldo y última actualización.'}
+      - {id: AC-104, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ listar en el bloque de alertas los incidentes y avisos del resumen, ordenados por severidad y después por antigüedad, con los silenciados aparte.'}
+      - {id: AC-105, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en el bloque de sensores cada sensor dado de alta con su valor, su unidad y su frescura; sin sensores, el bloque lo dice.'}
+      - {id: AC-106, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ refrescar los datos cada 5 s y pintar la primera pantalla en 2 s o menos desde que se lanza.'}
+      - {id: AC-107, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ ser de solo lectura en R1: ninguna tecla de Vör cambia nada fuera de su propia vista.'}
+    dod: [Cronometraje de 5 casos frente a las herramientas actuales (línea base de OBJ-001)]
+  - id: US-011
+    epica: EP-001
+    actor: Jeremi
+    historia: 'Como administrador, quiero que Vör diga cuándo un dato es viejo o falta, para no fiarme de un verde que no sabe.'
+    prioridad: P1
+    criterios:
+      - {id: AC-110, formato: ears, tipo: funcional, texto: 'CUANDO el último resumen recibido tiene más de 60 s EL SISTEMA DEBERÁ poner la cabecera en SIN DATOS con la antigüedad, como la tablet.'}
+      - {id: AC-111, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ atenuar y marcar con su antigüedad cada bloque cuya fuente (frescura del resumen o Mimir) supere su umbral.'}
+      - {id: AC-112, formato: gherkin, tipo: error, texto: "Dado que Nornas responde 401 por un token incorrecto\nCuando Vör pide el resumen\nEntonces muestra «sin autorización» en la cabecera, no un estado y nunca el token"}
+      - {id: AC-113, formato: gherkin, tipo: error, texto: "Dado un resumen con un campo desconocido o una versión distinta de 2\nCuando Vör lo recibe\nEntonces sigue pintando lo que conoce y avisa de la versión, sin cerrarse"}
+      - {id: AC-114, formato: ears, tipo: error, texto: 'SI la terminal se redimensiona o una respuesta no se puede leer, EL SISTEMA DEBERÁ seguir funcionando y no dejar la terminal en modo raw al salir.'}
+    dod: []
+  - id: US-012
+    epica: EP-001
+    actor: Jeremi
+    historia: 'Como administrador, quiero que Vör sepa por sí mismo si midgard, nidavellir o internet responden, para diagnosticar aunque midgard (donde viven Mimir y Nornas) haya caído.'
+    prioridad: P1
+    criterios:
+      - {id: AC-120, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ sondear desde el Pi cada 10 s: ping a midgard y nidavellir, DNS de midgard, TCP al puerto de Nornas y ping a dos destinos de internet.'}
+      - {id: AC-121, formato: gherkin, tipo: funcional, texto: "Dado midgard sin responder al ping ni a Nornas\nCuando abro Vör\nEntonces la cabecera dice «midgard no responde (sondeo local)» con la hora del último contacto, en lugar de un estado del resumen"}
+      - {id: AC-122, formato: gherkin, tipo: funcional, texto: "Dado midgard que responde al ping pero Nornas no\nCuando abro Vör\nEntonces distingue «midgard vivo, Yggdrasil sin responder»"}
+      - {id: AC-123, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ publicar el resultado del sondeo local como métricas, para que Mimir vea también la vista desde el Pi.'}
+      - {id: AC-124, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ declarar caído un destino tras 3 sondeos fallidos seguidos y recuperado tras 1 bueno.'}
+    dod: []
+  - id: US-013
+    epica: EP-001
+    actor: Jeremi
+    historia: 'Como administrador, quiero entrar al detalle de una entidad (WAN, host, servicio, alerta o sensor), para ver sus datos y su historia reciente sin salir de Vör.'
+    prioridad: P2
+    criterios:
+      - {id: AC-130, formato: gherkin, tipo: funcional, texto: "Dado el bloque de alertas con un incidente seleccionado\nCuando pulso Intro\nEntonces veo sus alertas, etiquetas, desde cuándo y si está silenciado"}
+      - {id: AC-131, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en el detalle de un host o una WAN una gráfica de la última hora de su métrica principal, leída de Mimir.'}
+      - {id: AC-132, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ permitir navegar entre bloques y elementos solo con el teclado (Tab, flechas, Intro, Esc) y mostrar la ayuda con «?».'}
+      - {id: AC-133, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ filtrar la lista de alertas o servicios por texto con «/».'}
+      - {id: AC-134, formato: gherkin, tipo: error, texto: "Dado Mimir sin responder\nCuando abro el detalle de un host\nEntonces la gráfica dice «Mimir sin responder» y el resto del detalle se ve"}
+    dod: []
+  - id: US-014
+    epica: EP-001
+    actor: Familia
+    historia: 'Como miembro de la familia, quiero ver Vör siempre en el monitor junto al rack, para saber de un vistazo si la casa está bien.'
+    prioridad: P1
+    criterios:
+      - {id: AC-140, formato: ears, tipo: funcional, texto: 'CUANDO arranca el Pi EL SISTEMA DEBERÁ mostrar Vör en tty1 en 90 s o menos, sin pedir usuario.'}
+      - {id: AC-141, formato: ears, tipo: funcional, texto: 'CUANDO Vör termina o falla en la consola EL SISTEMA DEBERÁ relanzarla en 10 s o menos.'}
+      - {id: AC-142, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ ejecutar Vör de la consola con un usuario sin shell interactiva, sin sudo y sin acceso a llaves ni secretos.'}
+      - {id: AC-143, formato: gherkin, tipo: seguridad, texto: "Dada Vör en la consola\nCuando alguien pulsa Ctrl+C, Ctrl+Z o Ctrl+Alt+F2\nEntonces no obtiene una shell: Vör se relanza o la otra consola pide usuario y contraseña"}
+      - {id: AC-144, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ usar en el monitor HDMI una fuente y un tamaño con los que los cuatro bloques quepan sin desplazamiento.'}
+      - {id: AC-145, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ evitar que el monitor se apague por inactividad mientras Vör está en la consola.'}
+    dod: [Prueba en el monitor HDMI real con foto en el PR]
+  - id: US-015
+    epica: EP-001
+    actor: Jeremi
+    historia: 'Como administrador, quiero abrir Vör por ssh desde el PC o el móvil, para ver la casa desde cualquier terminal de la LAN.'
+    prioridad: P1
+    criterios:
+      - {id: AC-150, formato: gherkin, tipo: funcional, texto: "Dada una terminal de 80x24\nCuando abro Vör por ssh\nEntonces veo el estado global y los cuatro bloques en forma compacta, sin cortar texto a media palabra"}
+      - {id: AC-151, formato: ears, tipo: limite, texto: 'SI la terminal mide menos de 80x24 EL SISTEMA DEBERÁ mostrar solo el estado global y un aviso con el tamaño mínimo.'}
+      - {id: AC-152, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ funcionar en terminales sin color verdadero (256 colores) y comunicar la severidad también con texto o símbolo, no solo con color.'}
+      - {id: AC-153, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ permitir varias sesiones de Vör a la vez (consola y ssh) sin que una afecte a otra.'}
+      - {id: AC-154, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ ser usable con 200 ms de latencia de red en la sesión ssh (redibujo incremental).'}
+    dod: [Prueba desde un móvil con Termius o similar]
+
+  # ---------------------------------------------------------------- EP-002 Acciones con PIN
+  - id: US-020
+    epica: EP-002
+    actor: Jeremi
+    historia: 'Como administrador por ssh, quiero ejecutar desde Vör una acción de la lista cerrada, para corregir un fallo sin abrir otra terminal.'
+    prioridad: P1
+    criterios:
+      - {id: AC-200, formato: gherkin, tipo: funcional, texto: "Dado un contenedor de la lista de midgard caído\nCuando lo selecciono en Vör, elijo «reiniciar» y confirmo\nEntonces el contenedor se reinicia y Vör muestra el resultado en 30 s o menos"}
+      - {id: AC-201, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ ofrecer solo las acciones de la lista cerrada: reiniciar un contenedor o servicio de la lista de cada host, silenciar una alerta 1, 4 o 24 h, quitar un silencio creado desde Vör, lanzar una medida de Sleipnir y las de energía (EP-004).'}
+      - {id: AC-202, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ ejecutar cada acción en el host destino con una llave ssh propia de Vanaheim y un comando forzado que rechaza todo lo que no esté en la lista de ese host.'}
+      - {id: AC-203, formato: gherkin, tipo: seguridad, texto: "Dado el comando forzado de midgard\nCuando recibe «reiniciar ; rm -rf /» o un contenedor fuera de la lista\nEntonces lo rechaza sin ejecutar nada y lo registra"}
+      - {id: AC-204, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ pedir confirmación explícita (nombre de la acción y del destino) antes de ejecutar cualquier acción.'}
+      - {id: AC-205, formato: ears, tipo: seguridad, texto: 'EN una sesión ssh EL SISTEMA DEBERÁ autorizar la acción por la llave del usuario que abrió la sesión, sin pedir PIN.'}
+      - {id: AC-206, formato: gherkin, tipo: error, texto: "Dado el host destino sin responder\nCuando ejecuto una acción\nEntonces Vör dice que no se pudo, en 15 s o menos, y no la reintenta sola"}
+      - {id: AC-207, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ completar cualquier acción en 4 pasos o menos desde el elemento seleccionado, contando la confirmación.'}
+    dod: [Lista cerrada por host revisada por Jeremi en el PRD antes de implementar]
+  - id: US-021
+    epica: EP-002
+    actor: Jeremi
+    historia: 'Como administrador frente al monitor, quiero actuar desde la consola física con un PIN, para no necesitar un PC al lado del rack.'
+    prioridad: P1
+    criterios:
+      - {id: AC-210, formato: gherkin, tipo: seguridad, texto: "Dada Vör en la consola física\nCuando elijo una acción\nEntonces Vör pide el PIN antes de la confirmación, y sin el PIN correcto no ejecuta nada"}
+      - {id: AC-211, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ pedir el PIN en cada acción: no queda una sesión autorizada abierta.'}
+      - {id: AC-212, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ ocultar los dígitos del PIN al teclearlo y no mostrar su longitud.'}
+      - {id: AC-213, formato: ears, tipo: seguridad, texto: 'CUANDO se introducen 3 PIN incorrectos seguidos EL SISTEMA DEBERÁ bloquear las acciones de la consola 15 min y avisar por Gjallarhorn.'}
+      - {id: AC-214, formato: ears, tipo: seguridad, texto: 'CUANDO el bloqueo termina y vuelve a haber 3 fallos EL SISTEMA DEBERÁ duplicar el bloqueo (15, 30, 60 min…) hasta un máximo de 24 h.'}
+      - {id: AC-215, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ comprobar el PIN en un servicio aparte, nunca en el proceso de Vör de la consola, que no puede leer su hash.'}
+      - {id: AC-216, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ exigir un PIN de 6 a 12 dígitos.'}
+    dod: []
+  - id: US-022
+    epica: EP-002
+    actor: Jeremi
+    historia: 'Como administrador, quiero una confirmación reforzada en las acciones que pueden dejar la casa sin red, para no cortarla por un error de dedo.'
+    prioridad: P1
+    criterios:
+      - {id: AC-220, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ exigir, para el apagado forzado, el reset y cualquier reinicio sobre midgard, escribir el nombre del host como confirmación.'}
+      - {id: AC-221, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ advertir antes de confirmar que midgard es el router: la casa y la sesión ssh se quedarán sin red.'}
+      - {id: AC-222, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ rechazar una segunda acción destructiva sobre el mismo host mientras no haya pasado 1 min desde la anterior.'}
+      - {id: AC-223, formato: gherkin, tipo: funcional, texto: "Dada una confirmación reforzada abierta\nCuando pasan 30 s sin completarla o pulso Esc\nEntonces se cancela sin ejecutar nada"}
+      - {id: AC-224, formato: gherkin, tipo: seguridad, texto: "Dado un host cuyo sondeo dice que está apagado\nCuando alguien pide un apagado forzado\nEntonces Vör lo rechaza: no hay nada que apagar"}
+    dod: []
+  - id: US-023
+    epica: EP-002
+    actor: Jeremi
+    historia: 'Como administrador, quiero un registro de cada acción, para saber quién hizo qué y desde dónde.'
+    prioridad: P1
+    criterios:
+      - {id: AC-230, formato: ears, tipo: auditoria, texto: 'EL SISTEMA DEBERÁ registrar cada acción pedida con: fecha y hora, origen (consola o ssh con la huella de la llave), acción, destino, resultado y duración.'}
+      - {id: AC-231, formato: ears, tipo: auditoria, texto: 'EL SISTEMA DEBERÁ registrar también los intentos rechazados: PIN incorrecto, bloqueo, acción fuera de lista y destino caído.'}
+      - {id: AC-232, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ no escribir nunca el PIN, su hash ni el contenido de una llave en el registro.'}
+      - {id: AC-233, formato: ears, tipo: auditoria, texto: 'EL SISTEMA DEBERÁ registrar en el host destino, además, cada comando que recibe su comando forzado.'}
+      - {id: AC-234, formato: ears, tipo: auditoria, texto: 'EL SISTEMA DEBERÁ enviar el registro a Loki y conservarlo 400 días; si Loki no responde, en journald del Pi hasta que vuelva.'}
+      - {id: AC-235, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ mostrar en Vör las 20 últimas acciones.'}
+    dod: []
+  - id: US-024
+    epica: EP-002
+    actor: Jeremi
+    historia: 'Como administrador, quiero fijar y cambiar el PIN de forma segura, para que nadie lo cambie desde la consola física.'
+    prioridad: P2
+    criterios:
+      - {id: AC-240, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ permitir fijar o cambiar el PIN solo con un comando de administración por ssh con sudo, nunca desde Vör.'}
+      - {id: AC-241, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ guardar solo el hash argon2id del PIN, en un fichero con modo 600 del usuario del servicio de PIN.'}
+      - {id: AC-242, formato: ears, tipo: seguridad, texto: 'MIENTRAS no haya PIN fijado EL SISTEMA DEBERÁ dejar la consola física en solo lectura.'}
+      - {id: AC-243, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ rechazar PIN triviales: todos los dígitos iguales o secuencias ascendentes y descendentes (123456, 654321).'}
+      - {id: AC-244, formato: ears, tipo: auditoria, texto: 'CUANDO se cambia el PIN EL SISTEMA DEBERÁ registrarlo en la auditoría y avisar por Gjallarhorn.'}
+    dod: []
+
+  # ---------------------------------------------------------------- EP-004 Energía por GPIO
+  - id: US-040
+    epica: EP-004
+    actor: Jeremi
+    historia: 'Como administrador, quiero encender desde Vör un host apagado, para no ir a pulsar su botón.'
+    prioridad: P1
+    criterios:
+      - {id: AC-400, formato: gherkin, tipo: funcional, texto: "Dado nidavellir con el LED de encendido apagado\nCuando pido «encender» en Vör y confirmo\nEntonces Vanaheim cierra el contacto de encendido 500 ms y el LED se enciende en 10 s o menos"}
+      - {id: AC-401, formato: gherkin, tipo: funcional, texto: "Dado un host encendido por Vanaheim\nCuando pasan 10 min o menos\nEntonces Thor del host vuelve a publicar en Mimir"}
+      - {id: AC-402, formato: gherkin, tipo: seguridad, texto: "Dado un host con el LED de encendido encendido\nCuando alguien pide «encender»\nEntonces Vör lo rechaza: una pulsación corta pediría un apagado ordenado"}
+      - {id: AC-403, formato: gherkin, tipo: error, texto: "Dado un host que no enciende el LED en 10 s tras la pulsación\nCuando vence el plazo\nEntonces Vör dice «no encendió», lo registra y no repite la pulsación sola"}
+      - {id: AC-404, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ mantener la pulsación de encendido entre 400 y 600 ms.'}
+    dod: [Prueba en banco con una placa ATX de pruebas antes de cablear midgard o nidavellir, Fotos del cableado y esquema en el PR]
+  - id: US-041
+    epica: EP-004
+    actor: Jeremi
+    historia: 'Como administrador, quiero apagar a la fuerza o resetear un host colgado, para recuperarlo cuando no responde a nada.'
+    prioridad: P1
+    criterios:
+      - {id: AC-410, formato: gherkin, tipo: funcional, texto: "Dado nidavellir colgado (no responde a ping ni a ssh) con el LED encendido\nCuando pido «apagado forzado» con la confirmación reforzada\nEntonces Vanaheim cierra el contacto de encendido entre 6 y 7 s y el LED se apaga"}
+      - {id: AC-411, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ exigir la confirmación reforzada de US-022 para el apagado forzado.'}
+      - {id: AC-412, formato: gherkin, tipo: error, texto: "Dado un apagado forzado cuyo LED sigue encendido a los 10 s\nCuando vence el plazo\nEntonces Vör lo dice y lo registra; no repite"}
+      - {id: AC-413, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ ofrecer, tras un apagado forzado con éxito, encender el host de nuevo (con su propia confirmación).'}
+      - {id: AC-420, formato: gherkin, tipo: funcional, texto: "Dado un host colgado con el LED encendido\nCuando pido «reset» con la confirmación reforzada\nEntonces Vanaheim cierra el contacto de reset 200 ms y Thor del host vuelve a publicar en 10 min o menos"}
+      - {id: AC-421, formato: ears, tipo: limite, texto: 'EL SISTEMA DEBERÁ mantener la pulsación de reset entre 100 y 300 ms.'}
+      - {id: AC-422, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ exigir la confirmación reforzada de US-022 para el reset.'}
+    dod: []
+  - id: US-043
+    epica: EP-004
+    actor: Jeremi
+    historia: 'Como administrador, quiero ver si cada host tiene la fuente encendida, para distinguir «apagado» de «colgado» y de «sin red».'
+    prioridad: P1
+    criterios:
+      - {id: AC-430, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ leer el LED de encendido de midgard y nidavellir cada segundo y publicarlo como métrica.'}
+      - {id: AC-431, formato: gherkin, tipo: funcional, texto: "Dado un host con el LED encendido que no responde al sondeo local\nCuando abro Vör\nEntonces el host aparece como «encendido, sin respuesta (¿colgado?)»"}
+      - {id: AC-432, formato: gherkin, tipo: funcional, texto: "Dado un host con el LED apagado\nCuando abro Vör\nEntonces aparece «apagado» y la acción ofrecida es «encender»"}
+      - {id: AC-433, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ tratar un LED que parpadea (suspensión) como un estado propio, no como encendido ni apagado.'}
+      - {id: AC-434, formato: ears, tipo: error, texto: 'SI la lectura del LED falla o es incoherente EL SISTEMA DEBERÁ mostrar el estado de encendido como «desconocido» y no ofrecer acciones de energía para ese host.'}
+      - {id: AC-435, formato: gherkin, tipo: funcional, texto: "Dado un host con el LED apagado que sigue publicando en Thor\nCuando abro Vör\nEntonces marca la incoherencia («LED apagado, host vivo: revisar el cableado»)"}
+    dod: []
+  - id: US-044
+    epica: EP-004
+    actor: Jeremi
+    historia: 'Como administrador, quiero que el Pi nunca pulse un botón por accidente, para que un reinicio del Pi no apague midgard.'
+    prioridad: P1
+    criterios:
+      - {id: AC-440, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ mantener abiertos los contactos de encendido y reset durante el arranque, el apagado y un fallo del Pi, con resistencias de pull-down en el lado del Pi.'}
+      - {id: AC-441, formato: gherkin, tipo: seguridad, texto: "Dados midgard y nidavellir encendidos\nCuando el Pi se reinicia 10 veces seguidas, incluido cortándole la corriente\nEntonces ninguno de los dos cambia de estado"}
+      - {id: AC-442, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ permitir manejar los pines de energía solo al servicio de energía, y a este solo por una interfaz local que exige una acción autorizada por EP-002.'}
+      - {id: AC-443, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ dejar los botones físicos de los hosts funcionando igual que antes, en paralelo con Vanaheim.'}
+      - {id: AC-444, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ conectar cada contacto de la placa base a través de un optoacoplador, sin conexión eléctrica directa entre el Pi y los hosts.'}
+      - {id: AC-445, formato: ears, tipo: seguridad, texto: 'SI el servicio de energía termina a mitad de una pulsación EL SISTEMA DEBERÁ abrir el contacto en 1 s o menos.'}
+    dod: [Prueba de 10 reinicios y 10 cortes de corriente del Pi con los hosts conectados]
+  - id: US-045
+    epica: EP-004
+    actor: Jeremi
+    historia: 'Como administrador, quiero que tras un apagón que agotó el UPS Vanaheim encienda midgard y nidavellir solo, para que la casa vuelva sin que nadie vaya.'
+    prioridad: P1
+    criterios:
+      - {id: AC-450, formato: gherkin, tipo: funcional, texto: "Dado que el Pi arranca tras un corte de corriente y encuentra midgard y nidavellir con el LED apagado\nCuando pasan 2 min desde su arranque con la corriente estable\nEntonces enciende midgard y, 3 min después, nidavellir"}
+      - {id: AC-451, formato: ears, tipo: seguridad, texto: 'EL SISTEMA DEBERÁ encender solo hosts con el LED apagado y solo una vez por arranque del Pi; nunca apaga ni resetea por su cuenta.'}
+      - {id: AC-452, formato: ears, tipo: funcional, texto: 'EL SISTEMA DEBERÁ permitir desactivar el encendido automático por host en la configuración.'}
+      - {id: AC-453, formato: ears, tipo: auditoria, texto: 'EL SISTEMA DEBERÁ registrar el encendido automático en la auditoría con origen «automático tras apagón».'}
+      - {id: AC-454, formato: gherkin, tipo: limite, texto: "Dado un Pi que se reinicia con la corriente estable y los hosts apagados a propósito\nCuando arranca\nEntonces no los enciende si el encendido automático está desactivado para ellos"}
+    dod: [Prueba real cortando la corriente al conjunto (UPS en bypass) con aviso a la familia]
+
+seguridad:
+  nivel_asvs: L2
+  justificacion: 'Vanaheim guarda llaves que reinician y apagan el router de la casa, y datos de ocupación confidenciales. Hay acceso físico (consola) y de red (ssh).'
+  activos: [Llaves ssh de acciones, Hash del PIN, Token del resumen, Pines de energía, Auditoría, Eventos de puertas y movimiento]
+  escenarios_abuso:
+    - {id: MU-001, abusador: 'Visita o persona con acceso físico', abuso: 'Usa la consola física para reiniciar midgard o apagar un host', impacto: 'Casa sin red; servicios caídos', historia_afectada: US-021, owasp: A01}
+    - {id: MU-002, abusador: 'Persona que mira por encima del hombro', abuso: 'Ve el PIN al teclearlo y actúa después', impacto: 'Igual que MU-001', historia_afectada: US-021, owasp: A07}
+    - {id: MU-003, abusador: 'Atacante con acceso a la consola', abuso: 'Prueba PIN hasta acertar', impacto: 'Igual que MU-001', historia_afectada: US-021, owasp: A07}
+    - {id: MU-004, abusador: 'Atacante que compromete el Pi', abuso: 'Usa las llaves de acciones para ejecutar comandos arbitrarios en midgard', impacto: 'Toma del router', historia_afectada: US-020, owasp: A01}
+    - {id: MU-005, abusador: 'Atacante que compromete el Pi', abuso: 'Inyecta argumentos en el comando forzado (; && $()) para salir de la lista', impacto: 'Ejecución arbitraria en el host', historia_afectada: US-020, owasp: A05}
+    - {id: MU-006, abusador: 'Fallo, no persona', abuso: 'Un pulso espurio del GPIO al arrancar el Pi apaga midgard', impacto: 'Casa sin red en bucle', historia_afectada: US-044, owasp: A10}
+    - {id: MU-007, abusador: 'Persona con acceso a la consola', abuso: 'Sale de Vör a una shell con Ctrl+C o cambiando de consola', impacto: 'Shell en el Pi', historia_afectada: US-014, owasp: A01}
+    - {id: MU-008, abusador: 'Atacante en la LAN', abuso: 'Lee la auditoría o los eventos en Loki para saber cuándo la casa está vacía', impacto: 'Robo', historia_afectada: US-023, owasp: A01}
+    - {id: MU-009, abusador: 'Quien manipula la cadena de suministro', abuso: 'Un artefacto o una crate alterados se instalan en el Pi', impacto: 'Compromiso del Pi y de las llaves', historia_afectada: US-001, owasp: A03}
+    - {id: MU-010, abusador: 'Atacante en la LAN', abuso: 'Se hace pasar por Nornas y entrega a Vör un resumen falso «todo NORMAL»', impacto: 'Un fallo real pasa inadvertido', historia_afectada: US-010, owasp: A08}
+  threat_assessment_inicial:
+    - {id: THR-001, activo: Llaves ssh de acciones, escenario: MU-004, dread: {d: 9, r: 5, e: 4, a: 9, di: 5}, requisito: RNF-102}
+    - {id: THR-002, activo: Comando forzado de los hosts, escenario: MU-005, dread: {d: 9, r: 6, e: 5, a: 9, di: 5}, requisito: RNF-103}
+    - {id: THR-003, activo: Consola física, escenario: 'MU-001, MU-003', dread: {d: 7, r: 8, e: 7, a: 6, di: 9}, requisito: RNF-100}
+    - {id: THR-004, activo: Hash del PIN, escenario: MU-002, dread: {d: 7, r: 5, e: 6, a: 6, di: 6}, requisito: RNF-101}
+    - {id: THR-005, activo: Pines de energía, escenario: MU-006, dread: {d: 8, r: 3, e: 2, a: 9, di: 2}, requisito: RNF-106}
+    - {id: THR-006, activo: Consola física, escenario: MU-007, dread: {d: 7, r: 6, e: 6, a: 7, di: 8}, requisito: RNF-107}
+    - {id: THR-007, activo: Eventos y auditoría, escenario: MU-008, dread: {d: 6, r: 6, e: 5, a: 5, di: 5}, requisito: RNF-104}
+    - {id: THR-008, activo: Artefactos de despliegue, escenario: MU-009, dread: {d: 9, r: 3, e: 3, a: 9, di: 3}, requisito: RNF-105}
+    - {id: THR-009, activo: Resumen de Hlidskjalf, escenario: MU-010, dread: {d: 5, r: 4, e: 4, a: 7, di: 4}, requisito: RNF-108}
+  requisitos_seguridad:
+    - {id: RNF-100, texto: 'Las acciones desde la consola física exigen un PIN por acción, con bloqueo exponencial tras 3 fallos (AC-210 a AC-216)', asvs: 'V2.2.1', nivel: L2, owasp: A07}
+    - {id: RNF-101, texto: 'El PIN se guarda solo como hash argon2id, legible únicamente por el servicio de PIN; se rechazan PIN triviales (AC-241, AC-243)', asvs: 'V2.4.1', nivel: L2, owasp: A04}
+    - {id: RNF-102, texto: 'Cada host acepta las llaves de Vanaheim solo con comando forzado, sin pty, sin reenvío y desde la IP del Pi (from=)', asvs: 'V4.1.3', nivel: L2, owasp: A01}
+    - {id: RNF-103, texto: 'El comando forzado valida la orden contra una lista blanca exacta (acción y destino) y nunca la pasa a una shell', asvs: 'V5.1.3', nivel: L2, owasp: A05}
+    - {id: RNF-104, texto: 'La auditoría registra decisiones de autorización aceptadas y rechazadas, sin secretos; los eventos confidenciales van a Loki con acceso restringido (AC-230 a AC-234)', asvs: 'V7.2.1', nivel: L2, owasp: A09}
+    - {id: RNF-105, texto: 'Los artefactos se verifican por SHA-256 al instalar; cargo audit y cargo deny en el CI; Cargo.lock versionado (AC-001, AC-004)', asvs: 'V14.2.1', nivel: L2, owasp: A03}
+    - {id: RNF-106, texto: 'Los pines de energía arrancan y caen en estado abierto (pull-down) y solo el servicio de energía puede manejarlos (AC-440 a AC-445)', asvs: 'V4.1.5', nivel: L2, owasp: A10}
+    - {id: RNF-107, texto: 'Vör en la consola corre con un usuario sin shell ni privilegios y se relanza al terminar; ninguna tecla da una shell (AC-142, AC-143)', asvs: 'V4.1.3', nivel: L2, owasp: A01}
+    - {id: RNF-108, texto: 'Vör pide el resumen con el token de Hlidskjalf y, si Nornas no responde, lo dice; el sondeo local confirma de forma independiente si midgard vive (AC-112, AC-121)', asvs: 'V9.2.1', nivel: L2, owasp: A08}
+    - {id: RNF-109, texto: 'Ningún secreto (PIN, hash, llaves, token) aparece en logs, en Loki, en el repo ni en la salida de un comando (AC-232)', asvs: 'V7.1.1', nivel: L2, owasp: A02}
+  excepciones:
+    - {control: 'ASVS V2.1.1 (contraseñas de 12 caracteres o más)', motivo: 'El PIN de 6 a 12 dígitos solo sirve en la consola física, junto al rack, con bloqueo exponencial y aviso; no es una credencial de red.', aprobada_por: null}
+
+nfr:
+  - {id: RNF-001, categoria: rendimiento, texto: 'Primera pantalla de Vör en 2 s o menos; refresco cada 5 s', obligatoriedad: Must, ac: [AC-106]}
+  - {id: RNF-002, categoria: recursos, texto: 'Vör 30 MB de RSS o menos; Vanaheim entero 150 MB o menos sin rtl_433; 50 MB al día o menos de escrituras en la SD', obligatoriedad: Must, ac: [AC-010, AC-011, AC-013]}
+  - {id: RNF-003, categoria: disponibilidad, texto: 'La consola muestra Vör en 90 s tras el arranque y la relanza en 10 s si termina', obligatoriedad: Must, ac: [AC-140, AC-141]}
+  - {id: RNF-004, categoria: edge_first, texto: 'Vör sigue informando con midgard caído gracias al sondeo local; nada de Vanaheim depende de internet', obligatoriedad: Must, ac: [AC-121, AC-122]}
+  - {id: RNF-005, categoria: observabilidad, texto: 'Cada servicio de Vanaheim publica sus métricas en Mimir y sus eventos en Loki con host=vanaheim', obligatoriedad: Must, ac: [AC-021, AC-024]}
+  - {id: RNF-006, categoria: accesibilidad, texto: 'La severidad se comunica con texto o símbolo además del color', obligatoriedad: Must, ac: [AC-152]}
+  - {id: RNF-007, categoria: despliegue, texto: 'Edge: el Pi en la LAN, sin nube ni puertos abiertos a internet; los datos no salen de la LAN', obligatoriedad: Must, ac: []}
+
+obligaciones_prueba:
+  - ac: AC-213
+    tecnica: [bva_3_valores, tabla_decision, abuso]
+    variables:
+      - {nombre: fallos_seguidos, dominio: '[0, ∞)', unidad: intentos, fronteras_criticas: [2, 3, 4]}
+    invariantes: ['con el bloqueo activo, ningún PIN (ni el correcto) ejecuta una acción', 'un acierto pone el contador a 0']
+    oraculo: {fuente: 'Regla de AC-213 y AC-214', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
+  - ac: AC-214
+    tecnica: [bva_3_valores, pbt]
+    variables:
+      - {nombre: bloqueos_consecutivos, dominio: '[1, ∞)', unidad: veces, fronteras_criticas: [1, 2, 7, 8]}
+    invariantes: ['duración = min(15 · 2^(n-1), 1440) min', 'la duración nunca baja mientras no haya un acierto']
+    oraculo: {fuente: 'Cálculo manual de la serie 15, 30, 60, 120, 240, 480, 960, 1440', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
+  - ac: AC-216
+    tecnica: [bva_3_valores, particion_equivalencia]
+    variables:
+      - {nombre: longitud_pin, dominio: '[6, 12]', unidad: dígitos, fronteras_criticas: [5, 6, 7, 11, 12, 13]}
+    invariantes: ['solo dígitos 0-9']
+    oraculo: {fuente: 'Regla de AC-216', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
+  - ac: AC-203
+    tecnica: [abuso, particion_equivalencia, pbt]
+    variables:
+      - {nombre: orden_recibida, dominio: 'cualquier cadena de SSH_ORIGINAL_COMMAND', unidad: texto, fronteras_criticas: ['orden exacta de la lista', 'orden con espacio final', 'metacaracteres ; && | $() ` > <', 'destino fuera de la lista', 'cadena vacía', 'UTF-8 inválido']}
+    invariantes: ['solo se ejecuta una orden que coincide byte a byte con una entrada de la lista', 'nunca se invoca una shell']
+    oraculo: {fuente: 'La lista blanca de cada host, escrita a mano en el PRD de F2', definido_por: humano, validado_por: null}
+    riesgo_oraculo: medio
+  - ac: AC-404
+    tecnica: [bva_3_valores]
+    variables:
+      - {nombre: pulsacion_encendido_ms, dominio: '[400, 600]', unidad: ms, fronteras_criticas: [399, 400, 401, 599, 600, 601]}
+    invariantes: ['la pulsación de encendido nunca dura 4 s o más (eso es un apagado forzado)']
+    oraculo: {fuente: 'Especificación ATX: pulsación corta para encender; 4 s o más fuerzan el apagado', definido_por: humano, validado_por: null}
+    riesgo_oraculo: medio
+  - ac: AC-410
+    tecnica: [bva_3_valores]
+    variables:
+      - {nombre: pulsacion_apagado_ms, dominio: '[6000, 7000]', unidad: ms, fronteras_criticas: [5999, 6000, 6001, 6999, 7000, 7001]}
+    invariantes: ['el apagado forzado supera con margen los 4 s del estándar']
+    oraculo: {fuente: 'Especificación ATX y prueba en banco con la placa real', definido_por: humano, validado_por: null}
+    riesgo_oraculo: medio
+  - ac: AC-110
+    tecnica: [bva_3_valores]
+    variables:
+      - {nombre: antiguedad_resumen_s, dominio: '[0, ∞)', unidad: s, fronteras_criticas: [59, 60, 61]}
+    invariantes: ['con más de 60 s nunca se muestra NORMAL']
+    oraculo: {fuente: 'Contrato de Hlidskjalf V2, sección 4 (la tablet usa 60 s)', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
+  - ac: AC-124
+    tecnica: [bva_3_valores, tabla_decision]
+    variables:
+      - {nombre: fallos_sondeo_seguidos, dominio: '[0, ∞)', unidad: sondeos, fronteras_criticas: [2, 3, 4]}
+    invariantes: ['un sondeo bueno recupera el destino']
+    oraculo: {fuente: 'Regla de AC-124', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
+  - ac: AC-150
+    tecnica: [bva_3_valores]
+    variables:
+      - {nombre: tamano_terminal, dominio: 'columnas x filas', unidad: celdas, fronteras_criticas: ['79x24', '80x23', '80x24', '81x25', '240x67']}
+    invariantes: ['nunca se corta una palabra a la mitad', 'el estado global se ve en cualquier tamaño']
+    oraculo: {fuente: 'AC-150 y AC-151; capturas aprobadas por Jeremi (pruebas de instantánea)', definido_por: humano, validado_por: null}
+    riesgo_oraculo: medio
+  - ac: AC-450
+    tecnica: [tabla_decision, abuso]
+    variables:
+      - {nombre: estado_led_al_arrancar, dominio: '{apagado, encendido, parpadeo, ilegible}', unidad: estado, fronteras_criticas: [apagado, encendido, parpadeo, ilegible]}
+      - {nombre: segundos_desde_arranque_pi, dominio: '[0, ∞)', unidad: s, fronteras_criticas: [119, 120, 121]}
+    invariantes: ['solo enciende con el LED apagado', 'como mucho una vez por host y por arranque', 'nunca apaga ni resetea']
+    oraculo: {fuente: 'AC-450 a AC-454', definido_por: humano, validado_por: null}
+    riesgo_oraculo: medio
+  - ac: AC-011
+    tecnica: [bva_3_valores]
+    variables:
+      - {nombre: rss_total_mb, dominio: '[0, 907]', unidad: MB, fronteras_criticas: [149, 150, 151]}
+    invariantes: []
+    oraculo: {fuente: 'Presupuesto de RNF-002 sobre los 907 MiB del Pi', definido_por: humano, validado_por: null}
+    riesgo_oraculo: bajo
 
 registro:
   supuestos:
@@ -130,9 +521,124 @@ registro:
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Monitor HDMI existente para la consola física'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: metas aceptadas (30 s, 10 min, 4 pasos, 15 min); era SUP-001'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: líneas base de diagnóstico y recuperación medidas en el primer Bolt de F1 y F4, con 5 casos cronometrados con las herramientas actuales; era PA-002'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.2: objetivos, épicas y MoSCoW aprobados; MVP = R1 (plataforma + Vör de solo lectura); profundidad escalonada; medición del proceso AI-DLC'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: midgard y nidavellir son placas ATX con conectores PWR_SW, RESET_SW y PWR_LED accesibles; era SUP-004'}
 
 checkpoints:
   CP-0.1: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
-  CP-0.2: {estado: pendiente, aprobado_por: null, fecha: null}
+  CP-0.2: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
   CP-0.3: {estado: pendiente, aprobado_por: null, fecha: null}
+
+# Generado por tools/prd.py: no editar a mano.
+rtm:
+  - {ac: AC-001, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-105], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-002, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-003, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-004, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-105], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-005, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-006, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-007, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-010, us: US-002, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-002], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-011, us: US-002, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-002], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-012, us: US-002, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-013, us: US-002, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-002], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-014, us: US-002, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-020, us: US-003, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-021, us: US-003, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-005], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-022, us: US-003, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-023, us: US-003, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-024, us: US-003, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-005], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-100, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-101, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-102, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-103, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-104, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-105, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-106, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-001], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-107, us: US-010, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-010], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-110, us: US-011, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-111, us: US-011, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-112, us: US-011, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-108], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-113, us: US-011, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-114, us: US-011, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-120, us: US-012, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-121, us: US-012, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-004, RNF-108], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-122, us: US-012, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-004], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-123, us: US-012, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-124, us: US-012, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-130, us: US-013, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-131, us: US-013, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-132, us: US-013, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-133, us: US-013, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-134, us: US-013, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-140, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-003], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-141, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-003], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-142, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-107], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-143, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-107], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-144, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-145, us: US-014, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [MU-007], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-150, us: US-015, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-151, us: US-015, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-152, us: US-015, epica: EP-001, objetivos: [OBJ-001], rnf: [RNF-006], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-153, us: US-015, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-154, us: US-015, epica: EP-001, objetivos: [OBJ-001], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-200, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-201, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-202, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-203, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-204, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-205, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-206, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-207, us: US-020, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-004, MU-005], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-210, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-211, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-212, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-213, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-214, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-215, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-216, us: US-021, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-100], abuso: [MU-001, MU-002, MU-003], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-220, us: US-022, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-221, us: US-022, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-222, us: US-022, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-223, us: US-022, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-224, us: US-022, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-230, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-104], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-231, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-104], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-232, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-104, RNF-109], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-233, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-104], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-234, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-104], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-235, us: US-023, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [MU-008], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-240, us: US-024, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-241, us: US-024, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-101], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-242, us: US-024, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-243, us: US-024, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [RNF-101], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-244, us: US-024, epica: EP-002, objetivos: [OBJ-003, OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-400, us: US-040, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-401, us: US-040, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-402, us: US-040, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-403, us: US-040, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-404, us: US-040, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-410, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-411, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-412, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-413, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-420, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-421, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-422, us: US-041, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-430, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-431, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-432, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-433, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-434, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-435, us: US-043, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-440, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-441, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-442, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-443, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-444, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-445, us: US-044, epica: EP-004, objetivos: [OBJ-002], rnf: [RNF-106], abuso: [MU-006], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-450, us: US-045, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: true, estado: planificado}
+  - {ac: AC-451, us: US-045, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-452, us: US-045, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-453, us: US-045, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}
+  - {ac: AC-454, us: US-045, epica: EP-004, objetivos: [OBJ-002], rnf: [], abuso: [], obligacion_prueba: false, estado: planificado}

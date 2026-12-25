@@ -19,3 +19,14 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   del problema en `docs/01-requirements/vanaheim.yaml`.
 - **Gate 0, CP-0.1 aprobado** por Jeremi el 2026-12-25. **P2 y P3** (borrador): 5 objetivos, 7 épicas con MoSCoW,
   corte del MVP en R1 (ver), mapa de impacto y C4 Context en `docs/01-requirements/vanaheim.md`.
+- **Gate 0, CP-0.2 aprobado** por Jeremi el 2026-12-25 (MVP = R1, profundidad escalonada, medición del proceso).
+  **P4 a P6** (borrador): 19 historias y 111 criterios de aceptación para la plataforma, Vör, las acciones con PIN
+  y la energía por GPIO. También:
+  - DoD base;
+  - 10 escenarios de abuso y evaluación DREAD inicial con DFD y fronteras de confianza;
+  - 10 requisitos de seguridad mapeados a ASVS L2 y OWASP Top 10:2025;
+  - 7 requisitos no funcionales y 11 obligaciones de prueba con sus fronteras críticas.
+
+  Los PRD son `vor.md`, `acciones.md`, `energia.md` y `urd-anexo.md`.
+- `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
+  DREAD y la RTM; el CI comprueba que están al día.
