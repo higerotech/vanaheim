@@ -6,7 +6,7 @@ proyecto:
 herramientas:
   tracker: linear
   equipo: HIG
-  escala_puntos: null            # se confirma en el plan de construcción (CP-1.1)
+  escala_puntos: {tipo: fibonacci, valores: [1, 2, 3, 5], tope_por_bolt: 5}   # confirmada en CP-1.1
   estrategia_merge: merge        # GitFlow: merge commits hacia develop y main
   rama_principal: main
 placement:
@@ -23,6 +23,15 @@ features:
     prd: docs/01-requirements/vanaheim.md
     yaml: docs/01-requirements/vanaheim.yaml
     plan_construccion: docs/02-design/plan-construccion.yaml
+    plan:
+      estado: approved
+      checkpoints:
+        CP-1.1: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
+        CP-1.2: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
+      tareas: 50               # 43 en el proyecto VANAHEIM y 7 en YGGDRASIL
+      puntos: 170              # R1 75, R2 38, R3 28, R4 29
+      linear: HIG-271 a HIG-320
+      ciclo: {nombre: Cycle 7, tareas: [T-001, T-002, T-003, T-004, T-005, T-031]}
     estado_rtm: planificado
     gates:
       - {id: 0, estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25, version: '0.1.0',
