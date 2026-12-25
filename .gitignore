@@ -1,0 +1,14 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Secretos y configuracion de una instalacion real
+.env
+*.env
+!*.env.ejemplo
+*.bak-*
+
+# Datos de una instalacion real
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
