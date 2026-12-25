@@ -1,0 +1,3218 @@
+# Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
+schema: plan-construccion/1
+feature: F-vanaheim
+version: 0.2.1
+fecha: '2026-12-25'
+estado: approved
+checkpoints:
+  CP-1.1:
+    estado: aprobado
+    por: Jeremi
+    fecha: '2026-12-25'
+    decisiones:
+    - puntos, carril y responsables aprobados sin cambios
+    - crear el label Componente › Vanaheim
+    - las tareas del repo yggdrasil van al proyecto YGGDRASIL, sin hito, y bloquean su tarea de VANAHEIM
+    - T-001 a T-005 y T-031 entran en el ciclo actual (Cycle 7); el resto queda en Backlog sin ciclo
+  CP-1.2:
+    estado: aprobado
+    por: Jeremi
+    fecha: '2026-12-25'
+    decisiones:
+    - 'dry-run aprobado: cargar las 50 issues en Linear (HIG-271 a HIG-320), verificadas tras la carga'
+equipo: HIG
+convencion_epicas: hito
+escala:
+  tipo: fibonacci
+  valores:
+  - 1
+  - 2
+  - 3
+  - 5
+  confirmada_por: Jeremi Alcalá, 2026-12-15
+  fuente: confirmación humana + valores observados en HIG (1, 2, 3, 5)
+tope_por_bolt: 5
+anclas:
+- id: HIG-257
+  titulo: El informe SARIF de Trivy nunca llega a la pestaña Security
+  puntos: 1
+- id: HIG-249
+  titulo: 'Respaldos de nidavellir: escribir ultimo-intento'
+  puntos: 2
+- id: HIG-234
+  titulo: 'Thor: historial de ejecuciones del respaldo'
+  puntos: 3
+- id: HIG-233
+  titulo: Endpoint /hlidskjalf/historia en Nornas con caché
+  puntos: 5
+confianza: 'media: más de 50 issues estimadas en HIG, pero sus tiempos de inicio a fin no miden esfuerzo (muchas se inician
+  al abrir el PR), así que no hay conversión a horas'
+fuera_del_plan:
+- 'EP-005 Sensores de 433 MHz y EP-006 Evaluación de RF: sin historias; ADR-0008 sigue proposed'
+cobertura_ac:
+  total: 111
+  cubiertos: 111
+  faltan: []
+issues:
+- ref_local: T-001
+  repo: higerotech/vanaheim
+  titulo: Workspace Rust, AGENTS.md y CI (fmt, clippy, pruebas, cargo deny y cargo audit, compilación para aarch64 y x86_64-musl)
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: Cycle 7
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Todo
+  linear: HIG-271
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-006
+    - THR-016
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - Cargo.toml
+    - crates/dominio/**
+    - AGENTS.md
+    - .github/workflows/ci.yml
+    - deny.toml
+    alcance_prohibido: []
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: CI y reglas de agentes'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-002
+  repo: higerotech/vanaheim
+  titulo: 'Release firmada: tar.gz, SHA256SUMS y firma minisign desde el entorno release de GitHub'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: Cycle 7
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Todo
+  linear: HIG-272
+  asignado: Jeremi
+  depende_de:
+  - T-001
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-001
+    - ADR-0001
+    - THR-008
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0001
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - .github/workflows/release.yml
+    - deploy/minisign.pub
+    - docs/05-deployment/**
+    alcance_prohibido: []
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: CI/CD y clave de firma'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-003
+  repo: higerotech/vanaheim
+  titulo: 'vanaheim-instalar: versiones en /opt/vanaheim, enlace atómico, suma y firma, idempotencia, --volver y rechazo de
+    versiones viejas'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: Cycle 7
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › infra
+  estado: Todo
+  linear: HIG-275
+  asignado: Jeremi
+  depende_de:
+  - T-002
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-002
+    - AC-003
+    - AC-004
+    - AC-005
+    - ADR-0001
+    - THR-008
+    - THR-023
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0001
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/instalar/**
+    - tests/aceptacion/US-001/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: despliegue y rollback'
+    - 4 AC con pruebas de frontera
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-004
+  repo: higerotech/vanaheim
+  titulo: Usuarios, grupos, unidades systemd endurecidas, MemoryMax y métrica de reinicios
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: Cycle 7
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  - Componente › infra
+  estado: Todo
+  linear: HIG-279
+  asignado: Jeremi
+  depende_de:
+  - T-003
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-006
+    - US-002
+    - AC-014
+    - ADR-0002
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0002
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/systemd/**
+    - deploy/tmpfiles.d/**
+    - deploy/sysusers.d/**
+    - crates/instalar/src/unidades.rs
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: separación de privilegios'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-005
+  repo: higerotech/vanaheim
+  titulo: 'Plataforma del nodo con vanaheim-instalar --preparar: cuentas, sshd, servicios enmascarados, config.txt, nftables,
+    watchdog y journald'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: Cycle 7
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  - Componente › infra
+  estado: Todo
+  linear: HIG-280
+  asignado: Jeremi
+  depende_de:
+  - T-003
+  duplicado_de: null
+  contrato:
+    refs:
+    - ADR-0003
+    - THR-011
+    - THR-025
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0003
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/instalar/src/preparar/**
+    - deploy/nftables/**
+    - deploy/sshd/**
+    - deploy/journald/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: cambia el SO y el cortafuegos del Pi'
+    - respaldo y vuelta atrás obligatorios
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-006
+  repo: higerotech/vanaheim
+  titulo: 'Presupuesto de recursos medido en el Pi: RSS de Vör y de los servicios, CPU y escritura en la SD'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-318
+  asignado: Jeremi
+  depende_de:
+  - T-020
+  - T-040
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-002
+    - AC-010
+    - AC-011
+    - AC-012
+    - AC-013
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - tests/rendimiento/**
+    - docs/04-testing/presupuesto-recursos.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - medición en el hardware real
+    - 'baja: solo prueba y documentación'
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-002
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-010
+  repo: higerotech/vanaheim
+  titulo: 'vanaheimd: cliente del resumen v2 de Hlidskjalf con validación de esquema, token y frescura'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-283
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-010
+    - AC-101
+    - US-011
+    - AC-110
+    - AC-112
+    - AC-113
+    - ADR-0006
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vanaheimd/src/resumen/**
+    - crates/dominio/src/estado/**
+    - tests/aceptacion/US-011/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-011/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - contrato externo estable (esquema v2)
+    - maneja un secreto (token)
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-010
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-011
+  repo: higerotech/vanaheim
+  titulo: 'vanaheimd: sondeo local (ping sin privilegios, DNS y TCP) con histéresis 3/1 y métricas'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-284
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-012
+    - AC-120
+    - AC-123
+    - AC-124
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vanaheimd/src/sondeo/**
+    - crates/dominio/src/sondeo/**
+    - tests/aceptacion/US-012/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-012/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - red real y ICMP sin root
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-012
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-012
+  repo: higerotech/vanaheim
+  titulo: 'vanaheimd: socket de estado (ipc-v1) con SO_PEERCRED y varias sesiones a la vez'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-287
+  asignado: Jeremi
+  depende_de:
+  - T-010
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-015
+    - AC-153
+    - ADR-0002
+    - contrato ipc-v1
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0002
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vanaheimd/src/socket/**
+    - crates/ipc/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - contrato propio ya escrito
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-015
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-013
+  repo: higerotech/vanaheim
+  titulo: 'vanaheimd: series de la última hora desde Mimir para el detalle, con caché de 30 s'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-306
+  asignado: Jeremi
+  depende_de:
+  - T-012
+  - T-031
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-013
+    - AC-131
+    - AC-134
+    - ADR-0006
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vanaheimd/src/mimir/**
+    - tests/aceptacion/US-013/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-013/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - consultas fijas probadas contra el Mimir real
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-013
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-020
+  repo: higerotech/vanaheim
+  titulo: 'Vör: armazón TUI con cabecera y cuatro bloques, refresco de 5 s, solo lectura y versión instalada'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-291
+  asignado: Jeremi
+  depende_de:
+  - T-012
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-010
+    - AC-100
+    - AC-101
+    - AC-106
+    - AC-107
+    - US-011
+    - AC-114
+    - US-001
+    - AC-007
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/**
+    - tests/aceptacion/US-010/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-010/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - 6 AC
+    - base de todos los bloques
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-010
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-021
+  repo: higerotech/vanaheim
+  titulo: 'Vör: bloques de red (WAN, Sleipnir, túnel PIA) y de nodos'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-295
+  asignado: Jeremi
+  depende_de:
+  - T-020
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-010
+    - AC-102
+    - AC-103
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/bloques/red.rs
+    - crates/vor/src/bloques/nodos.rs
+    - tests/aceptacion/US-010/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-010/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-010
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-022
+  repo: higerotech/vanaheim
+  titulo: 'Vör: bloques de alertas y sensores, con frescura y antigüedad por bloque'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-296
+  asignado: Jeremi
+  depende_de:
+  - T-020
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-010
+    - AC-104
+    - AC-105
+    - US-011
+    - AC-111
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/bloques/alertas.rs
+    - crates/vor/src/bloques/sensores.rs
+    - tests/aceptacion/US-011/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-011/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-010
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-023
+  repo: higerotech/vanaheim
+  titulo: 'Vör: cabecera con el sondeo local (midgard no responde, Yggdrasil sin responder, SIN DATOS, sin autorización)'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-297
+  asignado: Jeremi
+  depende_de:
+  - T-011
+  - T-020
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-012
+    - AC-121
+    - AC-122
+    - US-011
+    - AC-110
+    - AC-112
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/cabecera.rs
+    - crates/dominio/src/cabecera.rs
+    - tests/aceptacion/US-012/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-012/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - tabla de decisión de estados
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-012
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-024
+  repo: higerotech/vanaheim
+  titulo: 'Vör: detalle de una entidad con gráfica de la última hora, navegación por teclado, ayuda y filtro'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-313
+  asignado: Jeremi
+  depende_de:
+  - T-013
+  - T-022
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-013
+    - AC-130
+    - AC-131
+    - AC-132
+    - AC-133
+    - AC-134
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/detalle/**
+    - crates/vor/src/teclado.rs
+    - tests/aceptacion/US-013/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-013/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - 5 AC
+    - integra Mimir
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-013
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-025
+  repo: higerotech/vanaheim
+  titulo: 'Vör: terminales de 80x24 y menores, 256 colores con símbolos y redibujo incremental por ssh'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-299
+  asignado: Jeremi
+  depende_de:
+  - T-021
+  - T-022
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-015
+    - AC-150
+    - AC-151
+    - AC-152
+    - AC-154
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/disposicion.rs
+    - crates/vor/src/tema.rs
+    - tests/aceptacion/US-015/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-015/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-015
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-026
+  repo: higerotech/vanaheim
+  titulo: 'Vör en la consola tty1: autologin sin shell, relanzado, consolas 2 a 6 apagadas, fuente y monitor siempre encendido'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-298
+  asignado: Jeremi
+  depende_de:
+  - T-005
+  - T-020
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-014
+    - AC-140
+    - AC-141
+    - AC-142
+    - AC-143
+    - AC-144
+    - AC-145
+    - ADR-0003
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0003
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/getty/**
+    - deploy/logind/**
+    - crates/instalar/src/consola.rs
+    - tests/aceptacion/US-014/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-014/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: acceso físico sin contraseña'
+    - 6 AC
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-014
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-040
+  repo: higerotech/vanaheim
+  titulo: 'Gná en Rust: de journald a Loki con cursor, etiqueta de clase y lotes'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-314
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  - T-031
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-003
+    - AC-024
+    - ADR-0006
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/gna/**
+    - tests/aceptacion/US-003/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-003/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - entrega sin pérdida (cursor)
+    - integra Loki por la puerta
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-003
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-030
+  repo: higerotech/yggdrasil
+  titulo: Prometheus lee Vanaheim (puertos 9472 a 9476) y alerta si un servicio cae 5 min
+  hito: null
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: YGGDRASIL
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-285
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-003
+    - AC-020
+    - AC-021
+    - AC-022
+    - contrato metricas
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/prometheus/**
+    - deploy/prometheus/reglas/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: configuración de infra en otro repo'
+    - 'baja: patrón de Thor ya probado'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-003
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-031
+  repo: higerotech/yggdrasil
+  titulo: 'Puerta de Vanaheim (nginx: solo consultas a Mimir y solo envíos a Loki, solo desde el Pi) y vecino ARP fijo del
+    Pi'
+  hito: null
+  release: R1
+  ciclo: Cycle 7
+  bloquea:
+  - T-013
+  - T-040
+  proyecto: YGGDRASIL
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  - Componente › seguridad
+  - Componente › infra
+  estado: Todo
+  linear: HIG-273
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - ADR-0006
+    - THR-013
+    - THR-014
+    - THR-026
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/puerta-vanaheim/**
+    - deploy/compose.yml
+    - deploy/red/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: expone Mimir y Loki a otro host'
+    - red de midgard
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-033
+  repo: higerotech/yggdrasil
+  titulo: Tarjeta VANAHEIM en Hlidskjalf con los mismos campos que MIDGARD y NIDAVELLIR
+  hito: null
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: YGGDRASIL
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  estado: Backlog
+  linear: HIG-288
+  asignado: Jeremi
+  depende_de:
+  - T-030
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-003
+    - AC-023
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/nornas/src/**
+    - hlidskjalf/src/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - 'baja: tarjeta de host ya existe'
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-003
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-032
+  repo: higerotech/yggdrasil
+  titulo: Loki conserva 400 días los eventos de clase confidencial de Vanaheim
+  hito: null
+  release: R2
+  ciclo: null
+  bloquea:
+  - T-056
+  proyecto: YGGDRASIL
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-276
+  asignado: Jeremi
+  depende_de:
+  - T-031
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-023
+    - AC-234
+    - ADR-0006
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/loki/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: retención de datos de auditoría'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-023
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-035
+  repo: higerotech/yggdrasil
+  titulo: Sleipnir mide a demanda al recibir SIGUSR1, con un mínimo de 10 min entre medidas
+  hito: null
+  release: R2
+  ciclo: null
+  bloquea:
+  - T-050
+  proyecto: YGGDRASIL
+  estimate: 2
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  estado: Backlog
+  linear: HIG-274
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-020
+    - AC-201
+    - ADR-0004
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0004
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/throughput-probe/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-020
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-050
+  repo: higerotech/vanaheim
+  titulo: 'vanaheim-orden: comando forzado del host con lista cerrada, JSON por stdin, argv fijo y registro local'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-277
+  asignado: Jeremi
+  depende_de:
+  - T-001
+  - T-035
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-020
+    - AC-202
+    - AC-203
+    - US-023
+    - AC-233
+    - ADR-0004
+    - contrato orden-v1
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0004
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/orden/**
+    - tests/aceptacion/US-020/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-020/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: ejecuta como root en el router'
+    - pruebas de abuso
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-020
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-051
+  repo: higerotech/vanaheim
+  titulo: 'Instalar vanaheim-orden en midgard y nidavellir: llave por host, authorized_keys restringido y sudoers'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-281
+  asignado: Jeremi
+  depende_de:
+  - T-050
+  - T-003
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-020
+    - AC-202
+    - ADR-0004
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0004
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/instalar/src/host.rs
+    - deploy/hosts/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: llaves y sudo en producción'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-020
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-052
+  repo: higerotech/vanaheim
+  titulo: 'acciones: origen por SO_PEERCRED y sesión ssh, ofertas de la lista cerrada, confirmación y ejecución con plazos'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-292
+  asignado: Jeremi
+  depende_de:
+  - T-012
+  - T-051
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-020
+    - AC-200
+    - AC-201
+    - AC-204
+    - AC-205
+    - AC-206
+    - ADR-0002
+    - ADR-0004
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0002
+    - ADR-0004
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/acciones/src/**
+    - tests/aceptacion/US-020/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-020/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: autorización'
+    - 5 AC
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-020
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-053
+  repo: higerotech/vanaheim
+  titulo: 'vanaheim-pin: fijar y cambiar el PIN por ssh con sudo, hash argon2id y rechazo de PIN triviales'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-286
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-024
+    - AC-240
+    - AC-241
+    - AC-243
+    - AC-244
+    - US-021
+    - AC-216
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/acciones/src/pin/**
+    - crates/acciones/src/bin/vanaheim-pin.rs
+    - tests/aceptacion/US-024/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-024/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: secreto'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-024
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-054
+  repo: higerotech/vanaheim
+  titulo: 'PIN en la consola: en cada acción, oculto, bloqueo creciente tras 3 fallos y consola de solo lectura sin PIN'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-300
+  asignado: Jeremi
+  depende_de:
+  - T-052
+  - T-053
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-021
+    - AC-210
+    - AC-211
+    - AC-212
+    - AC-213
+    - AC-214
+    - AC-215
+    - US-024
+    - AC-242
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/acciones/src/pin/**
+    - crates/vor/src/pin.rs
+    - tests/aceptacion/US-021/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-021/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: autenticación'
+    - frontera crítica AC-213 con BVA
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-021
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-055
+  repo: higerotech/vanaheim
+  titulo: 'Confirmación reforzada: nombre del host, aviso del router, 1 min entre destructivas y caducidad de 30 s'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-301
+  asignado: Jeremi
+  depende_de:
+  - T-052
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-022
+    - AC-220
+    - AC-221
+    - AC-222
+    - AC-223
+    - AC-224
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/acciones/src/confirmar/**
+    - crates/vor/src/confirmar.rs
+    - tests/aceptacion/US-022/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-022/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: protege el router'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-022
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-056
+  repo: higerotech/vanaheim
+  titulo: Auditoría de acciones y rechazos a journald y Loki, sin PIN ni llaves, y últimas 20 en Vör
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-317
+  asignado: Jeremi
+  depende_de:
+  - T-052
+  - T-040
+  - T-032
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-023
+    - AC-230
+    - AC-231
+    - AC-232
+    - AC-234
+    - AC-235
+    - contrato auditoria-v1
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/acciones/src/auditoria/**
+    - crates/vor/src/ultimas.rs
+    - tests/aceptacion/US-023/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-023/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: auditoría'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-023
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-057
+  repo: higerotech/vanaheim
+  titulo: 'Vör: flujo de acción desde el elemento seleccionado en 4 pasos o menos'
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-302
+  asignado: Jeremi
+  depende_de:
+  - T-052
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-020
+    - AC-207
+    - AC-200
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/accion/**
+    - tests/aceptacion/US-020/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-020/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-020
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-080
+  repo: higerotech/vanaheim
+  titulo: Runbook de Vanaheim y vanaheim-instalar --rotar-llaves (respuesta a RR-02)
+  hito: R2 Actuar
+  release: R2
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › seguridad
+  - Componente › docs
+  estado: Backlog
+  linear: HIG-289
+  asignado: Jeremi
+  depende_de:
+  - T-051
+  - T-053
+  duplicado_de: null
+  contrato:
+    refs:
+    - RR-02
+    - ADR-0001
+    - ADR-0004
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0001
+    - ADR-0004
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/instalar/src/rotar.rs
+    - docs/06-monitoring/runbook.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: rotación de llaves, PIN y token'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-060
+  repo: higerotech/vanaheim
+  titulo: 'Banco del enlace al tanque: USB activo de 10 m con aislador, 72 h (ADR-0007)'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 3
+  labels:
+  - Tipo › Decisión
+  - Componente › Vanaheim
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-278
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - ADR-0007
+    - EP-003
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0007
+    responsable_ejecucion: Jeremi
+    ejecutor: humano
+    agente: null
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - docs/04-testing/banco-enlace-tanque.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: banco_o_instalacion_fisica
+    carril_riesgo: amarillo
+    factores:
+    - spike con hardware; el entregable es la decisión de plan A, B o C
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-068
+  repo: higerotech/vanaheim
+  titulo: 'Firmware del Mega: tramas URD1 con HC-SR04 y DHT11, cargado desde el Pi con avrdude'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-282
+  asignado: Jeremi
+  depende_de:
+  - T-060
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF05
+    - Urd RS03
+    - contrato-serie URD1
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - urd/firmware/**
+    - urd/docs/02-design/contrato-serie.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - hardware
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-061
+  repo: higerotech/vanaheim
+  titulo: 'urd: lector serie URD1 con validación de tramas, reconexión y regla udev por número de serie'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-290
+  asignado: Jeremi
+  depende_de:
+  - T-004
+  - T-068
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RS03
+    - Urd RS07
+    - ADR-0007
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0007
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/urd/src/serie/**
+    - deploy/udev/**
+    - tests/aceptacion/urd/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/urd/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-062
+  repo: higerotech/vanaheim
+  titulo: 'urd: volumen por calibración, corrección por temperatura, consumo y estado de entrada'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-293
+  asignado: Jeremi
+  depende_de:
+  - T-061
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF01
+    - Urd RF02
+    - Urd RF03
+    - Urd RF07
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/urd/src/calculo/**
+    - tests/aceptacion/urd/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/urd/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - reglas numéricas con fronteras
+    - oráculo por cálculo independiente
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-063
+  repo: higerotech/vanaheim
+  titulo: 'urd: SQLite en WAL con muestras, llegadas y consumo diario, solo con consultas parametrizadas'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-303
+  asignado: Jeremi
+  depende_de:
+  - T-062
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF04
+    - Urd RF09
+    - Urd RS06
+    - ADR-0006
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/urd/src/datos/**
+    - tests/aceptacion/urd/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/urd/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-064
+  repo: higerotech/vanaheim
+  titulo: 'Respaldo nocturno de Urd: VACUUM INTO en /run y envío a midgard con llave dedicada y rrsync'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › infra
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-307
+  asignado: Jeremi
+  depende_de:
+  - T-063
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF09
+    - ADR-0006
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0006
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/urd/src/respaldo.rs
+    - deploy/systemd/urd-respaldo.*
+    - crates/instalar/src/urd.rs
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: llave y escritura remota'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-065
+  repo: higerotech/vanaheim
+  titulo: 'urd: /metrics en 9475 y sensores del tanque en el bloque de sensores de Vör'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-304
+  asignado: Jeremi
+  depende_de:
+  - T-062
+  - T-022
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF05
+    - Urd RF08
+    - US-010
+    - AC-105
+    - contrato metricas
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/urd/src/metricas.rs
+    - crates/vanaheimd/src/sensores.rs
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - 'baja: bloque de sensores ya hecho'
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-010
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-066
+  repo: higerotech/yggdrasil
+  titulo: 'Avisos de Urd: tanque bajo, posible fuga, sensor fallando y sin datos'
+  hito: null
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: YGGDRASIL
+  estimate: 2
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  estado: Backlog
+  linear: HIG-308
+  asignado: Jeremi
+  depende_de:
+  - T-065
+  - T-030
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF08
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/prometheus/reglas/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - probadas en Mimir antes del PR
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-067
+  repo: higerotech/yggdrasil
+  titulo: 'Tanque en Hlidskjalf: silueta con nivel y litros, aire del tanque y flecha de entrada'
+  hito: null
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: YGGDRASIL
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › Yggdrasil
+  estado: Backlog
+  linear: HIG-309
+  asignado: Jeremi
+  depende_de:
+  - T-065
+  duplicado_de: null
+  contrato:
+    refs:
+    - EP-003
+    - Urd RF06
+    spec: urd/docs/01-requirements/monitor-tanque.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - deploy/nornas/src/**
+    - hlidskjalf/src/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-069
+  repo: higerotech/vanaheim
+  titulo: 'Instalación física en el tanque: caja IP65, cable USB activo y aislador junto al Pi'
+  hito: R3 Agua
+  release: R3
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 3
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-294
+  asignado: Jeremi
+  depende_de:
+  - T-060
+  - T-068
+  duplicado_de: null
+  contrato:
+    refs:
+    - ADR-0007
+    - EP-003
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0007
+    responsable_ejecucion: Jeremi
+    ejecutor: humano
+    agente: null
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - urd/docs/02-design/conexion-sensores.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: banco_o_instalacion_fisica
+    carril_riesgo: amarillo
+    factores:
+    - trabajo físico
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: dod_base
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-070
+  repo: higerotech/vanaheim
+  titulo: 'Banco del circuito PC817: 10 reinicios del Pi, corte de corriente, pulsos medidos y botones en paralelo'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Decisión
+  - Componente › Vanaheim
+  - Componente › infra
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-305
+  asignado: Jeremi
+  depende_de: []
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-044
+    - AC-440
+    - AC-441
+    - AC-443
+    - AC-444
+    - ADR-0005
+    - RR-01
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0005
+    responsable_ejecucion: Jeremi
+    ejecutor: humano
+    agente: null
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - docs/04-testing/banco-energia.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: banco_o_instalacion_fisica
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: puede apagar el router'
+    - spike con hardware
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-044
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-071
+  repo: higerotech/vanaheim
+  titulo: 'energia: GPIO con libgpiod, pulsos con límites fijos, socket solo para acciones y contactos abiertos al morir'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-310
+  asignado: Jeremi
+  depende_de:
+  - T-070
+  - T-004
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-044
+    - AC-442
+    - AC-445
+    - AC-440
+    - US-040
+    - AC-404
+    - US-041
+    - AC-421
+    - ADR-0005
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0005
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/energia/src/gpio/**
+    - crates/energia/src/socket.rs
+    - deploy/systemd/vanaheim-energia.*
+    - tests/aceptacion/US-044/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-044/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: hardware de los hosts'
+    - frontera crítica de duración de pulsos
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-044
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-072
+  repo: higerotech/vanaheim
+  titulo: 'energia: lectura del LED cada segundo con antirrebote, estados y energia-estado.json'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-311
+  asignado: Jeremi
+  depende_de:
+  - T-071
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-043
+    - AC-430
+    - AC-433
+    - AC-434
+    - ADR-0005
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0005
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/energia/src/led/**
+    - crates/dominio/src/energia/**
+    - tests/aceptacion/US-043/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-043/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores:
+    - máquina de estados
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-043
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-073
+  repo: higerotech/vanaheim
+  titulo: 'Encender un host desde Vör: pulsación de 500 ms, plazo de 10 s y rechazo si ya está encendido'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-315
+  asignado: Jeremi
+  depende_de:
+  - T-072
+  - T-052
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-040
+    - AC-400
+    - AC-401
+    - AC-402
+    - AC-403
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/energia/src/ordenes.rs
+    - crates/acciones/src/energia.rs
+    - tests/aceptacion/US-040/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-040/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: actúa sobre hosts'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-040
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-074
+  repo: higerotech/vanaheim
+  titulo: Apagado forzado y reset con confirmación reforzada, plazos y oferta de volver a encender
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-319
+  asignado: Jeremi
+  depende_de:
+  - T-073
+  - T-055
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-041
+    - AC-410
+    - AC-411
+    - AC-412
+    - AC-413
+    - AC-420
+    - AC-422
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/energia/src/ordenes.rs
+    - crates/acciones/src/energia.rs
+    - tests/aceptacion/US-041/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-041/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: apaga el router'
+    - 6 AC
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-041
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-075
+  repo: higerotech/vanaheim
+  titulo: 'Vör: estado de energía en el bloque de nodos (colgado, apagado e incoherencia del LED)'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 2
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  estado: Backlog
+  linear: HIG-316
+  asignado: Jeremi
+  depende_de:
+  - T-072
+  - T-021
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-043
+    - AC-431
+    - AC-432
+    - AC-435
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/vor/src/bloques/nodos.rs
+    - crates/dominio/src/energia/**
+    - tests/aceptacion/US-043/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-043/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: amarillo
+    factores: []
+    revisores:
+      requeridos: 1
+      roles:
+      - Jeremi
+    plan_rollback: null
+    definicion_de_hecho:
+      hereda: US-043
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-076
+  repo: higerotech/vanaheim
+  titulo: 'Encendido automático tras un apagón: midgard a los 2 min, nidavellir 3 min después, una vez por arranque'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 5
+  prioridad: 2
+  labels:
+  - Tipo › Feature
+  - Componente › Vanaheim
+  - Componente › seguridad
+  estado: Backlog
+  linear: HIG-320
+  asignado: Jeremi
+  depende_de:
+  - T-073
+  - T-056
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-045
+    - AC-450
+    - AC-451
+    - AC-452
+    - AC-453
+    - AC-454
+    - ADR-0005
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0005
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-5
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - crates/energia/src/auto.rs
+    - deploy/energia.toml.ejemplo
+    - tests/aceptacion/US-045/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-045/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: actúa sin humano'
+    - 5 AC
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-045
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-078
+  repo: higerotech/vanaheim
+  titulo: 'Instalación física: optoacopladores y cables en Y en midgard y nidavellir'
+  hito: R4 Energía
+  release: R4
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 2
+  labels:
+  - Tipo › Tarea técnica
+  - Componente › Vanaheim
+  - Componente › infra
+  estado: Backlog
+  linear: HIG-312
+  asignado: Jeremi
+  depende_de:
+  - T-070
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-044
+    - AC-443
+    - AC-444
+    - ADR-0005
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0005
+    responsable_ejecucion: Jeremi
+    ejecutor: humano
+    agente: null
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - docs/05-deployment/cableado-energia.md
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas: []
+    entorno: banco_o_instalacion_fisica
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: se abre la caja del router'
+    - ventana de corte
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-044
+      adicional: []
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-5

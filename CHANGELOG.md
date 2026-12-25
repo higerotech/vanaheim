@@ -8,6 +8,22 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Añadido
+
+- **Plan de construcción** (`docs/02-design/plan-construccion.yaml`, dimensionamiento-linear): 50 tareas y
+  170 puntos en la escala Fibonacci de HIG (1, 2, 3, 5), con carril de riesgo, contrato de tarea y dependencias.
+  Los 111 AC quedan cubiertos. CP-1.1 y CP-1.2 los aprobó Jeremi el 2026-12-25.
+- Issues de Linear HIG-271 a HIG-320: 43 en el proyecto VANAHEIM, con los hitos R1 a R4, y 7 en YGGDRASIL,
+  sin hito, que bloquean su tarea de VANAHEIM. T-001 a T-005 y T-031 entran en el Cycle 7. Label nuevo
+  `Componente › Vanaheim`.
+
+### Cambiado
+
+- La RTM de `vanaheim.yaml` lleva por AC sus tareas (`task`), sus issues (`linear`) y el carril más estricto de
+  ellas (`carril`). `tools/prd.py` los toma del plan y falla si un AC no tiene tarea, si el plan cita un AC que
+  no existe o si una tarea no tiene issue.
+- El CI de requisitos también corre cuando cambia el plan de construcción.
+
 ## [0.2.0] - 2026-12-25
 
 **Gate 1 aprobado por Jeremi**, que acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel del Pi) y RR-02
