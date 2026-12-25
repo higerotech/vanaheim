@@ -1,6 +1,6 @@
 # ADR-0001: Placement en el edge (el Pi) y despliegue manual de artefactos firmados
 
-* **Estado:** proposed
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design

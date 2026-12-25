@@ -8,7 +8,12 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
-> Gate 1 en revisión (HIG-270): pendiente de que Jeremi acepte RR-01 y RR-02 y apruebe el gate.
+## [0.2.0] - 2026-12-25
+
+**Gate 1 aprobado por Jeremi**, que acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel del Pi) y RR-02
+(robo de la SD). El diseño de R1 a R4 separa los procesos por privilegio, actúa en los hosts con un comando forzado
+sin shell, protege los contactos de energía con varias capas y lleva el Mega al tanque por USB activo con aislador.
+La radio queda con un ADR preliminar.
 
 ### Añadido
 
@@ -64,5 +69,6 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0

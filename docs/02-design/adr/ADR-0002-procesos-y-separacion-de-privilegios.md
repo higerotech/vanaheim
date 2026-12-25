@@ -1,6 +1,6 @@
 # ADR-0002: Procesos separados por privilegio y sockets Unix con SO_PEERCRED
 
-* **Estado:** proposed
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design

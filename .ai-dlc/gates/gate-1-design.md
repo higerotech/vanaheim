@@ -25,9 +25,9 @@ R1 a R4; la radio entra con un ADR preliminar, por decisión de Jeremi del 2026-
 - [x] Placement: un único candidato por requisito, documentado sin matriz (guía de placement, sección 9.2). No hay
       `quadrant` PxD porque no hay candidatos que comparar
 - [x] Mermaid validado con `validate_mermaid.py`; esquemas JSON validados con `check_schema`
-- [ ] **HITL: Jeremi acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel) y RR-02 (robo de
-      la SD)**
-- [ ] **HITL: Jeremi aprueba el Gate 1**
+- [x] **HITL: Jeremi acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel) y RR-02 (robo de
+      la SD)** (2026-12-25)
+- [x] **HITL: Jeremi aprueba el Gate 1** (2026-12-25)
 
 **Dependencias en otros repos**, cada una con su issue en yggdrasil antes de construir lo que las necesita:
 
@@ -45,8 +45,6 @@ R1 a R4; la radio entra con un ADR preliminar, por decisión de Jeremi del 2026-
 - consumo eléctrico del Pi, que se mide en el primer Bolt;
 - PA-001 (modelo del UPS) y PA-003 (sensores de 433 MHz).
 
-**Al aprobar:**
-
-- `[Unreleased]` pasa a `0.2.0` y los artefactos a `approved`; los ADR pasan a `accepted`, salvo ADR-0008, que sigue
-  `proposed`;
-- siguiente etapa: plan de construcción con `dimensionamiento-linear` (CP-1.1 y CP-1.2).
+**Aprobado por Jeremi el 2026-12-25.** `[Unreleased]` pasó a `0.2.0`, los artefactos están en `approved` y los ADR-0001 a
+ADR-0007 en `accepted`; ADR-0008 sigue `proposed`. Siguiente etapa: plan de construcción con `dimensionamiento-linear`
+(CP-1.1 y CP-1.2).

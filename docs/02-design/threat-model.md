@@ -1,6 +1,6 @@
 # Threat Model — Vanaheim
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
@@ -172,12 +172,12 @@ están en la tabla.
 | Superficie mínima en la consola (kiosco sin shell) | THR-003, THR-006, THR-011, THR-025 |
 | Entradas no confiables aisladas y sin efectos (sin actuadores) | THR-024, THR-015 |
 
-## Riesgos residuales (requieren aceptación de Jeremi en el Gate 1)
+## Riesgos residuales (aceptados por Jeremi el 2026-12-25, Gate 1)
 
-| ID | Riesgo | Por qué queda | Propuesta |
+| ID | Riesgo | Por qué queda | Decisión |
 |---|---|---|---|
-| RR-01 | Un cuelgue del kernel del Pi durante un pulso lo alarga hasta 15 s y apaga el host | Solo un limitador por hardware lo evita, y no cubre el apagado forzado (ADR-0005) | Aceptar y reabrir ADR-0005 si aparece un cuelgue del kernel en los registros |
-| RR-02 | Quien se lleva la SD tiene el hash del PIN, las llaves de acciones y el token de Hlidskjalf | El Pi 3B no tiene TPM: cifrar la SD con la clave en la misma SD no protege nada | Aceptar: la frontera física es el rack. Si la SD se pierde, rotar llaves, PIN y token (`vanaheim-instalar --rotar-llaves`) |
+| RR-01 | Un cuelgue del kernel del Pi durante un pulso lo alarga hasta 15 s y apaga el host | Solo un limitador por hardware lo evita, y no cubre el apagado forzado (ADR-0005) | **Aceptado.** Se reabre ADR-0005 si aparece un cuelgue del kernel en los registros |
+| RR-02 | Quien se lleva la SD tiene el hash del PIN, las llaves de acciones y el token de Hlidskjalf | El Pi 3B no tiene TPM: cifrar la SD con la clave en la misma SD no protege nada | **Aceptado:** la frontera física es el rack. Si la SD se pierde, se rotan llaves, PIN y token (`vanaheim-instalar --rotar-llaves`) |
 
 ## Controles y trazabilidad
 

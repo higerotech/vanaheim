@@ -1,6 +1,6 @@
 # ADR-0005: Energía de los hosts por GPIO con optoacopladores y estado seguro por capas
 
-* **Estado:** proposed
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
@@ -87,7 +87,7 @@ PWR_SW apaga a la fuerza el host, y si ese host es midgard, la casa se queda sin
    contra los criterios de AC-404, AC-410, AC-421, AC-441 y AC-445. Se suman 10 reinicios del Pi, con y sin corte de
    corriente, más `kill -9` a mitad de cada tipo de pulso. Es una prueba de aceptación del Gate 3.
 
-## Riesgo residual RR-01 (requiere aceptación de Jeremi en el Gate 1)
+## Riesgo residual RR-01 (aceptado por Jeremi el 2026-12-25, Gate 1)
 
 Si el **kernel del Pi se cuelga justo durante un pulso**, la línea queda alta hasta que el watchdog reinicia el Pi, a
 los 15 s. En una pulsación de encendido de 500 ms, eso supera los 4 s y **apaga el host a la fuerza**.

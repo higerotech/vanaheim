@@ -1,6 +1,6 @@
 # ADR-0004: Acciones remotas por ssh con comando forzado `vanaheim-orden` y lista cerrada por host
 
-* **Estado:** proposed
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design

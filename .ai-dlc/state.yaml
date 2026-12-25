@@ -27,7 +27,7 @@ features:
     gates:
       - {id: 0, estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25, version: '0.1.0',
          evidencia: [.ai-dlc/gates/gate-0-requirements.md, docs/01-requirements/vanaheim.yaml]}
-      - {id: 1, estado: en_revision, aprobado_por: null, fecha: null, version: '0.2.0',
+      - {id: 1, estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25, version: '0.2.0',
          evidencia: [.ai-dlc/gates/gate-1-design.md, docs/02-design/architecture.md, docs/02-design/threat-model.md]}
       - {id: 2, estado: pendiente, aprobado_por: null, fecha: null, version: '0.3.0', evidencia: []}
       - {id: 3, estado: pendiente, aprobado_por: null, fecha: null, version: '0.4.0', evidencia: []}

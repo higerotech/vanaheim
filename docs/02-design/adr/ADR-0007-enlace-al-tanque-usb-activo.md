@@ -1,6 +1,6 @@
 # ADR-0007: Enlace al tanque: Mega en el tanque, USB activo de unos 10 m y aislador junto al Pi
 
-* **Estado:** proposed
+* **Estado:** accepted (Gate 1, Jeremi, 2026-12-25)
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design

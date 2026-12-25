@@ -1,6 +1,6 @@
 # Contratos de Vanaheim
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
