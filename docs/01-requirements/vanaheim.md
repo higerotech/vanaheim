@@ -1,10 +1,10 @@
 # PRD — Vanaheim (visión general del Gate 0)
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.0.3
+* **Versión:** 0.1.0
 * **Gate:** 0
 * **Feature ID:** VAN (épicas EP-000 a EP-006)
 * **ASVS objetivo:** L2, por las acciones sobre el router y los datos de ocupación

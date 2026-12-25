@@ -1,7 +1,7 @@
 # Fuente de verdad de IDs y trazabilidad del Gate 0 de Vanaheim.
 # Los PRD de docs/01-requirements/*.md se derivan de este fichero.
-# Etapa actual: P7 (DoR y checklist del Gate 0) -> Gate 0.
-version: 0.0.1
+# Gate 0 aprobado por Jeremi el 2026-12-25 (0.1.0). Siguiente: 02-design, Gate 1.
+version: 0.1.0
 fecha: 2026-12-25
 director: Jeremi
 
@@ -532,6 +532,7 @@ checkpoints:
   CP-0.1: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
   CP-0.2: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
   CP-0.3: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
+  Gate-0: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25, version: 0.1.0}
 
 # Generado por tools/prd.py: no editar a mano.
 rtm:

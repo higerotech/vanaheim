@@ -28,7 +28,7 @@ Jeremi el 2026-12-25.
       rotas; el CI lo comprueba
 - [x] DoR: las 19 historias están listas; ningún supuesto ni pregunta abierta bloqueante
 - [x] EP-003 (Urd) hereda su Gate 0 (v0.1.0) con un anexo de cambios (`urd-anexo.md`)
-- [ ] **HITL: Jeremi aprueba el Gate 0**
+- [x] **HITL: Jeremi aprueba el Gate 0** (2026-12-25)
 
 **Fuera de este gate, por decisión del CP-0.2:** EP-005 (sensores de 433 MHz) y EP-006 (evaluación de RF) quedan como
 épicas. Sus historias se escriben en un incremento 0.1.x del Gate 0 antes de diseñarlas.
@@ -39,8 +39,5 @@ Jeremi el 2026-12-25.
 - PA-003: modelos de sensores de 433 MHz.
 - SUP-002 y SUP-003: retención de la auditoría (400 días) y del inventario y los barridos (30 días).
 
-**Al aprobar:**
-
-- `[Unreleased]` pasa a `0.1.0`;
-- los artefactos pasan a `approved`;
-- handoff a 02-design (Gate 1): PRD, YAML y clasificación de datos.
+**Aprobado por Jeremi el 2026-12-25.** `[Unreleased]` pasó a `0.1.0`, los artefactos están en `approved` y se hace el handoff a
+02-design (Gate 1) con los PRD, el YAML y la clasificación de datos.

@@ -1,10 +1,10 @@
 # Glosario — lenguaje ubicuo de Vanaheim
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.0.1
+* **Versión:** 0.1.0
 
 Los términos de Urd están en `urd/docs/00-project/glossary.md`, que sigue vigente.
 

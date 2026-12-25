@@ -1,10 +1,10 @@
 # Project Charter — Vanaheim, centro de control y captura de la casa
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.0.1
+* **Versión:** 0.1.0
 * **Sponsor:** Jeremi
 * **Owner del proyecto:** Jeremi
 

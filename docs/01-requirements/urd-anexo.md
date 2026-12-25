@@ -1,10 +1,10 @@
 # PRD — Urd en Vanaheim (anexo de cambios, R3)
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.0.3
+* **Versión:** 0.1.0
 * **Gate:** 0
 * **Feature ID:** EP-003
 * **Base:** [`urd/docs/01-requirements/monitor-tanque.md`](../../urd/docs/01-requirements/monitor-tanque.md) (URD-001,

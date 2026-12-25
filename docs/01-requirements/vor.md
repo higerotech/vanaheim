@@ -1,10 +1,10 @@
 # PRD — Vör de solo lectura y plataforma del nodo (R1, MVP)
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 01-requirements
-* **Versión:** 0.0.3
+* **Versión:** 0.1.0
 * **Gate:** 0
 * **Feature ID:** EP-000, EP-001
 * **ASVS objetivo:** L2

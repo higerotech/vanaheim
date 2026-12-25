@@ -1,17 +1,17 @@
 # Clasificación de datos — Vanaheim
 
-* **Estado:** draft
+* **Estado:** approved
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 00-project
-* **Versión:** 0.0.1
+* **Versión:** 0.1.0
 
 Los datos de Urd (muestras, llegadas y calibración) siguen la clasificación de
 `urd/docs/00-project/data-classification.md`, con una diferencia: ahora el servicio corre en el Pi y no en midgard.
 
 | Dato | Clase | Dónde vive | Protección | Tránsito | Retención |
 |---|---|---|---|---|---|
-| **PIN de la consola** | **Secreto** | Solo su hash argon2id, en un fichero del Pi legible únicamente por el servicio de acciones | Nunca en el repo, en un log, en Loki ni en los respaldos en claro | No viaja: se comprueba en el Pi | Hasta que se cambie |
+| **PIN de la consola** | **Secreto** | Solo su hash argon2id, en un fichero del Pi legible únicamente por el servicio de PIN | Nunca en el repo, en un log, en Loki ni en los respaldos en claro | No viaja: se comprueba en el Pi | Hasta que se cambie |
 | **Llaves ssh de acciones** (Vanaheim → midgard, nidavellir) | **Secreto** | `~/.ssh` del usuario del servicio de acciones en el Pi, con modo 600 | En cada host, comando forzado con una lista cerrada; sin shell | ssh en la LAN | Hasta que se rote |
 | **Token del resumen de Hlidskjalf** | **Secreto** (es de Yggdrasil) | Fichero de entorno del Pi, con modo 600 | Nunca se imprime | HTTP en la LAN hacia Nornas | Hasta que se rote |
 | **Eventos de puertas y movimiento** | **Confidencial**: revelan cuándo la casa está vacía | Loki, en midgard | Etiqueta propia; no salen de la LAN; no van a los avisos push con detalle | Del Pi a Loki por la LAN | **400 días** (Jeremi, 2026-12-25) |
