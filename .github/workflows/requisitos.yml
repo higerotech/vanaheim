@@ -1,0 +1,22 @@
+# Los PRD y la RTM se derivan de docs/01-requirements/vanaheim.yaml: el CI falla si alguien edita a mano
+# una sección generada o cambia el YAML sin regenerar, o si la trazabilidad tiene huérfanos o referencias rotas.
+name: Requisitos
+
+on:
+  pull_request:
+    paths: ["docs/01-requirements/**", "tools/prd.py"]
+  push:
+    branches: [develop]
+    paths: ["docs/01-requirements/**", "tools/prd.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  prd:
+    name: "Requisitos: PRD y RTM al dia"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyyaml==6.0.2
+      - run: python tools/prd.py --comprobar
