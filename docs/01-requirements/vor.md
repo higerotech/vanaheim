@@ -333,10 +333,10 @@ Como administrador, quiero abrir Vör por ssh desde el PC o el móvil, para ver 
 
 | AC | Técnica | Fronteras críticas | Invariantes | Oráculo |
 |---|---|---|---|---|
-| AC-011 | bva_3_valores | rss_total_mb: 149, 150, 151 | — | Presupuesto de RNF-002 sobre los 907 MiB del Pi (validado por: **pendiente (CP-0.3)**) |
-| AC-110 | bva_3_valores | antiguedad_resumen_s: 59, 60, 61 | con más de 60 s nunca se muestra NORMAL | Contrato de Hlidskjalf V2, sección 4 (la tablet usa 60 s) (validado por: **pendiente (CP-0.3)**) |
-| AC-124 | bva_3_valores, tabla_decision | fallos_sondeo_seguidos: 2, 3, 4 | un sondeo bueno recupera el destino | Regla de AC-124 (validado por: **pendiente (CP-0.3)**) |
-| AC-150 | bva_3_valores | tamano_terminal: 79x24, 80x23, 80x24, 81x25, 240x67 | nunca se corta una palabra a la mitad; el estado global se ve en cualquier tamaño | AC-150 y AC-151; capturas aprobadas por Jeremi (pruebas de instantánea) (validado por: **pendiente (CP-0.3)**) |
+| AC-011 | bva_3_valores | rss_total_mb: 149, 150, 151 | — | Presupuesto de RNF-002 sobre los 907 MiB del Pi (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-110 | bva_3_valores | antiguedad_resumen_s: 59, 60, 61 | con más de 60 s nunca se muestra NORMAL | Contrato de Hlidskjalf V2, sección 4 (la tablet usa 60 s) (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-124 | bva_3_valores, tabla_decision | fallos_sondeo_seguidos: 2, 3, 4 | un sondeo bueno recupera el destino | Regla de AC-124 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-150 | bva_3_valores | tamano_terminal: 79x24, 80x23, 80x24, 81x25, 240x67 | nunca se corta una palabra a la mitad; el estado global se ve en cualquier tamaño | AC-150 y AC-151; capturas aprobadas por Jeremi (pruebas de instantánea) (validado por: Jeremi (CP-0.3, 2026-12-25)) |
 
 ### Trazabilidad
 

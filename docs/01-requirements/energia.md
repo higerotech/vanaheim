@@ -254,9 +254,9 @@ Como administrador, quiero que tras un apagón que agotó el UPS Vanaheim encien
 
 | AC | Técnica | Fronteras críticas | Invariantes | Oráculo |
 |---|---|---|---|---|
-| AC-404 | bva_3_valores | pulsacion_encendido_ms: 399, 400, 401, 599, 600, 601 | la pulsación de encendido nunca dura 4 s o más (eso es un apagado forzado) | Especificación ATX: pulsación corta para encender; 4 s o más fuerzan el apagado (validado por: **pendiente (CP-0.3)**) |
-| AC-410 | bva_3_valores | pulsacion_apagado_ms: 5999, 6000, 6001, 6999, 7000, 7001 | el apagado forzado supera con margen los 4 s del estándar | Especificación ATX y prueba en banco con la placa real (validado por: **pendiente (CP-0.3)**) |
-| AC-450 | tabla_decision, abuso | estado_led_al_arrancar: apagado, encendido, parpadeo, ilegible; segundos_desde_arranque_pi: 119, 120, 121 | solo enciende con el LED apagado; como mucho una vez por host y por arranque; nunca apaga ni resetea | AC-450 a AC-454 (validado por: **pendiente (CP-0.3)**) |
+| AC-404 | bva_3_valores | pulsacion_encendido_ms: 399, 400, 401, 599, 600, 601 | la pulsación de encendido nunca dura 4 s o más (eso es un apagado forzado) | Especificación ATX: pulsación corta para encender; 4 s o más fuerzan el apagado (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-410 | bva_3_valores | pulsacion_apagado_ms: 5999, 6000, 6001, 6999, 7000, 7001 | el apagado forzado supera con margen los 4 s del estándar | Especificación ATX y prueba en banco con la placa real (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-450 | tabla_decision, abuso | estado_led_al_arrancar: apagado, encendido, parpadeo, ilegible; segundos_desde_arranque_pi: 119, 120, 121 | solo enciende con el LED apagado; como mucho una vez por host y por arranque; nunca apaga ni resetea | AC-450 a AC-454 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
 
 ### Trazabilidad
 

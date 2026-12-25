@@ -218,10 +218,10 @@ Como administrador, quiero fijar y cambiar el PIN de forma segura, para que nadi
 
 | AC | Técnica | Fronteras críticas | Invariantes | Oráculo |
 |---|---|---|---|---|
-| AC-203 | abuso, particion_equivalencia, pbt | orden_recibida: orden exacta de la lista, orden con espacio final, metacaracteres ; && | $() ` > <, destino fuera de la lista, cadena vacía, UTF-8 inválido | solo se ejecuta una orden que coincide byte a byte con una entrada de la lista; nunca se invoca una shell | La lista blanca de cada host, escrita a mano en el PRD de F2 (validado por: **pendiente (CP-0.3)**) |
-| AC-213 | bva_3_valores, tabla_decision, abuso | fallos_seguidos: 2, 3, 4 | con el bloqueo activo, ningún PIN (ni el correcto) ejecuta una acción; un acierto pone el contador a 0 | Regla de AC-213 y AC-214 (validado por: **pendiente (CP-0.3)**) |
-| AC-214 | bva_3_valores, pbt | bloqueos_consecutivos: 1, 2, 7, 8 | duración = min(15 · 2^(n-1), 1440) min; la duración nunca baja mientras no haya un acierto | Cálculo manual de la serie 15, 30, 60, 120, 240, 480, 960, 1440 (validado por: **pendiente (CP-0.3)**) |
-| AC-216 | bva_3_valores, particion_equivalencia | longitud_pin: 5, 6, 7, 11, 12, 13 | solo dígitos 0-9 | Regla de AC-216 (validado por: **pendiente (CP-0.3)**) |
+| AC-203 | abuso, particion_equivalencia, pbt | orden_recibida: orden exacta de la lista, orden con espacio final, metacaracteres ; && | $() ` > <, destino fuera de la lista, cadena vacía, UTF-8 inválido | solo se ejecuta una orden que coincide byte a byte con una entrada de la lista; nunca se invoca una shell | La lista blanca de cada host, escrita a mano en el PRD de F2 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-213 | bva_3_valores, tabla_decision, abuso | fallos_seguidos: 2, 3, 4 | con el bloqueo activo, ningún PIN (ni el correcto) ejecuta una acción; un acierto pone el contador a 0 | Regla de AC-213 y AC-214 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-214 | bva_3_valores, pbt | bloqueos_consecutivos: 1, 2, 7, 8 | duración = min(15 · 2^(n-1), 1440) min; la duración nunca baja mientras no haya un acierto | Cálculo manual de la serie 15, 30, 60, 120, 240, 480, 960, 1440 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
+| AC-216 | bva_3_valores, particion_equivalencia | longitud_pin: 5, 6, 7, 11, 12, 13 | solo dígitos 0-9 | Regla de AC-216 (validado por: Jeremi (CP-0.3, 2026-12-25)) |
 
 ### Trazabilidad
 

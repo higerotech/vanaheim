@@ -236,7 +236,7 @@ quadrantChart
 
 ### Excepciones
 
-- **ASVS V2.1.1 (contraseñas de 12 caracteres o más)**: El PIN de 6 a 12 dígitos solo sirve en la consola física, junto al rack, con bloqueo exponencial y aviso; no es una credencial de red. Aprobada por: **pendiente (CP-0.3)**.
+- **ASVS V2.1.1 (contraseñas de 12 caracteres o más)**: El PIN de 6 a 12 dígitos solo sirve en la consola física, junto al rack, con bloqueo exponencial y aviso; no es una credencial de red. Aprobada por: Jeremi (CP-0.3, 2026-12-25).
 
 <!-- generado:fin -->
 

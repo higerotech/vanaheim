@@ -1,6 +1,6 @@
 # Fuente de verdad de IDs y trazabilidad del Gate 0 de Vanaheim.
 # Los PRD de docs/01-requirements/*.md se derivan de este fichero.
-# Etapa actual: P4 a P6 (historias, AC, DoD, seguridad y obligaciones de prueba) -> checkpoint CP-0.3.
+# Etapa actual: P7 (DoR y checklist del Gate 0) -> Gate 0.
 version: 0.0.1
 fecha: 2026-12-25
 director: Jeremi
@@ -411,7 +411,7 @@ seguridad:
     - {id: RNF-108, texto: 'Vör pide el resumen con el token de Hlidskjalf y, si Nornas no responde, lo dice; el sondeo local confirma de forma independiente si midgard vive (AC-112, AC-121)', asvs: 'V9.2.1', nivel: L2, owasp: A08}
     - {id: RNF-109, texto: 'Ningún secreto (PIN, hash, llaves, token) aparece en logs, en Loki, en el repo ni en la salida de un comando (AC-232)', asvs: 'V7.1.1', nivel: L2, owasp: A02}
   excepciones:
-    - {control: 'ASVS V2.1.1 (contraseñas de 12 caracteres o más)', motivo: 'El PIN de 6 a 12 dígitos solo sirve en la consola física, junto al rack, con bloqueo exponencial y aviso; no es una credencial de red.', aprobada_por: null}
+    - {control: 'ASVS V2.1.1 (contraseñas de 12 caracteres o más)', motivo: 'El PIN de 6 a 12 dígitos solo sirve en la consola física, junto al rack, con bloqueo exponencial y aviso; no es una credencial de red.', aprobada_por: 'Jeremi (CP-0.3, 2026-12-25)'}
 
 nfr:
   - {id: RNF-001, categoria: rendimiento, texto: 'Primera pantalla de Vör en 2 s o menos; refresco cada 5 s', obligatoriedad: Must, ac: [AC-106]}
@@ -428,63 +428,63 @@ obligaciones_prueba:
     variables:
       - {nombre: fallos_seguidos, dominio: '[0, ∞)', unidad: intentos, fronteras_criticas: [2, 3, 4]}
     invariantes: ['con el bloqueo activo, ningún PIN (ni el correcto) ejecuta una acción', 'un acierto pone el contador a 0']
-    oraculo: {fuente: 'Regla de AC-213 y AC-214', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Regla de AC-213 y AC-214', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
   - ac: AC-214
     tecnica: [bva_3_valores, pbt]
     variables:
       - {nombre: bloqueos_consecutivos, dominio: '[1, ∞)', unidad: veces, fronteras_criticas: [1, 2, 7, 8]}
     invariantes: ['duración = min(15 · 2^(n-1), 1440) min', 'la duración nunca baja mientras no haya un acierto']
-    oraculo: {fuente: 'Cálculo manual de la serie 15, 30, 60, 120, 240, 480, 960, 1440', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Cálculo manual de la serie 15, 30, 60, 120, 240, 480, 960, 1440', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
   - ac: AC-216
     tecnica: [bva_3_valores, particion_equivalencia]
     variables:
       - {nombre: longitud_pin, dominio: '[6, 12]', unidad: dígitos, fronteras_criticas: [5, 6, 7, 11, 12, 13]}
     invariantes: ['solo dígitos 0-9']
-    oraculo: {fuente: 'Regla de AC-216', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Regla de AC-216', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
   - ac: AC-203
     tecnica: [abuso, particion_equivalencia, pbt]
     variables:
       - {nombre: orden_recibida, dominio: 'cualquier cadena de SSH_ORIGINAL_COMMAND', unidad: texto, fronteras_criticas: ['orden exacta de la lista', 'orden con espacio final', 'metacaracteres ; && | $() ` > <', 'destino fuera de la lista', 'cadena vacía', 'UTF-8 inválido']}
     invariantes: ['solo se ejecuta una orden que coincide byte a byte con una entrada de la lista', 'nunca se invoca una shell']
-    oraculo: {fuente: 'La lista blanca de cada host, escrita a mano en el PRD de F2', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'La lista blanca de cada host, escrita a mano en el PRD de F2', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: medio
   - ac: AC-404
     tecnica: [bva_3_valores]
     variables:
       - {nombre: pulsacion_encendido_ms, dominio: '[400, 600]', unidad: ms, fronteras_criticas: [399, 400, 401, 599, 600, 601]}
     invariantes: ['la pulsación de encendido nunca dura 4 s o más (eso es un apagado forzado)']
-    oraculo: {fuente: 'Especificación ATX: pulsación corta para encender; 4 s o más fuerzan el apagado', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Especificación ATX: pulsación corta para encender; 4 s o más fuerzan el apagado', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: medio
   - ac: AC-410
     tecnica: [bva_3_valores]
     variables:
       - {nombre: pulsacion_apagado_ms, dominio: '[6000, 7000]', unidad: ms, fronteras_criticas: [5999, 6000, 6001, 6999, 7000, 7001]}
     invariantes: ['el apagado forzado supera con margen los 4 s del estándar']
-    oraculo: {fuente: 'Especificación ATX y prueba en banco con la placa real', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Especificación ATX y prueba en banco con la placa real', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: medio
   - ac: AC-110
     tecnica: [bva_3_valores]
     variables:
       - {nombre: antiguedad_resumen_s, dominio: '[0, ∞)', unidad: s, fronteras_criticas: [59, 60, 61]}
     invariantes: ['con más de 60 s nunca se muestra NORMAL']
-    oraculo: {fuente: 'Contrato de Hlidskjalf V2, sección 4 (la tablet usa 60 s)', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Contrato de Hlidskjalf V2, sección 4 (la tablet usa 60 s)', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
   - ac: AC-124
     tecnica: [bva_3_valores, tabla_decision]
     variables:
       - {nombre: fallos_sondeo_seguidos, dominio: '[0, ∞)', unidad: sondeos, fronteras_criticas: [2, 3, 4]}
     invariantes: ['un sondeo bueno recupera el destino']
-    oraculo: {fuente: 'Regla de AC-124', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Regla de AC-124', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
   - ac: AC-150
     tecnica: [bva_3_valores]
     variables:
       - {nombre: tamano_terminal, dominio: 'columnas x filas', unidad: celdas, fronteras_criticas: ['79x24', '80x23', '80x24', '81x25', '240x67']}
     invariantes: ['nunca se corta una palabra a la mitad', 'el estado global se ve en cualquier tamaño']
-    oraculo: {fuente: 'AC-150 y AC-151; capturas aprobadas por Jeremi (pruebas de instantánea)', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'AC-150 y AC-151; capturas aprobadas por Jeremi (pruebas de instantánea)', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: medio
   - ac: AC-450
     tecnica: [tabla_decision, abuso]
@@ -492,14 +492,14 @@ obligaciones_prueba:
       - {nombre: estado_led_al_arrancar, dominio: '{apagado, encendido, parpadeo, ilegible}', unidad: estado, fronteras_criticas: [apagado, encendido, parpadeo, ilegible]}
       - {nombre: segundos_desde_arranque_pi, dominio: '[0, ∞)', unidad: s, fronteras_criticas: [119, 120, 121]}
     invariantes: ['solo enciende con el LED apagado', 'como mucho una vez por host y por arranque', 'nunca apaga ni resetea']
-    oraculo: {fuente: 'AC-450 a AC-454', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'AC-450 a AC-454', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: medio
   - ac: AC-011
     tecnica: [bva_3_valores]
     variables:
       - {nombre: rss_total_mb, dominio: '[0, 907]', unidad: MB, fronteras_criticas: [149, 150, 151]}
     invariantes: []
-    oraculo: {fuente: 'Presupuesto de RNF-002 sobre los 907 MiB del Pi', definido_por: humano, validado_por: null}
+    oraculo: {fuente: 'Presupuesto de RNF-002 sobre los 907 MiB del Pi', definido_por: humano, validado_por: 'Jeremi (CP-0.3, 2026-12-25)'}
     riesgo_oraculo: bajo
 
 registro:
@@ -521,13 +521,17 @@ registro:
     - {fecha: 2026-12-25, por: Jeremi, decision: 'Monitor HDMI existente para la consola física'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: metas aceptadas (30 s, 10 min, 4 pasos, 15 min); era SUP-001'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: líneas base de diagnóstico y recuperación medidas en el primer Bolt de F1 y F4, con 5 casos cronometrados con las herramientas actuales; era PA-002'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.3: AC, DoD, fronteras críticas e invariantes validados como oráculo de las pruebas de aceptación protegidas'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.3: lista cerrada de acciones aprobada; el detalle por host se cierra en el Gate 1'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.3: encendido automático tras un apagón (US-045) tal como está: midgard a los 2 min, nidavellir 3 min después, una vez por arranque, desactivable por host'}
+    - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.3: excepción a ASVS V2.1.1 aprobada para el PIN de la consola (6 a 12 dígitos)'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.2: objetivos, épicas y MoSCoW aprobados; MVP = R1 (plataforma + Vör de solo lectura); profundidad escalonada; medición del proceso AI-DLC'}
     - {fecha: 2026-12-25, por: Jeremi, decision: 'CP-0.1: midgard y nidavellir son placas ATX con conectores PWR_SW, RESET_SW y PWR_LED accesibles; era SUP-004'}
 
 checkpoints:
   CP-0.1: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
   CP-0.2: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
-  CP-0.3: {estado: pendiente, aprobado_por: null, fecha: null}
+  CP-0.3: {estado: aprobado, aprobado_por: Jeremi, fecha: 2026-12-25}
 
 # Generado por tools/prd.py: no editar a mano.
 rtm:
