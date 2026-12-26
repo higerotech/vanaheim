@@ -23,7 +23,8 @@ pruebas o documentación aquí, y para las personas que lo supervisan. Responsab
 - Las pruebas de aceptación de `tests/aceptacion/` son protegidas: las escribe una fuente distinta de quien
   implementa (una persona o un agente evaluador independiente) y las valida Jeremi en CP-2.1.
 - Quien implementa no toca, no borra, no salta y no debilita esas pruebas. Si una prueba parece equivocada, se dice
-  en el PR y la corrige el evaluador, con un commit `test(...)` propio.
+  en el PR. La corrige el evaluador, con un commit `test(...)` propio, y Jeremi valida el cambio en CP-2.1 antes de
+  fusionar. Ese commit lo dice en su cuerpo («Cambio del evaluador independiente»).
 - "Terminado" solo cuenta con evidencia ejecutada después del último commit.
 
 ## Commits y PR
@@ -41,8 +42,9 @@ pruebas o documentación aquí, y para las personas que lo supervisan. Responsab
 
 El repositorio es público.
 
-- Nunca direcciones de la red real: nada que empiece por `192.168.`. Los ejemplos usan direcciones de documentación
-  (RFC 5737: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`).
+- Nunca direcciones de la red real: ninguna dirección privada (nada que empiece por `192.168.`, ni de los rangos
+  10/8 y 172.16/12) ni la IP pública de la casa. Los ejemplos usan direcciones de documentación (RFC 5737:
+  `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`).
 - Nunca MAC, SSID, teléfonos, números de serie (tampoco el número de serie del Mega del tanque), tokens ni
   contraseñas.
 - Los secretos no se imprimen: ni en el código, ni en los logs, ni en la salida de un comando.
@@ -51,7 +53,9 @@ El repositorio es público.
 
 - Todo en Rust, en el workspace de Cargo de la raíz. El crate `dominio` es puro: sin E/S, sin `unsafe` y sin
   dependencias de E/S (tokio, red, SQLite, GPIO, serie). La E/S vive en los adaptadores del borde.
-- Sin `unsafe` en ningún crate (`unsafe_code = "forbid"` en el workspace).
+- Sin `unsafe` en ningún crate (`unsafe_code = "forbid"` en el workspace). Los lints del workspace solo se aplican
+  a un crate que declare `[lints] workspace = true` en su `Cargo.toml`: todo crate nuevo lo declara.
+- `crates/dominio/clippy.toml` prohíbe a clippy los tipos y funciones de E/S de `std` en `dominio`.
 - Sin supresiones de lint ni de seguridad sin justificar: cada `#[allow]` o `#[expect]` lleva `reason = "..."`.
 - Una dependencia nueva se comprueba en crates.io (existencia, licencia y avisos) y pasa `cargo deny`. Las
   dependencias solo pueden tener licencias permisivas (`deny.toml`).
@@ -70,5 +74,9 @@ python tests/aceptacion/US-001/ejecutar_t001.py -v
 python tests/aceptacion/US-001/ejecutar_t004.py -v
 ```
 
-Las pruebas de aceptación necesitan Docker. Con `VANAHEIM_SIN_DOCKER=1` se ejecuta solo su nivel estático. Si no hay
-Rust instalado, la imagen `rust:1-bookworm` sirve para lo mismo.
+Las pruebas de aceptación necesitan Docker. Con `VANAHEIM_SIN_DOCKER=1` se ejecuta solo su nivel estático.
+
+La toolchain es la del CI: `rustup toolchain install 1.100.1 --component rustfmt,clippy` y `RUSTUP_TOOLCHAIN=1.100.1`.
+cargo-deny 0.22.3 y cargo-audit 0.23.0 se instalan desde sus binarios oficiales, con la suma que fija
+`.github/workflows/ci.yml`. La imagen `rust:1-bookworm` no trae rustfmt, clippy, cargo-deny ni cargo-audit, y su
+versión no es la fijada.

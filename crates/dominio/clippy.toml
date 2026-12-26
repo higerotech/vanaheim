@@ -1,0 +1,32 @@
+# dominio no hace E/S (architecture.md, principio 2). Clippy resuelve estas rutas por su definición, así que un alias
+# (`use std as s; s::fs::read(...)`) no las esquiva. Con -D warnings en el CI, usarlas es un error.
+disallowed-types = [
+    { path = "std::fs::File", reason = "dominio no hace E/S: los ficheros viven en los adaptadores" },
+    { path = "std::fs::OpenOptions", reason = "dominio no hace E/S: los ficheros viven en los adaptadores" },
+    { path = "std::fs::ReadDir", reason = "dominio no hace E/S: los ficheros viven en los adaptadores" },
+    { path = "std::net::TcpStream", reason = "dominio no hace E/S: la red vive en los adaptadores" },
+    { path = "std::net::TcpListener", reason = "dominio no hace E/S: la red vive en los adaptadores" },
+    { path = "std::net::UdpSocket", reason = "dominio no hace E/S: la red vive en los adaptadores" },
+    { path = "std::os::unix::net::UnixStream", reason = "dominio no hace E/S: los sockets viven en los adaptadores" },
+    { path = "std::os::unix::net::UnixListener", reason = "dominio no hace E/S: los sockets viven en los adaptadores" },
+    { path = "std::process::Command", reason = "dominio no lanza procesos" },
+    { path = "std::process::Child", reason = "dominio no lanza procesos" },
+]
+disallowed-methods = [
+    { path = "std::fs::read", reason = "dominio no hace E/S" },
+    { path = "std::fs::read_to_string", reason = "dominio no hace E/S" },
+    { path = "std::fs::read_dir", reason = "dominio no hace E/S" },
+    { path = "std::fs::write", reason = "dominio no hace E/S" },
+    { path = "std::fs::metadata", reason = "dominio no hace E/S" },
+    { path = "std::fs::remove_file", reason = "dominio no hace E/S" },
+    { path = "std::fs::create_dir_all", reason = "dominio no hace E/S" },
+    { path = "std::env::var", reason = "dominio no lee el entorno: la configuración entra por parámetros" },
+    { path = "std::env::var_os", reason = "dominio no lee el entorno: la configuración entra por parámetros" },
+    { path = "std::env::vars", reason = "dominio no lee el entorno: la configuración entra por parámetros" },
+    { path = "std::env::args", reason = "dominio no lee el entorno: la configuración entra por parámetros" },
+    { path = "std::env::current_dir", reason = "dominio no lee el entorno" },
+    { path = "std::process::exit", reason = "dominio no termina el proceso: devuelve un error" },
+    { path = "std::io::stdin", reason = "dominio no hace E/S" },
+    { path = "std::io::stdout", reason = "dominio no hace E/S" },
+    { path = "std::io::stderr", reason = "dominio no hace E/S" },
+]
