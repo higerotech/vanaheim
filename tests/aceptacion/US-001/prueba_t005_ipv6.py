@@ -1,7 +1,7 @@
 """Nivel 2 (ejecutable, con Docker) de las pruebas de aceptación protegidas de T-005 (HIG-280): ssh por IPv6 de enlace
 local.
 
-Pedido por Jeremi el 2026-12-26; pruebas pendientes de validar (CP-2.1). El oráculo sale de ADR-0003 1.0.3, punto 4:
+Pedido por Jeremi el 2026-12-26; pruebas validadas por él ese mismo día (CP-2.1). El oráculo sale de ADR-0003 1.0.3, punto 4:
 22/tcp también desde fe80::/10, porque nodepi.local se resuelve a una de esas direcciones y, con el 22 descartado en
 silencio, ssh tardaba unos 20 s en pasar a IPv4. Lo demás por IPv6 sigue cerrado.
 

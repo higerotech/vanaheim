@@ -643,7 +643,7 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
    - **mDNS (CP-2.1):** la cadena `input` acepta además `udp dport 5353` solo con origen en la `lan` de `red.conf`,
      también hacia el grupo multicast 224.0.0.251. Desde fuera de la LAN se descarta. ADR-0003 conserva avahi para
      `nodepi.local`. Una regla que solo deje pasar el unicast (`meta pkttype host`, `fib daddr type local`) no basta.
-   - **ssh por IPv6 de enlace local** (l01 a l05, d08; pedido por Jeremi el 2026-12-26; pruebas pendientes de validar
+   - **ssh por IPv6 de enlace local** (l01 a l05, d08; pedido por Jeremi y pruebas validadas por él el 2026-12-26
      (CP-2.1)). ADR-0003 1.0.3: `nodepi.local` se resuelve también a una dirección `fe80::`, y con el 22 descartado ssh
      tardaba unos 20 s en pasar a IPv4.
      - Un equipo de la LAN entra por ssh a la dirección de enlace local del Pi, en 5 s como mucho **(evaluador)**.
@@ -769,7 +769,7 @@ estado confirmado, sin nada pendiente: el drop-in, `sshd -T`, la tabla, `cortafu
     entorno. Un fichero que no se coloque con `rename` o `link` no se puede probar así. Mientras la orden sigue parada,
     su temporal en `/etc/systemd` (nombre oculto o sin extensión de unidad) no cuenta como pendiente; cuando termina,
     no puede quedar **(evaluador; validado por Jeremi el 2026-12-26, CP-2.1)**.
-  - Segunda ejecución parada (fb16 a fb19): la primera está aplicada y sin confirmar, y la segunda se para mientras mira
+  - Segunda ejecución parada (fb16 a fb19; validado por Jeremi el 2026-12-26, CP-2.1): la primera está aplicada y sin confirmar, y la segunda se para mientras mira
     qué falta por cambiar. La reversión deshace la primera en los 240 s desde que esa empezó **(evaluador)**. Al
     reanudarla vale lo mismo que en los demás casos.
   - Tras SIGCONT, la orden termina en 120 s como mucho **(evaluador)**, con cualquier código. No deja aplicados cambios
@@ -813,7 +813,7 @@ fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-c
   - `tcp dport 22 accept` y `tcp dport 9471-9476 accept`;
   - `udp dport 5353` con `accept`, siempre con un origen `ip saddr` (la `lan`), nunca sin él (d07, CP-2.1);
   - `tcp dport 22` con `accept` desde `ip6 saddr fe80::/10`. Una regla que acepte el 22 y valga para IPv6 siempre lleva
-    ese origen (d08; pendiente de validar, CP-2.1).
+    ese origen (d08; validado por Jeremi el 2026-12-26, CP-2.1).
 
   Y la plantilla de `red.conf` (un fichero `red.conf*`), con solo `lan` y `prometheus` en RFC 5737.
 - En `preparar/` y `deploy/` se admite además la dirección de protocolo 224.0.0.251, el grupo de mDNS (e07, CP-2.1).
