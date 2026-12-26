@@ -882,3 +882,187 @@ Además, Jeremi añadió al contrato:
   reversión; ni uno que no se deja matar.
 - No se prueban la consola (getty y logind, otra tarea), el efecto real del watchdog (hace falta `/dev/watchdog` y
   reiniciar) ni el código 1.
+
+---
+
+# Pruebas de aceptación protegidas de T-007 (HIG-321)
+
+La misma orden de instalar una versión crea además los usuarios y los directorios, instala las unidades de systemd y
+las arranca; `--volver` y la vuelta atrás sola reponen las definiciones. Cubren **AC-006** con las unidades y el
+sysusers reales y con el instalador real, y la parte de **ADR-0001 1.0.1** (decisión 3) que toca a las unidades.
+
+Las escribió un agente evaluador independiente a partir de la reformulación X1 de T-007 (confirmada por Jeremi el
+2026-12-26, plan 0.2.10), ADR-0001, ADR-0002 y los ficheros de T-004, antes de que existiera ninguna implementación.
+**El implementador no las edita.** Si un oráculo está mal, lo cambia el responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior:
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t007.py -v
+```
+
+Los ficheros se llaman `prueba_t007_*.py`, no `test_*.py`, para que `ejecutar_t004.py` no los recoja. `apoyo_t007.py`
+tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin cambiarlos, `apoyo_t001.py`,
+`apoyo_t003.py` y `apoyo_t004.py`. Las variables son las de T-001; `VANAHEIM_SIN_DOCKER=1` deja solo lo estático.
+
+| Nivel | Fichero | Necesita |
+|---|---|---|
+| 1, estático | `prueba_t007_estatica.py` | Nada |
+| 2, ejecutable | `prueba_t007_docker.py` | Docker con cgroup v2, el controlador `memory` y contenedores privilegiados; la primera vez, red |
+
+- **Paquetes:** llevan el `deploy/` real del repositorio y **binarios falsos**, porque los servicios todavía no
+  existen. Cada binario falso se queda en marcha y anota, desde dentro de su unidad real, su versión y si puede listar
+  el `.ssh` de acciones y crear ficheros en `/run/vanaheim`. Las unidades `vanaheim-t007-*` cubren los casos que los
+  cinco servicios no cubren. Su texto es el de `vanaheim-gna.service` con otro `ExecStart`.
+- **Contenedores:** cada escenario tiene el suyo (la imagen de T-003, systemd 252 como PID 1), hasta ocho a la vez. La
+  suite tarda alrededor de un minuto con las imágenes ya construidas.
+- **Sin ganchos:** la falta de `memory` se simula tapando `/sys/fs/cgroup/cgroup.controllers` con otro fichero. Que vor
+  no quede en el 470, con un grupo ajeno que ya tiene el GID 470: `systemd-sysusers` termina con 0 y le da otro UID.
+- **N y N+1** (1.1.0 y 1.2.0), qué cambia:
+
+| Unidad | De N a N+1 | Cómo la dejó Jeremi en N |
+|---|---|---|
+| `vanaheimd` | otro binario | en marcha, con un drop-in local |
+| `vanaheim-acciones` | nada | en marcha |
+| `vanaheim-energia` | otra definición, el mismo binario | en marcha |
+| `urd` | nueva (en N viene la unidad sin su binario) | — |
+| `vanaheim-gna` | ya no viene | en marcha |
+| `vanaheim-t007-parada` | otro binario y otra definición | parada, habilitada |
+| `vanaheim-t007-apagada` | otro binario y otra definición | parada, deshabilitada |
+| `vanaheim-t007-suelta` (con argumentos) | otro binario | en marcha, deshabilitada |
+| `vanaheim-t007-fuera` | viene la unidad, no su binario | en marcha, deshabilitada |
+| `vanaheim-t007-retirada` | ya no viene | parada, habilitada |
+
+  Además, el drop-in de `user-470.slice` pasa de 35M a 40M, y el sysusers.d y el tmpfiles.d añaden un usuario y un
+  directorio.
+
+## Pruebas
+
+- **A, primera instalación** (AC-006): instala, habilita y arranca (a01); solo lo que trae su binario (a02); **AC-006**:
+  cada servicio con su usuario y sin capacidades (a03), solo energía en `vanaheim-gpio` (a04), solo acciones lee
+  `/var/lib/vanaheim-acciones/.ssh` (a05); cuentas (a06), directorios y `/run/vanaheim` (a07), límites de memoria en el
+  cgroup y en `user-470.slice` (a08), nada de Jeremi cambia (a09), la misma versión no cambia nada (a10), y todo vuelve
+  tras reiniciar el Pi (a11).
+- **B, actualizar:** b01 a b12. **`--volver`:** b13 a b17. **C, solo cambia una definición:** c01 y c02.
+- **S, vuelta atrás sola:** un binario que muere al segundo (s11 a s15), una unidad nueva que muere (s21 a s24) y una
+  definición que hace morir al mismo binario (s31 a s34).
+- **P, primera instalación que falla:** p01 a p04.
+- **Z, paquete sin unidades instalables**, la primera versión que las trae y `--volver`: z01 a z04.
+- **M, unidades enmascaradas:** m01 y m02. **G, señales a mitad:** g01. **F, sysusers o tmpfiles fallan:** f01 a f03.
+- **E, código 8:** sin `memory` (e01, e02), sin jalcala (e03), primero la firma (e04), vor con otro UID (e05), el 470
+  de otra cuenta (e06), vor que no queda en el 470 (e07).
+- **Estáticas:** el código llama a `systemd-sysusers` y `systemd-tmpfiles` (k01), no borra cuentas (k02)
+  y usa rutas absolutas (k03); `deploy/` es el que supone la suite (d01) y los paquetes cambian lo que
+  dice la tabla (d02).
+
+## Contrato de T-007
+
+Esto, con X1 y la sección T-003, es lo único que necesita leer quien implementa. Lo marcado **(evaluador, pendiente de
+validar)** es una lectura del evaluador donde X1 no llega; lo valida Jeremi en CP-2.1.
+
+La interfaz no cambia. Todo lo de T-003 sigue valiendo: verificación, enlaces, retención, plazos, salud y códigos 0 a 7.
+
+### Qué es una unidad del paquete
+
+- Un `deploy/systemd/*.service` cuyo programa de `ExecStart` es `/opt/vanaheim/actual/bin/<binario>`, con o sin
+  argumentos, y cuyo `bin/<binario>` viene en el paquete. Las demás no se instalan (a02, b07).
+- El drop-in `user-470.slice.d/50-vanaheim-vor.conf` se instala con ellas y sigue las mismas reglas al actualizar y al
+  volver.
+- **Un paquete sin ninguna unidad así se instala como en T-003:** sin comprobaciones de código 8 y sin crear cuentas ni
+  directorios (z01) **(evaluador, pendiente de validar)**. Así son hoy todas las versiones y los paquetes de T-003.
+- **Solo se gestionan las unidades del paquete.** Las que no vienen en ninguno (las instaladas a mano y
+  `vanaheim-cortafuegos.service`, de `--preparar`) no se quitan nunca, aunque se llamen `vanaheim-*`. A las instaladas a
+  mano se les sigue aplicando el reinicio de T-003 **(evaluador, pendiente de validar)**.
+
+### Código 8, antes de tocar nada
+
+Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de la tabla **(evaluador, pendiente de
+validar)**.
+
+| Causa | Palabra |
+|---|---|
+| Falta `memory` en `/sys/fs/cgroup/cgroup.controllers` | `memory` |
+| No existe jalcala | `jalcala` |
+| vor existe con un UID distinto de 470, o el 470 es de otra cuenta | `470` |
+
+- No cambia nada: `/opt/vanaheim`, `/etc/vanaheim`, los directorios de unidades, de sysusers.d y de tmpfiles.d, las
+  cuentas, los datos y el `InvocationID` de las unidades, con las fechas incluidas (e01 a e06).
+- Va después de la verificación: con la firma mal y sin jalcala, código 3 (e04) **(evaluador, pendiente de validar)**.
+- **vor no queda en el 470 tras `systemd-sysusers`:** también código 8 con `470`. No se instala ninguna unidad, y la
+  versión y los enlaces quedan como antes. Las cuentas creadas se quedan, porque nunca se borran (e07) **(evaluador,
+  pendiente de validar)**. El siguiente intento fallará por «vor con otro UID» hasta que Jeremi lo arregle a mano, así
+  que conviene que el mensaje lo diga.
+- `--volver` no comprueba nada de esto; ninguna prueba lo fija.
+
+### Cuentas y directorios
+
+- Salen del sysusers.d y del tmpfiles.d **del paquete**, también al actualizar (b09).
+- El tmpfiles.d queda instalado: tras un reinicio, `/run/vanaheim` vuelve a existir con sus permisos y los servicios
+  arrancan (a11) **(evaluador, pendiente de validar)**. Dónde queda es libre.
+- **Si `systemd-sysusers` o `systemd-tmpfiles` fallan** (código de salida distinto de 0): código 1, y la salida nombra
+  `sysusers` o `tmpfiles`. Unidades, enlaces y versiones quedan como antes, sin reiniciar ningún servicio, y el fichero
+  que falló no queda instalado en `/etc` ni en `/usr/lib`. Las cuentas o los directorios que se llegaran a crear se
+  quedan (f01, f02). Después se puede instalar una versión buena (f03) **(evaluador, pendiente de validar)**.
+
+### Unidades al instalar, actualizar y volver
+
+- **Dónde quedan los ficheros es libre.** Las pruebas leen el `FragmentPath` que carga systemd y exigen que sea, byte a
+  byte, la unidad del paquete, con `NeedDaemonReload=no` **(evaluador, pendiente de validar)**.
+- **Nueva** es la que está en la versión a la que se va y no en la que se deja, también con `--volver` (b15, z04). Se
+  habilita y se arranca. Una que Jeremi paró y que desapareció entre medias cuenta como nueva si vuelve con
+  `--volver`: no se guarda memoria de eso. Ninguna prueba lo fija **(evaluador, pendiente de validar)**.
+- **Que ya estaba:**
+  - activa, y cambia su binario o su definición: se reinicia, también si está deshabilitada (b02, b03);
+  - activa, y no cambia nada: el mismo proceso y el mismo `InvocationID` (b04);
+  - parada: no arranca ni un momento, pero recibe la definición nueva (b06) **(evaluador, pendiente de validar)**;
+  - habilitada o deshabilitada, sigue como estaba (b06, b16).
+- **Que ya no viene:** queda parada, sin fichero ni enlaces (`LoadState=not-found`). Vale también para la que viene sin
+  su binario (b07).
+- **Enmascarada por Jeremi** (enlace a `/dev/null`): sigue enmascarada y parada, sea de las que ya estaban o nueva. No
+  hace fallar la orden ni cuenta para la salud (m01, m02) **(evaluador, pendiente de validar)**.
+- **Salud:** la regla de T-003 para las reiniciadas y también para las nuevas (s21 a s24).
+- **La misma versión** no vuelve a habilitar, arrancar ni escribir nada (a10, b11).
+
+### Vuelta atrás sola (código 6)
+
+- Cada unidad queda como antes de la orden: su definición, habilitada o no, en marcha o parada. También las que N+1
+  quitaba (s13, s23, s33). Las que no cambiaban no se reinician y las paradas no arrancan ni un momento (s14, s24, s34).
+- En la primera instalación no queda ningún fichero de unidad, enlace ni drop-in del paquete, ni la versión (p01, p02).
+  Después se puede instalar una versión sana (p04).
+- **Si tras `--volver` algo no queda sano**, sigue valiendo lo decidido en T-003: código 6 sin deshacer la vuelta. No se
+  prueba aquí **(evaluador, pendiente de validar)**.
+
+### Lo que no se toca nunca
+
+- Los usuarios y los grupos no se borran, tampoco los que añadió la versión que falla (b17, s15, p03).
+- Los datos de `/var/lib/*`, `/etc/vanaheim` y los drop-ins locales (`<unidad>.d/`), también el de una unidad que se
+  quita y el de `user-470.slice.d/` (a09, b10, b17, s15, p03, z03).
+
+### Una orden interrumpida
+
+- SIGHUP (se corta la sesión ssh), SIGTERM y SIGINT, desde que la versión nueva está en `/opt/vanaheim`, no la
+  interrumpen: termina el trabajo entero, unidades incluidas (g01) **(evaluador, pendiente de validar)**.
+- SIGKILL o un corte de corriente a mitad no se prueban ni se exige nada **(evaluador, pendiente de validar)**. Es el
+  mismo límite que tiene T-003, pero ahora pesa más: la orden repetida podría ver «la misma versión» y no terminar de
+  instalar las unidades.
+
+## Relación con las suites anteriores
+
+- **T-003 sigue valiendo tal cual.** Sus paquetes traen un `.service` sin `ExecStart` y su contenedor no tiene jalcala:
+  por eso el código 8 depende de que haya unidades instalables. Sus unidades falsas no vienen en el paquete, así que no
+  se quitan ni se arrancan.
+- El texto de T-003 «no se arranca ninguna inactiva: arrancar es T-007» queda matizado: las nuevas sí se arrancan,
+  también con `--volver`. Y «se reinician cuando el binario difiere» pasa a «cuando difiere el binario o la definición».
+- **T-004:** con la ACL de su tmpfiles.d, `stat` enseña `/run/vanaheim` como 1775, no 1755: los bits del grupo son la
+  máscara de la ACL. No cambia quién puede escribir (a07).
+
+## Para mantener
+
+- Un fichero nuevo en `deploy/systemd/` hace fallar d01 a propósito: hay que decidir cómo lo cubre esta suite.
+- El límite de memoria depende del Docker de la máquina. Si no da el controlador `memory`, la suite falla con
+  «entorno», no con un acierto falso.
+- No se prueban: el Pi real ni una VM aarch64 (aplazado en el plan 0.2.10), los servicios de verdad, el acceso real a
+  `/dev/gpiochip0` y `/dev/urd` (solo el grupo del proceso), las unidades que no son `.service`, un cambio de
+  `[Install]` entre versiones, ni que la vuelta atrás reponga el tmpfiles.d de la versión anterior.
