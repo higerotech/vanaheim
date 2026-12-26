@@ -64,7 +64,7 @@ cambios:
     automática a los 120 s salvo que se confirme con --preparar --confirmar desde una sesión ssh nueva, además de
     sshd -t, nft -c y la comprobación de la llave de jalcala. Las configuraciones van dentro del binario
     (include_str!), porque release.yml no empaqueta deploy/ más allá de systemd, sysusers.d y tmpfiles.d.'
-  carga: pendiente (descripción de HIG-280)
+  carga: '2026-12-26: X1 de HIG-280 en un comentario; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
