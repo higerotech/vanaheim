@@ -33,9 +33,11 @@ const CERROJO: &str = "/run/vanaheim-instalar.lock";
 /// Lo que la reversión espera el cerrojo antes de seguir sin él.
 const ESPERA: Duration = Duration::from_secs(60);
 /// Servicios que el nodo no usa. avahi se queda: publica `nodepi.local`.
-const SERVICIOS: [&str; 5] = [
+const SERVICIOS: [&str; 6] = [
     "ModemManager.service",
     "bluetooth.service",
+    // El socket antes que su servicio: lo despertaría, y sin él falla en cada arranque.
+    "triggerhappy.socket",
     "triggerhappy.service",
     "wpa_supplicant.service",
     "pigpiod.service",

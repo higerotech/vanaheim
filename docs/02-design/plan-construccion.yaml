@@ -78,6 +78,7 @@ cambios:
   cambio: 'Tras ejecutar --preparar en el Pi: el cortafuegos acepta ssh también desde las direcciones IPv6 de enlace local
     (fe80::/10). El PC resuelve nodepi.local por IPv6 antes que por IPv4 y, con esa entrada descartada, conectar tardaba
     27 s; por la dirección IPv4 es inmediato. Las direcciones IPv6 globales y los demás puertos siguen cerrados.
+    Se enmascara también triggerhappy.socket, que con su servicio enmascarado dejaba dos errores en cada arranque.
     ADR-0003 pasa a 1.0.3.'
   carga: '2026-12-26: comentario en HIG-280'
 equipo: HIG

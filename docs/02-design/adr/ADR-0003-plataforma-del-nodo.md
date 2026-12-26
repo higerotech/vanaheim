@@ -48,7 +48,8 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
      encaje los cuatro bloques en el monitor HDMI (AC-144), fijada en `/etc/default/console-setup`;
    - sin PIN fijado, la consola queda en solo lectura (AC-242).
 3. **Servicios que sobran:**
-   - se enmascaran ModemManager, bluetooth, triggerhappy, wpa_supplicant y pigpiod. ModemManager sondea con comandos
+   - se enmascaran ModemManager, bluetooth, triggerhappy (también su socket, que sin el servicio deja un error en cada
+     arranque; corrección del 2026-12-26), wpa_supplicant y pigpiod. ModemManager sondea con comandos
      AT el puerto del Mega, como se vio en midgard (anexo de Urd), y pigpiod tocaría los mismos pines que
      `energia`;
    - en `config.txt`: `dtoverlay=disable-wifi`, `dtoverlay=disable-bt` y `dtparam=audio=off`;
