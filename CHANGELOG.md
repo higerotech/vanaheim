@@ -47,6 +47,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   - el Pi arranca con `cgroup_disable=memory` y sin él se ignoran todos los `MemoryMax`: T-005 (HIG-280) añade
     `cgroup_enable=memory` a `cmdline.txt`, y T-007 (HIG-321) se niega a arrancar los servicios sin el
     controlador `memory` y comprueba el UID 470 de `vor` y que `jalcala` existe.
+- Plan 0.2.5, X1 de T-001 (Jeremi, 2026-12-25): `Cargo.lock` entra en el alcance de T-001 (HIG-271), porque
+  RNF-105 exige versionarlo.
 
 ## [0.2.0] - 2026-12-25
 
