@@ -1,0 +1,44 @@
+# cargo-deny de Vanaheim (T-001, HIG-271; RNF-105, ADR-0001, THR-016).
+
+[graph]
+all-features = true
+
+[advisories]
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Las vulnerabilidades y los avisos de unsound son siempre error. También los crates sin mantenimiento y las
+# versiones retiradas. Si alguna vez hace falta ignorar un aviso, va en ignore con su reason.
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Solo licencias permisivas para las dependencias (CP-2.1 de T-001, Jeremi, 2026-12-25). Añadir una licencia a esta
+# lista se revisa en el PR que trae la dependencia.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+# La lista es más amplia que lo que usa hoy el workspace: que una licencia permitida no aparezca no es un error.
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Los crates propios (publish = false) son GPL-3.0, la licencia del repo, y no entran en la lista de las dependencias.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

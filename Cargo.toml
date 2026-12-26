@@ -1,0 +1,23 @@
+# Workspace de Vanaheim (T-001, HIG-271). Cada crate nuevo se añade a members con su tarea.
+[workspace]
+resolver = "3"
+members = ["crates/dominio"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+# La misma versión que fija el CI (RUSTUP_TOOLCHAIN en .github/workflows/ci.yml); cambian juntas.
+rust-version = "1.100"
+license = "GPL-3.0-only"
+repository = "https://github.com/higerotech/vanaheim"
+# Los crates del workspace no se publican en crates.io: deny.toml los trata como privados.
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
