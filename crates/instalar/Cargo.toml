@@ -1,0 +1,28 @@
+[package]
+name = "instalar"
+description = "vanaheim-instalar: instala en el Pi las versiones firmadas por el CI, con vuelta atrás (T-003, ADR-0001)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vanaheim-instalar"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+# Sin red (X1 de T-003): ni clientes HTTP ni descargas. La firma y la suma se verifican en el propio binario, sin
+# programas externos. Todas con licencia MIT o Apache-2.0 (deny.toml).
+[dependencies]
+# Descompresión del paquete; el backend por defecto es miniz_oxide, Rust puro.
+flate2 = "1.1"
+# Verificación de firmas minisign (del autor de minisign); sin dependencias.
+minisign-verify = "0.3"
+# SHA-256 de cada paquete contra SHA256SUMS.
+sha2 = "0.11"
+# Lectura de las entradas del tar; sin xattr: el instalador solo escribe ficheros regulares y directorios.
+tar = { version = "0.4", default-features = false }
