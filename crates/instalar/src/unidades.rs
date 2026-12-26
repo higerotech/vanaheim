@@ -177,8 +177,8 @@ impl Definiciones {
         }
         ocupados.sort();
         Err(Fallo::Otro(format!(
-            "ya existe, no es de la versión instalada y esta trae otro con el mismo nombre: {}. Muévelo o bórralo y \
-             repite la orden",
+            "ya hay ficheros que no son de la versión instalada donde van los de esta: {} (muévelos o bórralos y \
+             repite la orden)",
             ocupados.join(", ")
         )))
     }
