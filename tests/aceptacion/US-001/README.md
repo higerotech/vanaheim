@@ -61,3 +61,80 @@ systemd como PID 1, y lo borra al terminar. La suite completa tarda alrededor de
   documenta de dónde sale cada valor.
 - Los parsers son propios porque las unidades de systemd admiten claves repetidas y la asignación vacía resetea la
   lista, cosa que `configparser` no entiende.
+
+---
+
+# Pruebas de aceptación protegidas de T-001 (HIG-271)
+
+Workspace de Rust con el crate `dominio`, `Cargo.lock` versionado, `AGENTS.md`, el CI (`.github/workflows/ci.yml`)
+y `deny.toml`. Cubren la parte de **AC-006** que toca a T-001 (la suite de T-004 corre en el CI), **RNF-105**
+(Cargo.lock, cargo deny y cargo audit), **THR-016** (cadena de suministro) y la `dod_base`.
+
+Las escribió un agente evaluador independiente a partir de vanaheim.yaml, ADR-0001, architecture.md (principio 2),
+threat-model.md y la reformulación X1 de T-001, antes de que existiera ninguna implementación. **El implementador no
+las edita.** Si un oráculo está mal, lo cambia el responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior (usa `tomllib`) y `pyyaml`:
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t001.py -v
+```
+
+Los ficheros se llaman `prueba_t001_*.py`, no `test_*.py`, para que `ejecutar_t004.py` no los recoja. Para lanzarlos
+con unittest directamente:
+
+```sh
+python -m unittest discover -s tests/aceptacion/US-001 -t tests/aceptacion/US-001 -p "prueba_t001_*.py" -v
+```
+
+| Variable | Efecto |
+|---|---|
+| `VANAHEIM_RAIZ` | Raíz del árbol que se comprueba (tiene que ser un repositorio git). Por defecto, la del repositorio. |
+| `VANAHEIM_SIN_DOCKER=1` | Omite, con un skip explícito, el nivel 2. **Sin ella, si Docker falta, esas pruebas fallan.** |
+| `VANAHEIM_DOCKER` | Ejecutable de Docker. Por defecto, `docker`. |
+| `VANAHEIM_IMAGEN_RUST` | Imagen base del nivel 2. Por defecto, `rust:1-bookworm`. |
+
+## Niveles
+
+| Nivel | Fichero | Necesita |
+|---|---|---|
+| 1, estático | `prueba_t001_estatica.py` | Nada |
+| 2, ejecutable | `prueba_t001_docker.py` | Docker |
+
+- **Nivel 1:** `Cargo.toml` y `crates/dominio` (miembro, edición 2024, `rust-version` de 1.85 o más, librería,
+  licencia GPL-3.0), `Cargo.lock` (con `dominio` y en `git ls-files`, no ignorado), `dominio` (`#![forbid(unsafe_code)]`
+  en la raíz, sin `unsafe`, sin `std::{fs,net,process,env,os,io}`, sin crates de E/S ni en el `Cargo.toml` ni en su
+  cierre en `Cargo.lock`, cada `allow`/`expect` con `reason`), `ci.yml` (disparadores, permisos de solo lectura,
+  `uses:` por SHA de 40 hex, fmt `--check`, clippy `-D warnings`, test, `cargo deny check` completo, `cargo audit
+  --deny warnings`, cargo-zigbuild para los dos targets de ADR-0001, gitleaks como binario con checkout
+  `fetch-depth: 0`, descargas verificadas con una suma fijada en el workflow, la suite de T-004 sin
+  `VANAHEIM_SIN_DOCKER` en un runner `ubuntu-*`, el nivel estático de esta suite con `VANAHEIM_SIN_DOCKER=1`, nada de
+  `continue-on-error` ni `|| true`, toolchain numérica igual a `rust-version` en mayor.menor, instalaciones con
+  versión fijada), `deny.toml` (solo crates.io, licencias de las dependencias dentro de
+  `LICENCIAS_PERMITIDAS_DEPENDENCIAS`, la GPL-3.0 solo para los crates propios, avisos como error, `ignore` con
+  `reason`), `AGENTS.md` (cada regla de X1) y ninguna IP privada ni MAC en lo que entrega T-001.
+- **CP-2.1, Jeremi, 2026-12-25:**
+  - Las dependencias solo pueden tener licencias permisivas: 0BSD, Apache-2.0 (también con LLVM-exception),
+    BSD-2-Clause, BSD-3-Clause, BSL-1.0, CC0-1.0, ISC, MIT, MIT-0, NCSA, Unicode-3.0, Unicode-DFS-2016, Unlicense y
+    Zlib. Ninguna LGPL, MPL-2.0 ni GPL. La GPL-3.0 de los crates propios no va en `[licenses] allow`: o
+    `[licenses.private] ignore = true` con `publish = false` en cada crate propio, o una `[[licenses.exceptions]]`
+    con `crate = "<crate propio>"` que admita solo la GPL-3.0 (prueba g02).
+  - El CI ejecuta `python tests/aceptacion/US-001/ejecutar_t001.py` con `VANAHEIM_SIN_DOCKER=1`, sin
+    `continue-on-error` (prueba c16). Si instala pyyaml con pip, con `==versión` (c15).
+  - El trabajo de gitleaks hace el checkout con `fetch-depth: 0` (prueba c10). El reloj y `println!` siguen
+    permitidos en `dominio`.
+- **Nivel 2:** construye una vez la imagen `vanaheim-t001-rust:<hash>`: `rust:1-bookworm` más `rustfmt` y `clippy`
+  (`rustup component add`) y el binario oficial de cargo-deny 0.22.3, verificado por SHA-256 (las sumas están en
+  `apoyo_t001.py`). La primera vez necesita red. Copia el árbol (sin `target/` ni `.git/`) a un contenedor y ejecuta
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked` y `cargo deny --locked check bans licenses sources`. `advisories` queda fuera:
+  depende de la base de RustSec del día, no del código; lo cubre el CI. El contenedor se borra al terminar.
+
+## Para mantener
+
+- El oráculo (licencias admitidas, crates y módulos de E/S, targets, órdenes del CI) está en `apoyo_t001.py`, con
+  el origen de cada valor.
+- La compilación cruzada con cargo-zigbuild y gitleaks no se ejecutan aquí: se comprueba que el CI los lanza bien y
+  el propio CI los ejecuta.

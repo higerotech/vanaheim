@@ -1,0 +1,142 @@
+# CI de Vanaheim (T-001, HIG-271): calidad del código Rust, cadena de suministro (RNF-105, THR-016), compilación
+# cruzada (ADR-0001), secretos en el historial y las pruebas de aceptación protegidas.
+#
+# Reglas de este fichero (las comprueban tests/aceptacion/US-001/prueba_t001_estatica.py):
+# - acciones de terceros fijadas por el SHA completo de un commit;
+# - permisos de solo lectura;
+# - cada binario descargado se verifica contra una suma SHA-256 fijada aquí;
+# - la toolchain de Rust es la de rust-version en Cargo.toml (cambian juntas).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  calidad:
+    name: "Rust: fmt, clippy y pruebas"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain de Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Pruebas
+        run: cargo test --workspace --locked
+
+  cadena-de-suministro:
+    name: "Dependencias: cargo deny y cargo audit"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_DENY_VERSION: "0.22.3"
+      CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+      CARGO_AUDIT_VERSION: "0.23.0"
+      CARGO_AUDIT_SHA256: "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain de Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Instalar cargo-deny y cargo-audit (binarios oficiales, suma verificada)
+        run: |
+          set -eu
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/cargo-deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${CARGO_DENY_SHA256}  /tmp/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/cargo-deny.tar.gz -C "$HOME/.cargo/bin" --strip-components=1 \
+            "cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl/cargo-deny"
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/cargo-audit.tgz \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}.tgz"
+          echo "${CARGO_AUDIT_SHA256}  /tmp/cargo-audit.tgz" | sha256sum -c -
+          tar -xzf /tmp/cargo-audit.tgz -C "$HOME/.cargo/bin" --strip-components=1 \
+            "cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}/cargo-audit"
+          cargo deny --version
+          cargo audit --version
+      - name: cargo deny
+        run: cargo deny --locked check
+      - name: cargo audit
+        run: cargo audit --deny warnings
+
+  compilacion-cruzada:
+    name: "Compilación: ${{ matrix.target }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # El Pi: glibc 2.36 de Debian 12 (ADR-0001).
+          - target: aarch64-unknown-linux-gnu.2.36
+            triple: aarch64-unknown-linux-gnu
+          # vanaheim-orden en los hosts: estático, sin depender de su glibc (ADR-0001).
+          - target: x86_64-unknown-linux-musl
+            triple: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain de Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "${{ matrix.triple }}"
+      - name: Instalar cargo-zigbuild y zig
+        run: |
+          python -m pip install --user --quiet cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Compilar
+        run: cargo zigbuild --workspace --locked --release --target ${{ matrix.target }}
+
+  secretos:
+    name: "Secretos: gitleaks sobre el historial"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Instalar gitleaks (binario oficial, suma verificada)
+        run: |
+          set -eu
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+      - name: gitleaks
+        run: /tmp/gitleaks git --redact --verbose .
+
+  aceptacion-t004:
+    name: "Aceptación: unidades systemd (T-004, AC-006 y AC-014)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Suite protegida de T-004, con Docker y systemd como PID 1
+        run: python tests/aceptacion/US-001/ejecutar_t004.py -v
+
+  aceptacion-t001:
+    name: "Aceptación: workspace y CI (T-001, nivel estático)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install --quiet pyyaml==6.0.2
+      - name: Suite protegida de T-001 (las pruebas con Docker ya las cubren calidad y cadena-de-suministro)
+        env:
+          VANAHEIM_SIN_DOCKER: "1"
+        run: python tests/aceptacion/US-001/ejecutar_t001.py -v
