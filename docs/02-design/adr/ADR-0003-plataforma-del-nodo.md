@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.0.1
 * **ID:** ADR-0003
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración insegura), A07 (autenticación)
@@ -37,8 +37,9 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
    - root no tiene contraseña utilizable y sshd pasa a `PermitRootLogin no` y `AllowUsers jalcala`;
    - el usuario `vanaheim` de los hosts no entra en el Pi: es al revés, el Pi entra en los hosts.
 2. **Consola física:**
-   - `getty@tty1` lleva un override con autologin del usuario `vor`, cuya shell es `/opt/vanaheim/actual/bin/vor
-     --consola`, no una shell interactiva. Si Vör termina, getty la relanza (AC-141), con `RestartSec=2s`;
+   - `getty@tty1` lleva un override con autologin del usuario `vor`, cuya shell es `/opt/vanaheim/actual/bin/vor`,
+     no una shell interactiva (passwd no admite argumentos: Vör sabe que está en la consola porque su entrada es
+     una tty; corrección del 2026-12-25, CP-2.1 de T-004). Si Vör termina, getty la relanza (AC-141), con `RestartSec=2s`;
    - `NAutoVTs=0` y `ReserveVT=0` en logind: no hay tty2 a tty6, así que Ctrl+Alt+F2 no lleva a ninguna parte
      (AC-143);
    - Vör de la consola ignora Ctrl+C y Ctrl+Z (modo raw de la terminal) y no ofrece ninguna tecla que lance un proceso;

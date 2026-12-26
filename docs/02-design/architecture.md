@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0
+* **Versión:** 0.2.1
 * **Gate:** 1
 * **Entrada:** `docs/01-requirements/vanaheim.yaml` (Gate 0, v0.1.0), `docs/00-project/data-classification.md`
 * **Decisiones:** [ADR-0001](adr/ADR-0001-placement-edge-y-despliegue.md) a [ADR-0008](adr/ADR-0008-radio-sdr-preliminar.md)
@@ -79,11 +79,11 @@ C4Container
 
 | Contenedor | Usuario de systemd | Lo que puede tocar | Interfaz | `MemoryMax` | Historias |
 |---|---|---|---|---|---|
-| Vör (consola) | `vor`, sin shell ni sudo | Solo los sockets de estado y de acciones | tty1 (getty con autologin) | 35 MB, en `user-<uid de vor>.slice` | US-010 a US-015, US-021 |
+| Vör (consola) | `vor`, sin shell interactiva ni sudo: su shell de login es Vör (`/opt/vanaheim/actual/bin/vor`) | Solo los sockets de estado y de acciones | tty1 (getty con autologin) | 35 MB, en `user-<uid de vor>.slice` | US-010 a US-015, US-021 |
 | Vör (ssh) | `jalcala`, la sesión del usuario | Igual que en la consola | Terminal ssh | — (proceso de la sesión) | US-015, US-020 |
 | vanaheimd | `vanaheim` | Token de Hlidskjalf, `/run/vanaheim/estado.sock` | Socket de estado y `:9472/metrics` | 30 MB | US-010 a US-013, US-003 |
 | acciones | `vanaheim-acciones` | Hash del PIN, llaves ssh, estado del bloqueo, `/run/vanaheim/acciones.sock` | Socket de acciones y `:9473/metrics` | 20 MB | US-020 a US-024 |
-| energia | `vanaheim-energia`, único miembro de `vanaheim-gpio` | `/dev/gpiochip0`, `/run/vanaheim/energia.sock` | Socket de energía (solo el uid de `acciones`) y `:9474/metrics` | 15 MB | US-040 a US-045 |
+| energia | `vanaheim-energia`, único miembro de `vanaheim-gpio` (una regla udev le da ese grupo a `gpiochip0`) | `/dev/gpiochip0`, `/run/vanaheim/energia.sock` | Socket de energía (grupo `vanaheim-energia-cliente` y solo el uid de `acciones`) y `:9474/metrics` | 15 MB | US-040 a US-045 |
 | urd | `urd`, en el grupo `dialout` | `/dev/urd` y `/var/lib/urd` | `:9475/metrics` | 30 MB | EP-003 (Urd RF01 a RF09) |
 | gná | `vanaheim-gna`, en el grupo `systemd-journal` | Lectura del journal y su cursor | `:9476/metrics` | 15 MB | US-003 (AC-024), AC-234 |
 | radio | `vanaheim-radio` | El dongle RTL2832 | ADR-0008 | Fuera del presupuesto (AC-011) | EP-005 y EP-006 |
