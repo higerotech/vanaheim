@@ -1,0 +1,59 @@
+# vanaheim-energia: único proceso que maneja los pines de energía (/dev/gpiochip0). Solo acepta pulsos ya
+# autorizados que le llegan de acciones por energia.sock. :9474/metrics. T-004, HIG-279 (AC-006, AC-014;
+# endurecimiento de ADR-0002; THR-005). El ExecStopPost que abre los contactos si muere (AC-445) llega con T-071.
+[Unit]
+Description=Vanaheim, energia por GPIO
+Documentation=https://github.com/higerotech/vanaheim/blob/develop/docs/02-design/adr/ADR-0005-energia-gpio-optoacopladores.md
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+ExecStart=/opt/vanaheim/actual/bin/vanaheim-energia
+User=vanaheim-energia
+Group=vanaheim-energia
+# Para poner su grupo a /run/vanaheim/energia.sock (0660, vanaheim-energia-cliente; ADR-0002 1.1.0). El grupo de los
+# pines, vanaheim-gpio, viene de sysusers.
+SupplementaryGroups=vanaheim-energia-cliente
+UMask=0027
+
+# AC-014: con el límite superado, el kernel mata el proceso (sin swap) y systemd lo reinicia; NRestarts lo cuenta.
+MemoryMax=15M
+MemorySwapMax=0
+OOMPolicy=stop
+Restart=on-failure
+RestartSec=5s
+
+# Endurecimiento (ADR-0002 punto 4, más lo compatible con el servicio para una exposición de 2.0 o menos).
+# Sin PrivateDevices: necesita el /dev real para /dev/gpiochip0, y DevicePolicy cierra el resto.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/gpiochip0 rw
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/vanaheim-energia /run/vanaheim
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+
+[Install]
+WantedBy=multi-user.target
