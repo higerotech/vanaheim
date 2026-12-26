@@ -12,8 +12,8 @@ contiene:
 
 El oráculo sale de la reformulación X1 de T-007 (Jeremi, 2026-12-26; plan de construcción 0.2.10), ADR-0001 1.0.1
 (decisión 3), ADR-0002, AC-006 y las unidades de T-004. Nunca de una implementación: cuando se escribió no existía
-ninguna. Lo que X1 deja abierto lo decidió el evaluador y está en la sección T-007 del README, pendiente de validar
-por Jeremi en CP-2.1.
+ninguna. Lo que X1 deja abierto lo decidió el evaluador y está en la sección T-007 del README, validado
+por Jeremi en CP-2.1 (2026-12-26).
 
 Reutiliza sin cambiarlos apoyo_t001 (lectores), apoyo_t003 (compilación, tar, firma, resultado de una ejecución) y
 apoyo_t004 (contenedor con systemd y oráculo de AC-006).
@@ -45,7 +45,7 @@ RC_OK, RC_ERROR, RC_VERIFICACION, RC_VERSION, RC_SALUD = (T3.RC_OK, T3.RC_ERROR,
 #: X1 punto 1: precondición del Pi incumplida, el mismo código que en T-005.
 RC_PRECONDICION = 8
 
-#: Palabra que la salida tiene que contener con el código 8 (evaluador, pendiente de validar).
+#: Palabra que la salida tiene que contener con el código 8 (evaluador; validado por Jeremi, CP-2.1, 2026-12-26).
 PALABRA_MEMORIA, PALABRA_JALCALA, PALABRA_UID = "memory", "jalcala", "470"
 
 UID_VOR = "470"

@@ -595,7 +595,7 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
    - también si no existen: en B se borran triggerhappy y pigpiod antes;
    - avahi-daemon sigue `active`, con el mismo UnitFileState y el mismo InvocationID;
    - `triggerhappy.socket`, que activa ese servicio, también queda `masked` e `inactive` (pedido por Jeremi el
-     2026-12-26; pruebas pendientes de validar (CP-2.1)):
+     2026-12-26; pruebas validadas por Jeremi el mismo día, CP-2.1):
      - si estaba habilitado y en marcha (a13) y si no existe (b08);
      - en un Pi preparado con la versión anterior, con el servicio enmascarado y el socket habilitado y parado. La
        ejecución siguiente no cambia nada (c04);
@@ -959,8 +959,9 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 
 ## Contrato de T-007
 
-Esto, con X1 y la sección T-003, es lo único que necesita leer quien implementa. Lo marcado **(evaluador, pendiente de
-validar)** es una lectura del evaluador donde X1 no llega; lo valida Jeremi en CP-2.1.
+Esto, con X1 y la sección T-003, es lo único que necesita leer quien implementa. Lo marcado **(evaluador)** es una
+lectura del evaluador donde X1 no llega. Jeremi las validó todas en CP-2.1 (2026-12-26), salvo la del corte de
+corriente, que cambió (ver «Una orden interrumpida»).
 
 La interfaz no cambia. Todo lo de T-003 sigue valiendo: verificación, enlaces, retención, plazos, salud y códigos 0 a 7.
 
@@ -971,15 +972,14 @@ La interfaz no cambia. Todo lo de T-003 sigue valiendo: verificación, enlaces, 
 - El drop-in `user-470.slice.d/50-vanaheim-vor.conf` se instala con ellas y sigue las mismas reglas al actualizar y al
   volver.
 - **Un paquete sin ninguna unidad así se instala como en T-003:** sin comprobaciones de código 8 y sin crear cuentas ni
-  directorios (z01) **(evaluador, pendiente de validar)**. Así son hoy todas las versiones y los paquetes de T-003.
+  directorios (z01) **(evaluador)**. Así son hoy todas las versiones y los paquetes de T-003.
 - **Solo se gestionan las unidades del paquete.** Las que no vienen en ninguno (las instaladas a mano y
   `vanaheim-cortafuegos.service`, de `--preparar`) no se quitan nunca, aunque se llamen `vanaheim-*`. A las instaladas a
-  mano se les sigue aplicando el reinicio de T-003 **(evaluador, pendiente de validar)**.
+  mano se les sigue aplicando el reinicio de T-003 **(evaluador)**.
 
 ### Código 8, antes de tocar nada
 
-Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de la tabla **(evaluador, pendiente de
-validar)**.
+Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de la tabla **(evaluador)**.
 
 | Causa | Palabra |
 |---|---|
@@ -989,39 +989,39 @@ validar)**.
 
 - No cambia nada: `/opt/vanaheim`, `/etc/vanaheim`, los directorios de unidades, de sysusers.d y de tmpfiles.d, las
   cuentas, los datos y el `InvocationID` de las unidades, con las fechas incluidas (e01 a e06).
-- Va después de la verificación: con la firma mal y sin jalcala, código 3 (e04) **(evaluador, pendiente de validar)**.
+- Va después de la verificación: con la firma mal y sin jalcala, código 3 (e04) **(evaluador)**.
 - **vor no queda en el 470 tras `systemd-sysusers`:** también código 8 con `470`. No se instala ninguna unidad, y la
-  versión y los enlaces quedan como antes. Las cuentas creadas se quedan, porque nunca se borran (e07) **(evaluador,
-  pendiente de validar)**. El siguiente intento fallará por «vor con otro UID» hasta que Jeremi lo arregle a mano, así
-  que conviene que el mensaje lo diga.
+  versión y los enlaces quedan como antes. Las cuentas creadas se quedan, porque nunca se borran (e07)
+  **(evaluador)**. El siguiente intento fallará por «vor con otro UID» hasta que Jeremi lo arregle a mano, así que
+  conviene que el mensaje lo diga.
 - `--volver` no comprueba nada de esto; ninguna prueba lo fija.
 
 ### Cuentas y directorios
 
 - Salen del sysusers.d y del tmpfiles.d **del paquete**, también al actualizar (b09).
 - El tmpfiles.d queda instalado: tras un reinicio, `/run/vanaheim` vuelve a existir con sus permisos y los servicios
-  arrancan (a11) **(evaluador, pendiente de validar)**. Dónde queda es libre.
+  arrancan (a11) **(evaluador)**. Dónde queda es libre.
 - **Si `systemd-sysusers` o `systemd-tmpfiles` fallan** (código de salida distinto de 0): código 1, y la salida nombra
   `sysusers` o `tmpfiles`. Unidades, enlaces y versiones quedan como antes, sin reiniciar ningún servicio, y el fichero
   que falló no queda instalado en `/etc` ni en `/usr/lib`. Las cuentas o los directorios que se llegaran a crear se
-  quedan (f01, f02). Después se puede instalar una versión buena (f03) **(evaluador, pendiente de validar)**.
+  quedan (f01, f02). Después se puede instalar una versión buena (f03) **(evaluador)**.
 
 ### Unidades al instalar, actualizar y volver
 
 - **Dónde quedan los ficheros es libre.** Las pruebas leen el `FragmentPath` que carga systemd y exigen que sea, byte a
-  byte, la unidad del paquete, con `NeedDaemonReload=no` **(evaluador, pendiente de validar)**.
+  byte, la unidad del paquete, con `NeedDaemonReload=no` **(evaluador)**.
 - **Nueva** es la que está en la versión a la que se va y no en la que se deja, también con `--volver` (b15, z04). Se
   habilita y se arranca. Una que Jeremi paró y que desapareció entre medias cuenta como nueva si vuelve con
-  `--volver`: no se guarda memoria de eso. Ninguna prueba lo fija **(evaluador, pendiente de validar)**.
+  `--volver`: no se guarda memoria de eso. Ninguna prueba lo fija **(evaluador)**.
 - **Que ya estaba:**
   - activa, y cambia su binario o su definición: se reinicia, también si está deshabilitada (b02, b03);
   - activa, y no cambia nada: el mismo proceso y el mismo `InvocationID` (b04);
-  - parada: no arranca ni un momento, pero recibe la definición nueva (b06) **(evaluador, pendiente de validar)**;
+  - parada: no arranca ni un momento, pero recibe la definición nueva (b06) **(evaluador)**;
   - habilitada o deshabilitada, sigue como estaba (b06, b16).
 - **Que ya no viene:** queda parada, sin fichero ni enlaces (`LoadState=not-found`). Vale también para la que viene sin
   su binario (b07).
 - **Enmascarada por Jeremi** (enlace a `/dev/null`): sigue enmascarada y parada, sea de las que ya estaban o nueva. No
-  hace fallar la orden ni cuenta para la salud (m01, m02) **(evaluador, pendiente de validar)**.
+  hace fallar la orden ni cuenta para la salud (m01, m02) **(evaluador)**.
 - **Salud:** la regla de T-003 para las reiniciadas y también para las nuevas (s21 a s24).
 - **La misma versión** no vuelve a habilitar, arrancar ni escribir nada (a10, b11).
 
@@ -1032,7 +1032,7 @@ validar)**.
 - En la primera instalación no queda ningún fichero de unidad, enlace ni drop-in del paquete, ni la versión (p01, p02).
   Después se puede instalar una versión sana (p04).
 - **Si tras `--volver` algo no queda sano**, sigue valiendo lo decidido en T-003: código 6 sin deshacer la vuelta. No se
-  prueba aquí **(evaluador, pendiente de validar)**.
+  prueba aquí **(evaluador)**.
 
 ### Lo que no se toca nunca
 
@@ -1043,10 +1043,9 @@ validar)**.
 ### Una orden interrumpida
 
 - SIGHUP (se corta la sesión ssh), SIGTERM y SIGINT, desde que la versión nueva está en `/opt/vanaheim`, no la
-  interrumpen: termina el trabajo entero, unidades incluidas (g01) **(evaluador, pendiente de validar)**.
-- SIGKILL o un corte de corriente a mitad no se prueban ni se exige nada **(evaluador, pendiente de validar)**. Es el
-  mismo límite que tiene T-003, pero ahora pesa más: la orden repetida podría ver «la misma versión» y no terminar de
-  instalar las unidades.
+  interrumpen: termina el trabajo entero, unidades incluidas (g01) **(evaluador)**.
+- SIGKILL o un corte de corriente a mitad: Jeremi decidió en CP-2.1 (2026-12-26) que entran en el contrato. Hasta que
+  estén sus pruebas no se exige nada.
 
 ## Relación con las suites anteriores
 
