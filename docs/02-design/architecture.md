@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.1
+* **Versión:** 0.2.2
 * **Gate:** 1
 * **Entrada:** `docs/01-requirements/vanaheim.yaml` (Gate 0, v0.1.0), `docs/00-project/data-classification.md`
 * **Decisiones:** [ADR-0001](adr/ADR-0001-placement-edge-y-despliegue.md) a [ADR-0008](adr/ADR-0008-radio-sdr-preliminar.md)
@@ -82,7 +82,7 @@ C4Container
 | Vör (consola) | `vor`, sin shell interactiva ni sudo: su shell de login es Vör (`/opt/vanaheim/actual/bin/vor`) | Solo los sockets de estado y de acciones | tty1 (getty con autologin) | 35 MB, en `user-<uid de vor>.slice` | US-010 a US-015, US-021 |
 | Vör (ssh) | `jalcala`, la sesión del usuario | Igual que en la consola | Terminal ssh | — (proceso de la sesión) | US-015, US-020 |
 | vanaheimd | `vanaheim` | Token de Hlidskjalf, `/run/vanaheim/estado.sock` | Socket de estado y `:9472/metrics` | 30 MB | US-010 a US-013, US-003 |
-| acciones | `vanaheim-acciones` | Hash del PIN, llaves ssh, estado del bloqueo, `/run/vanaheim/acciones.sock` | Socket de acciones y `:9473/metrics` | 20 MB | US-020 a US-024 |
+| acciones | `vanaheim-acciones` | Hash del PIN, llaves ssh, estado del bloqueo, `/run/vanaheim/acciones.sock` | Socket de acciones y `:9473/metrics` | 32 MB (argon2id con m = 19 MiB, ADR-0002) | US-020 a US-024 |
 | energia | `vanaheim-energia`, único miembro de `vanaheim-gpio` (una regla udev le da ese grupo a `gpiochip0`) | `/dev/gpiochip0`, `/run/vanaheim/energia.sock` | Socket de energía (grupo `vanaheim-energia-cliente` y solo el uid de `acciones`) y `:9474/metrics` | 15 MB | US-040 a US-045 |
 | urd | `urd`, en el grupo `dialout` | `/dev/urd` y `/var/lib/urd` | `:9475/metrics` | 30 MB | EP-003 (Urd RF01 a RF09) |
 | gná | `vanaheim-gna`, en el grupo `systemd-journal` | Lectura del journal y su cursor | `:9476/metrics` | 15 MB | US-003 (AC-024), AC-234 |
@@ -356,7 +356,7 @@ del Gate 0. Las pruebas de aceptación protegidas se escriben contra estos tipos
 | Concepto | Presupuesto | Cómo se garantiza |
 |---|---|---|
 | RSS de Vör | 30 MB o menos (AC-010) | `MemoryMax=35M` en el slice del usuario `vor`: la sesión de autologin cuelga de él, no de la unidad getty. Más una prueba de RSS con los 4 bloques llenos en el CI de aarch64 |
-| RSS de los servicios | 150 MB o menos en total, sin rtl_433 (AC-011) | Suma de los `MemoryMax` de la tabla de contenedores: 145 MB (35 + 30 + 20 + 15 + 30 + 15). Son topes, no consumo: el consumo real se mide en el primer Bolt. Las sesiones ssh de Vör son de `jalcala` y no cuentan |
+| RSS de los servicios | 150 MB o menos en total, sin rtl_433 (AC-011) | El RSS medido en el Pi (T-006). Los `MemoryMax` son topes por servicio, no consumo: suman 157 MB (35 + 30 + 32 + 15 + 30 + 15) y no se usan como evidencia de AC-011 (decisión de Jeremi del 2026-12-25). Hacen falta `cgroup_enable=memory` en el Pi, que lo fija T-005, y que T-007 se niegue a arrancar sin el controlador `memory`. Las sesiones ssh de Vör son de `jalcala` y no cuentan |
 | CPU de Vör | 10 % de un núcleo o menos (AC-012) | Redibujo incremental; el estado llega cada 5 s por el socket, sin sondear |
 | Escrituras en la SD | 50 MB al día o menos (AC-013) | journald con tope de 64 MB y sin depuración; SQLite con una escritura por minuto; `/run` y `/tmp` en RAM. Se mide en el primer Bolt de R1 con `/sys/block/mmcblk0/stat` |
 | USB | Ethernet, Arduino y RTL2832 comparten el bus USB 2.0 del Pi 3B | Hub USB alimentado, ya pendiente de compra; Urd va a 12 Mbit/s y el RTL2832 hasta unos 32 Mbit/s en ADS-B |

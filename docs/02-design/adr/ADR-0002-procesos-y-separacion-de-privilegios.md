@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.1.0
+* **Versión:** 1.2.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -32,7 +32,7 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - `vanaheim-energia`: los pines GPIO;
    - `urd`: el puerto serie;
    - `vanaheim-gna`: la lectura del journal.
-2. **Comunicación local por sockets Unix** en `/run/vanaheim/` (`RuntimeDirectory=` de systemd), con JSON por líneas
+2. **Comunicación local por sockets Unix** en `/run/vanaheim/`, con JSON por líneas
    y un tamaño máximo de 8 KiB por mensaje ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
    - lee el uid y el pid del cliente con `SO_PEERCRED`, que da el kernel y el cliente no puede falsificar;
    - decide con permisos de grupo y una lista de uids:
@@ -48,10 +48,20 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
      solo a `acciones`, y `SO_PEERCRED` sigue comprobando su uid. Por la misma revisión: `/dev/gpiochip0` llega al Pi
      como `root:gpio`, y una regla udev (T-071) lo pasa a `vanaheim-gpio` para que solo `energia` lo abra.
 
+   - **El directorio** lo crea tmpfiles, no `RuntimeDirectory=`: es de root, con modo 1755 y una ACL que deja crear
+     sockets solo a los tres servidores. El bit sticky impide que un servidor borre el socket de otro. Cada servidor
+     pone a su socket el modo y el grupo de la tabla, y por eso su filtro de llamadas al sistema admite `@chown`.
+   - **El cliente también comprueba al servidor:** antes de enviar nada, lee con `SO_PEERCRED` el uid del otro
+     extremo y corta si no es el esperado (`estado.sock` de `vanaheim`, `acciones.sock` de `vanaheim-acciones`,
+     `energia.sock` de `vanaheim-energia`). El bit sticky no basta: si `acciones` está caído, otro servicio puede
+     crear antes un `acciones.sock` falso y recibir el PIN que teclea Vör (THR-027). Revisión del PR #8 de T-004,
+     decidida por Jeremi el 2026-12-25.
+
 3. **El origen de una acción lo decide `acciones`, nunca Vör.** El uid `vor` es la consola: pide PIN. Un uid de
    `vanaheim-actores` con una sesión de logind de tipo remoto, cuyo líder es `sshd`, es ssh: no pide PIN (AC-205). La
    huella de la llave se saca del evento `Accepted publickey` de sshd en el journal, por el pid del líder de la sesión.
    No se lee de una variable de entorno, que el cliente podría fijar. Cualquier otro caso se rechaza y se audita.
+   Para leer la sesión del pid del cliente (`/proc/<pid>/cgroup`), `acciones` no lleva `ProtectProc=invisible`.
 4. **Endurecimiento de systemd en cada servicio:**
    - `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes` y `PrivateTmp=yes`;
    - `CapabilityBoundingSet=` vacío, salvo que el sondeo necesite `CAP_NET_RAW`. Se evita fijando
@@ -64,7 +74,8 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    el núcleo consulta una vez para todas (AC-153).
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
    el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
-   modo 600 (AC-241), y rechaza los PIN triviales (AC-243).
+   modo 600 (AC-241), y rechaza los PIN triviales (AC-243). Por esos 19 MiB, el `MemoryMax` de `acciones` es 32 MB
+   (con 20 MB quedaban 144 KB libres al verificar un PIN; decisión de Jeremi del 2026-12-25).
 
 ## Alternativas consideradas
 
@@ -86,5 +97,5 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
     instalador lo hace porque reemplaza la versión completa.
   - La huella de la llave depende del formato del log de sshd. Hay una prueba de contrato contra la versión de
     OpenSSH del Pi, y si el formato cambia, el origen queda como `ssh (huella desconocida)` y se avisa.
-- **Impacto en el threat model:** cubre THR-003, THR-004, THR-005, THR-010 (suplantar a Vör en un socket) y THR-017
-  (huella falsificada en la auditoría).
+- **Impacto en el threat model:** cubre THR-003, THR-004, THR-005, THR-010 (suplantar a Vör en un socket), THR-017
+  (huella falsificada en la auditoría) y THR-027 (servidor falso en un socket).

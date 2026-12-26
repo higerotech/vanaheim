@@ -38,6 +38,15 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
     (HIG-310), y THR-005 la cita como control;
   - la shell de login de `vor` es `/opt/vanaheim/actual/bin/vor`, sin `--consola`, porque passwd no admite
     argumentos (ADR-0003 1.0.1, architecture.md 0.2.1).
+- Revisión independiente del PR #8 de T-004 (Jeremi, 2026-12-25), plan 0.2.4:
+  - cada cliente comprueba con `SO_PEERCRED` el uid del servidor antes de enviar, y `/run/vanaheim` lleva bit
+    sticky: amenaza nueva THR-027, servidor falso en un socket (ADR-0002 1.2.0, threat-model 0.2.2). Lo implementan
+    T-012 (crate `ipc`), T-020 y T-057 (Vör) y T-052 (`acciones` hacia energía);
+  - el `MemoryMax` de `acciones` sube a 32 MB para argon2id con m = 19 MiB. AC-011 se demuestra con el RSS medido
+    (T-006), no con la suma de los topes (architecture.md 0.2.2);
+  - el Pi arranca con `cgroup_disable=memory` y sin él se ignoran todos los `MemoryMax`: T-005 (HIG-280) añade
+    `cgroup_enable=memory` a `cmdline.txt`, y T-007 (HIG-321) se niega a arrancar los servicios sin el
+    controlador `memory` y comprueba el UID 470 de `vor` y que `jalcala` existe.
 
 ## [0.2.0] - 2026-12-25
 
