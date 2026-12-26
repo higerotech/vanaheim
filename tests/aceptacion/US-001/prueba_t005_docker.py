@@ -166,6 +166,12 @@ class A_Aplicar(A.CasoT005):
                          ("active", a0.get("UnitFileState"), a0.get("InvocationID")),
                          "contrato punto 4: avahi-daemon no se toca: antes %r, después %r" % (a0, a1))
 
+    def test_a13_socket_de_triggerhappy(self):
+        u0 = self.e0["unidades"].get(A.SOCKET_THD, {})
+        self.assertEqual((u0.get("UnitFileState"), u0.get("ActiveState")), ("enabled", "active"),
+                         "entorno: %s empieza habilitado y en marcha: %r" % (A.SOCKET_THD, u0))
+        self.exigir_socket_enmascarado(self.e1, "habilitado y en marcha")
+
     def test_a06_config_txt(self):
         malos = A.problemas_config(A.texto(self.e1, A.CONFIG_FIRMWARE), A.CONFIG_TXT)
         self.assertEqual(malos, [], "contrato punto 5 (%s):\n%s" % (A.CONFIG_FIRMWARE, A.texto(self.e1, A.CONFIG_FIRMWARE)))
@@ -247,7 +253,7 @@ class A_Aplicar(A.CasoT005):
 class B_ArranqueEnBoot(A.CasoT005):
     """Sin /boot/firmware: /boot/config.txt (termina en [cm4]) y /boot/cmdline.txt (el real, sin cgroup_disable)."""
 
-    QUITADAS = ("triggerhappy.service", "pigpiod.service")
+    QUITADAS = (A.SOCKET_THD, "triggerhappy.service", "pigpiod.service")
 
     @classmethod
     def escenario(cls):
@@ -290,6 +296,11 @@ class B_ArranqueEnBoot(A.CasoT005):
         self.assertEqual(malos, [], "contrato punto 4: se enmascaran existan o no (aquí no existen %r)"
                          % (self.QUITADAS,))
 
+    def test_b08_enmascara_el_socket_aunque_no_exista(self):
+        self.assertEqual(self.e0["unidades"].get(A.SOCKET_THD, {}).get("LoadState"), "not-found",
+                         "entorno: %s no existe al empezar" % A.SOCKET_THD)
+        self.exigir_socket_enmascarado(self.e1, "aunque no exista")
+
 
 # --------------------------------------------------------------------------------------------- C
 
@@ -319,6 +330,14 @@ class C_Confirmar(A.CasoT005):
         cls.e4 = c.estado()
         c.sh("nft delete table inet vanaheim; systemctl restart %s" % A.UNIDAD_CORTAFUEGOS)
         cls.e5 = c.estado()
+        # Un Pi preparado con la versión anterior y ya reiniciado: el servicio enmascarado y su socket habilitado, pero
+        # parado.
+        c.sh("systemctl unmask {0}; systemctl enable {0}; systemctl stop {0}".format(A.SOCKET_THD))
+        cls.e6 = c.estado()
+        cls.r7 = c.instalador(PREPARAR)
+        cls.e7, cls.s7 = c.estado(), c.instantanea()
+        cls.r8 = c.instalador(PREPARAR)
+        cls.s8 = c.instantanea()
 
     def test_c01_confirmar_desarma(self):
         self.exigir_rc(self.rc1, A.RC_OK, "--preparar --confirmar con cambios pendientes")
@@ -334,6 +353,18 @@ class C_Confirmar(A.CasoT005):
         self.exigir_rc(self.rc3, A.RC_OK, "--preparar --confirmar sin nada pendiente")
         self.exigir_igual(self.s2, self.s3, "--confirmar sin nada pendiente")
 
+    def test_c04_enmascara_el_socket_que_dejo_la_version_anterior(self):
+        u = self.e6["unidades"]
+        socket, servicio = u.get(A.SOCKET_THD, {}), u.get(A.SERVICIO_THD, {})
+        self.assertEqual((servicio.get("LoadState"), socket.get("UnitFileState"), socket.get("ActiveState")),
+                         ("masked", "enabled", "inactive"),
+                         "entorno: el Pi de partida tiene el servicio enmascarado y el socket habilitado y parado: %r, %r"
+                         % (servicio, socket))
+        self.exigir_rc(self.r7, A.RC_OK, "--preparar sobre un Pi preparado con la versión anterior")
+        self.exigir_socket_enmascarado(self.e7, "en un Pi preparado con la versión anterior")
+        self.exigir_rc(self.r8, A.RC_OK, "la ejecución siguiente")
+        self.exigir_igual(self.s7, self.s8, "la ejecución siguiente a enmascarar %s" % A.SOCKET_THD)
+
     def test_i01_idempotencia_codigo(self):
         self.exigir_rc(self.r2, A.RC_OK, "segunda ejecución de --preparar tras confirmar")
 
@@ -348,7 +379,7 @@ class C_Confirmar(A.CasoT005):
         malas = {k: self.sondas[k] for k in REGLAS_ESPERADAS if REGLAS_ESPERADAS[k] != self.sondas[k]}
         self.assertEqual(malas, {}, "contrato punto 6, con conexiones reales (True = conecta): desde la LAN %s solo "
                                     "el 22; desde Prometheus %s también 9471-9476 (no el 9477); desde fuera nada salvo "
-                                    "ICMP/ICMPv6; ssh por IPv6 no (la LAN es IPv4); lo y respuestas a la salida sí. "
+                                    "ICMP/ICMPv6; ssh por IPv6 global no; lo y respuestas a la salida sí. "
                                     "Distintas: %r; todas: %r" % (A.LAN, A.PROMETHEUS, malas, self.sondas))
 
     def test_f02_mdns_solo_desde_la_lan(self):
@@ -857,8 +888,10 @@ class T_ReinicioConfirmado(A.CasoT005):
         cls.paso(c.instalador(PREPARAR), "--preparar")
         cls.paso(c.instalador(CONFIRMAR), "--preparar --confirmar")
         cls.e1 = c.estado()
+        _rc, desde = c.sh("sleep 1; date +%s")
         c.reiniciar()
         cls.e2 = c.estado()
+        cls.errores = c.errores_del_diario(int(desde), A.SOCKET_THD, A.SERVICIO_THD)
         cls.sondas = c.sondas([("root", "ssh", "lan", A.PI, "root"), ("jalcala", "ssh", "lan", A.PI, "jalcala"),
                                ("lan-22", "tcp", "lan", A.PI, 22), ("fuera-22", "tcp", "fuera", A.PI, 22),
                                ("prom-9471", "tcp", "prom", A.PI, 9471)] + list(A.SONDAS_MDNS))
@@ -884,6 +917,11 @@ class T_ReinicioConfirmado(A.CasoT005):
         self.exigir_arranque_limpio(self.e0, self.e2, "reinicio tras --confirmar")
         self.exigir_desarmado(self.e2, "reinicio tras --confirmar")
         self.exigir_sin_rastro(self.e0, self.e2, True, "reinicio tras --confirmar")
+
+    def test_t04_arranque_sin_errores_de_triggerhappy(self):
+        self.assertEqual(self.errores, [], "contrato punto 4 (ampliación del 2026-12-26): tras --preparar, un arranque no "
+                                           "deja errores de %s ni de su servicio en el diario" % A.SOCKET_THD)
+        self.exigir_socket_enmascarado(self.e2, "tras reiniciar")
 
 
 if __name__ == "__main__":

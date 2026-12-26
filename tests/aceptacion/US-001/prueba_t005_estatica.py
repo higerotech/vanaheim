@@ -219,6 +219,18 @@ class D_Deploy(unittest.TestCase):
         self.assertEqual(sin_origen, [], "CP-2.1: la regla de mDNS siempre lleva el origen ip saddr de la lan; desde "
                                          "fuera de la LAN se descarta: %s" % sin_origen)
 
+    def test_d08_nftables_ssh_ipv6_solo_de_enlace_local(self):
+        con, malas = [], []
+        for p, t in self.textos("nftables").items():
+            for n, l in enumerate(A.reglas_nft(t), 1):
+                if not A.acepta_22_por_ipv6(l):
+                    continue
+                (con if re.search(r"\bip6 saddr fe80::/10(?=\s)", l) else malas).append("%s:%d: %s" % (A.rel(p), n, l))
+        self.assertTrue(con, "ADR-0003 1.0.3: deploy/nftables/ acepta tcp dport 22 desde ip6 saddr fe80::/10 (las "
+                             "direcciones de enlace local)")
+        self.assertEqual(malas, [], "ADR-0003 1.0.3: el 22 por IPv6 siempre lleva el origen ip6 saddr fe80::/10; estas "
+                                    "reglas lo aceptan desde cualquier otra: %s" % malas)
+
     def test_d06_nftables_plantilla_de_red_conf(self):
         ok = []
         for p, t in self.textos("nftables").items():

@@ -25,7 +25,7 @@ arrancar, mDNS (UDP 5353) solo desde la LAN, y la reversión vuelve al último e
 ejecuciones sin confirmar. Está todo en la sección T-005 del README.
 
 Direcciones: solo RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) y, para IPv6, el prefijo de
-documentación 2001:db8::/32 (RFC 3849). El repositorio es público: nada de la red real de la casa.
+documentación 2001:db8::/32 (RFC 3849) y las de enlace local fe80::1 y fe80::20. El repositorio es público: nada de la red real de la casa.
 
 Variables de entorno: las de T-001 (VANAHEIM_RAIZ, VANAHEIM_SIN_DOCKER, VANAHEIM_DOCKER, VANAHEIM_IMAGEN_RUST).
 
@@ -151,6 +151,10 @@ ENMASCARAR = ("ModemManager.service", "bluetooth.service", "triggerhappy.service
               "pigpiod.service")
 FALSOS_EN_MARCHA = ("ModemManager.service", "bluetooth.service", "triggerhappy.service", "wpa_supplicant.service")
 FALSOS_PARADOS = ("pigpiod.service",)
+#: El socket que activa triggerhappy.service (paquete de Debian): también se enmascara, exista o no. Habilitado con el
+#: servicio enmascarado, deja dos errores en el diario en cada arranque (visto en el Pi el 2026-12-26).
+SOCKET_THD = "triggerhappy.socket"
+SERVICIO_THD = "triggerhappy.service"
 AVAHI = "avahi-daemon.service"
 CTRL_ALT_DEL = "ctrl-alt-del.target"
 REBOOT = "reboot.target"
@@ -216,6 +220,12 @@ NS = {
     "fuera": ("203.0.113.20/24", PI_FUERA, "2001:db8::30"),
 }
 IP_FUERA = "203.0.113.20"
+#: Direcciones IPv6 de enlace local, fijas, del Pi y del equipo de la LAN (ADR-0003 1.0.3). Solo valen con su interfaz: el
+#: equipo de la LAN llega al Pi por PI_LOCAL%e0.
+PI_LOCAL = "fe80::1"
+LAN_LOCAL = "fe80::20"
+#: Lo que puede tardar un ssh completo por enlace local. Con el 22 descartado en silencio, el cliente esperaba unos 20 s.
+SSH_SIN_ESPERA = 5
 #: Puertos con un servicio escuchando en el Pi (prueba-t005-escucha@): dentro y fuera del rango de métricas.
 PUERTOS_ESCUCHA = (9471, 9476, 9477)
 #: Puerto en el que escucha el equipo de fuera, para probar que la salida no se filtra y que vuelven las respuestas.
@@ -400,6 +410,14 @@ TABLA_AJENA = (
 )
 
 
+#: Como el de Debian: sin Service=, activa el servicio del mismo nombre.
+UNIDAD_SOCKET_THD = (
+    "[Unit]\nDescription=triggerhappy.socket falso (prueba T-005)\n\n"
+    "[Socket]\nListenStream=/run/thd.socket\n\n"
+    "[Install]\nWantedBy=sockets.target\n"
+)
+
+
 def _fichero(ruta_dentro, contenido, modo="0644", dueno="root:root"):
     b64 = base64.b64encode(contenido.encode("utf-8")).decode("ascii")
     return ("mkdir -p \"$(dirname %s)\"\necho %s | base64 -d > %s\nchmod %s %s\nchown %s %s\n"
@@ -438,6 +456,8 @@ def script_fijo():
         s.append(_fichero("/usr/lib/systemd/system/%s.service" % u, UNIDAD_FALSA % u))
         if u != "pigpiod":
             s.append("systemctl enable %s.service" % u)
+    s.append(_fichero("/usr/lib/systemd/system/" + SOCKET_THD, UNIDAD_SOCKET_THD))
+    s.append("systemctl enable " + SOCKET_THD)
     s.append(_fichero("/usr/lib/systemd/system/prueba-t005-escucha@.service", UNIDAD_ESCUCHA))
     for p in PUERTOS_ESCUCHA:
         s.append("systemctl enable prueba-t005-escucha@%d.service" % p)
@@ -492,6 +512,7 @@ def script_red():
         "ip addr add %s/24 dev br-t005" % PI_FUERA,
         "sysctl -qw net.ipv6.conf.br-t005.disable_ipv6=0",
         "ip -6 addr add %s/64 dev br-t005 nodad" % PI6,
+        "ip -6 addr add %s/64 dev br-t005 nodad" % PI_LOCAL,
     ]
     for nombre, (ip4, gw, ip6) in NS.items():
         s += [
@@ -505,6 +526,7 @@ def script_red():
             "ip netns exec %s sysctl -qw net.ipv6.conf.e0.disable_ipv6=0" % nombre,
             "ip -n %s -6 addr add %s/64 dev e0 nodad" % (nombre, ip6),
         ]
+    s.append("ip -n lan -6 addr add %s/64 dev e0 nodad" % LAN_LOCAL)
     s.append("printf '%%s' %s | nft -f -" % shlex.quote(TABLA_AJENA))
     s.append("systemd-run --quiet --unit=prueba-t005-fuera-%d ip netns exec fuera /usr/bin/nc.openbsd -l -k %d"
              % (PUERTO_FUERA, PUERTO_FUERA))
@@ -610,6 +632,32 @@ def sin_comentarios_nft(texto):
     return "\n".join(l.split("#", 1)[0] for l in texto.splitlines())
 
 
+def reglas_nft(texto):
+    """Líneas de un fichero de nft, sin comentarios, en minúsculas y con sus `define` ya sustituidos."""
+    lineas, valores = [], {}
+    for l in sin_comentarios_nft(texto).splitlines():
+        l = " ".join(l.split()).lower()
+        for k in sorted(valores, key=len, reverse=True):
+            l = l.replace("$" + k, valores[k])
+        m = re.match(r"define (\S+) ?= ?(.+)$", l)
+        if m:
+            valores[m.group(1)] = m.group(2)
+        lineas.append(l)
+    return lineas
+
+
+def acepta_22_por_ipv6(linea):
+    """Si esa línea (de `reglas_nft`) acepta 22/tcp y puede valer para IPv6: no lleva un origen IPv4."""
+    m = re.search(r"\btcp dport (\{[^}]*\}|\S+)", linea)
+    if not m or not re.search(r"\baccept\b", linea) or re.search(r"\bip saddr\b|\bmeta nfproto ipv4\b", linea):
+        return False
+    for p in re.findall(r"[\w-]+", m.group(1)):
+        a, _, b = p.partition("-")
+        if p in ("22", "ssh") or (a.isdigit() and b.isdigit() and int(a) <= 22 <= int(b)):
+            return True
+    return False
+
+
 def ficheros_de(dir_deploy):
     """Ficheros regulares de deploy/<dir_deploy>/ (recursivo); [] si no existe."""
     base = ruta("deploy", dir_deploy)
@@ -661,9 +709,33 @@ docker_disponible = T1.docker_disponible
 Resultado = T3.Resultado
 
 
+def previo(binario):
+    """El instalador anterior a la regla de ssh por enlace local, junto a `binario`."""
+    return binario + "-previo"
+
+
+def sin_ssh_ipv6(copia):
+    """Quita de deploy/nftables de esa copia del árbol las reglas que aceptan el 22 por IPv6. Devuelve cuántas quitó."""
+    n = 0
+    for d, _s, fs in os.walk(os.path.join(copia, "deploy", "nftables")):
+        for f in fs:
+            p = os.path.join(d, f)
+            with open(p, encoding="utf-8", newline="") as h:
+                texto = h.read()
+            lineas = texto.splitlines(True)
+            quedan = [l for l, r in zip(lineas, reglas_nft(texto)) if not acepta_22_por_ipv6(r)]
+            if len(quedan) != len(lineas):
+                n += len(lineas) - len(quedan)
+                with open(p, "w", encoding="utf-8", newline="") as h:
+                    h.write("".join(quedan))
+    return n
+
+
 def compilar(destino):
     """Compila vanaheim-instalar (release, --locked) en la imagen de Rust de T-001 sobre una COPIA del árbol y deja
-    el binario en `destino` (host). Devuelve los segundos que tardó."""
+    el binario en `destino` (host). En `previo(destino)` deja otro, compilado del mismo árbol sin las reglas de ssh por
+    IPv6: hace de versión anterior del instalador, sin fijar qué ficheros de estado guarda. Devuelve los segundos que
+    tardó."""
     exe = docker_exe()
     nombre = "vanaheim-t005-rust-" + uuid.uuid4().hex[:10]
     t0 = time.time()
@@ -688,6 +760,18 @@ def compilar(destino):
         rc, out = ejecutar([exe, "cp", "%s:/tmp/target/release/%s" % (nombre, BINARIO), destino], timeout=300)
         if rc != 0:
             raise RuntimeError("no se pudo sacar el binario compilado: %s" % out[-800:])
+        if not sin_ssh_ipv6(copia):
+            shutil.copy(destino, previo(destino))
+            return time.time() - t0
+        rc, out = ejecutar([exe, "cp", os.path.join(copia, "deploy", "nftables") + os.sep + ".",
+                            "%s:/src/deploy/nftables" % nombre], timeout=300)
+        if rc == 0:
+            rc, out = ejecutar([exe, "exec", "-i", nombre, "sh", "-s"], timeout=1800,
+                               entrada="find /src/deploy/nftables -type f -exec touch {} +\n" + orden)
+        if rc == 0:
+            rc, out = ejecutar([exe, "cp", "%s:/tmp/target/release/%s" % (nombre, BINARIO), previo(destino)], timeout=300)
+        if rc != 0:
+            raise RuntimeError("no se pudo compilar el instalador sin las reglas de ssh por IPv6: %s" % out[-3000:])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         ejecutar([exe, "rm", "-f", nombre], timeout=120)
@@ -705,7 +789,7 @@ _SYSRQ_ORIGINAL = [None]
 
 #: Unidades cuyo estado entra en la instantánea.
 UNIDADES_INSTANTANEA = (SSH, JOURNALD_SERVICIO, AVAHI, CTRL_ALT_DEL, REBOOT, UNIDAD_CORTAFUEGOS,
-                        NFTABLES_SERVICIO) + ENMASCARAR + tuple("prueba-t005-escucha@%d.service" % p
+                        NFTABLES_SERVICIO, SOCKET_THD) + ENMASCARAR + tuple("prueba-t005-escucha@%d.service" % p
                                                                 for p in PUERTOS_ESCUCHA)
 PROPIEDADES = ("LoadState", "ActiveState", "SubState", "UnitFileState", "InvocationID", "MainPID")
 
@@ -791,7 +875,7 @@ class Contenedor(T4.Contenedor):
         partes.append("systemctl reload ssh")
         # Las escuchas tienen que estar en marcha antes de medir nada.
         partes.append(ESPERAR_ESCUCHAS)
-        en_marcha = [u for u in (AVAHI,) + FALSOS_EN_MARCHA if u not in quitar_unidades]
+        en_marcha = [u for u in (AVAHI, SOCKET_THD) + FALSOS_EN_MARCHA if u not in quitar_unidades]
         partes.append("systemctl is-active %s >/dev/null" % " ".join(en_marcha))
         partes.append("! systemctl is-active --quiet %s && ! systemctl is-enabled --quiet %s"
                       % (NFTABLES_SERVICIO, NFTABLES_SERVICIO))
@@ -877,6 +961,9 @@ class Contenedor(T4.Contenedor):
                 orden = "%stimeout 8 nc.openbsd %s-z -w 3 %s %d" % (pre, "-6 " if tipo == "tcp6" else "", ip, extra)
             elif tipo in ("ping", "ping6"):
                 orden = "%sping %s-c 1 -W 3 %s" % (pre, "-6 " if tipo == "ping6" else "", ip)
+            elif tipo == "tcp6-origen":
+                # `extra` es (puerto, dirección de origen).
+                orden = "%stimeout 8 nc.openbsd -6 -z -w 3 -s %s %s %d" % (pre, extra[1], ip, extra[0])
             elif tipo == "ssh":
                 orden = ("%stimeout 20 ssh -i /root/prueba-t005/llave -o BatchMode=yes -o StrictHostKeyChecking=no "
                          "-o UserKnownHostsFile=/dev/null -o ConnectTimeout=6 -o LogLevel=ERROR %s@%s "
@@ -1020,6 +1107,18 @@ class Contenedor(T4.Contenedor):
         e["fallidas"] = set(l.strip() for l in partes.get("fallidas", []) if l.strip())
         e["en_marcha"] = "".join(partes.get("en-marcha", [])).strip()
         return e
+
+    def errores_del_diario(self, desde, *unidades):
+        """Errores del diario sobre esas unidades desde ese instante (segundos, reloj del contenedor). No se usa
+        `journalctl -b`: en un contenedor, el identificador de arranque es el del núcleo y no cambia al reiniciarlo."""
+        rc, out = self.sh("journalctl --sync; journalctl --no-pager -q -o cat --since @%d -u %s | grep -c .\n"
+                          "echo @@errores; journalctl --no-pager -q -o cat -p err --since @%d %s"
+                          % (desde, SSH, desde, " ".join("-u " + u for u in unidades)))
+        antes, sep, errores = out.partition("@@errores\n")
+        if rc != 0 or not sep or not antes.strip().isdigit() or int(antes) == 0:
+            raise RuntimeError("entorno: el diario no tiene nada de %s en ese arranque; no diría nada de otras unidades "
+                               "(rc=%d): %s" % (SSH, rc, out[-800:]))
+        return [l for l in errores.splitlines() if l.strip()]
 
     def esperar_reversion(self, desde, plazo):
         """Sondea cada 3 s hasta que la tabla inet vanaheim desaparece y el drop-in vuelve a DROPIN_PREVIO, o hasta
@@ -1188,7 +1287,7 @@ def rastros_systemd(antes, despues, con_cortafuegos):
     con sus directorios y, si `con_cortafuegos`, vanaheim-cortafuegos.service con su enlace de habilitación. Sin nada
     pendiente (tras --confirmar o --revertir, también al arrancar), el mecanismo de reversión al arrancar no deja
     rastro ahí (CP-2.1, 2026-12-26)."""
-    permitidos = set("/etc/systemd/system/" + u for u in ENMASCARAR + (CTRL_ALT_DEL,))
+    permitidos = set("/etc/systemd/system/" + u for u in ENMASCARAR + (SOCKET_THD, CTRL_ALT_DEL))
     permitidos |= set(DIRS_NUEVOS) | {WATCHDOG, JOURNALD}
     unidad = "/etc/systemd/system/" + UNIDAD_CORTAFUEGOS
     rx_enlace = re.compile(r"/etc/systemd/system/[^/]+\.(?:wants|requires)/" + re.escape(UNIDAD_CORTAFUEGOS))
@@ -1377,6 +1476,12 @@ class CasoT005(unittest.TestCase):
                          "%s: el arranque no deja unidades en failed y ssh arranca (CP-2.1, 2026-12-26): fallidas "
                          "nuevas %r, ssh.service %r, is-system-running %r" % (que, fallidas, ssh, despues["en_marcha"]))
 
+    def exigir_socket_enmascarado(self, e, que):
+        u = e["unidades"].get(SOCKET_THD, {})
+        self.assertEqual((u.get("LoadState"), u.get("ActiveState")), ("masked", "inactive"),
+                         "contrato punto 4 (ampliación del 2026-12-26), %s: %s queda enmascarado y parado, como el "
+                         "servicio que activa: %r" % (que, SOCKET_THD, u))
+
     def exigir_ajena(self, antes, despues, que):
         self.assertEqual(despues["ajena"], antes["ajena"], "%s: la tabla ip ajena tiene que seguir intacta, con sus "
                                                             "handles (nunca flush ruleset; contrato punto 6)" % que)
@@ -1470,7 +1575,8 @@ done
 
 #: Envoltorio de nft para estas pruebas. El nft de la imagen ya es un envoltorio que llama a nft.real: aquí se guarda
 #: como nft.t005 y nft.real no se toca. Mientras exista `nft-falla`, todo nft falla y queda anotado. La primera carga de
-#: reglas que deja puesta la tabla inet vanaheim ejecuta `accion-nft`, si existe, con las reglas ya cargadas.
+#: reglas que deja puesta la tabla inet vanaheim ejecuta `accion-nft`, si existe, con las reglas ya cargadas. Con
+#: `accion-consulta`, la ejecuta la primera llamada que devuelve la cadena de esa tabla, con la respuesta ya dada.
 NFT_FALLOS = """#!/bin/bash
 # Envoltorio de las pruebas de fallos de T-005.
 D=%s
@@ -1478,6 +1584,14 @@ if [ -e $D/nft-falla ]; then
   echo "$(date +%%s.%%N) $*" >> $D/nft-fallos
   echo 'Error: prueba T-005: fallo pasajero' >&2
   exit 1
+fi
+if [ -e $D/accion-consulta ]; then
+  /usr/sbin/nft.t005 "$@" > $D/consulta.$$; rc=$?
+  cat $D/consulta.$$
+  if grep -q vanaheim $D/consulta.$$ && grep -q hook $D/consulta.$$ && mkdir $D/hecho-consulta 2>/dev/null; then
+    . $D/accion-consulta
+  fi
+  exit $rc
 fi
 /usr/sbin/nft.t005 "$@"
 rc=$?
@@ -1571,6 +1685,22 @@ class ContenedorFallos(Contenedor):
             raise RuntimeError("entorno: %s (rc=%d): %s" % (que, rc, out[-1500:]))
         return out
 
+    def poner_instalador(self, binario):
+        """Cambia el instalador del Pi por otro, como al actualizar."""
+        rc, out = ejecutar([docker_exe(), "cp", binario, "%s:/usr/local/sbin/%s" % (self.nombre, BINARIO)], timeout=120)
+        if rc != 0:
+            raise RuntimeError("docker cp del instalador falló: %s" % out[-800:])
+        self.exigir_sh("chmod 0755 /usr/local/sbin/%s" % BINARIO, "no se pudo poner el instalador")
+
+    def ssh_local(self):
+        """(entra, segundos) de un ssh completo de jalcala desde la LAN a la dirección de enlace local del Pi."""
+        out = self.exigir_sh(
+            "a=$(date +%%s%%N); ip netns exec lan timeout 20 ssh -i /root/prueba-t005/llave -o BatchMode=yes "
+            "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o LogLevel=ERROR "
+            "jalcala@%s%%e0 echo sonda-ssh-ok < /dev/null 2>&1; echo \"@@$(( ($(date +%%s%%N) - a) / 1000000 ))\"\n"
+            % PI_LOCAL, "no se pudo medir ssh por enlace local")
+        return "sonda-ssh-ok" in out, int(re.search(r"@@(\d+)", out).group(1)) / 1000.0
+
     def ahora(self):
         return float(self.exigir_sh("date +%s.%N", "no se pudo leer el reloj").strip())
 
@@ -1627,7 +1757,7 @@ class ContenedorFallos(Contenedor):
             _rc, out = self.sh("nft.real list table inet vanaheim >/dev/null 2>&1 && echo tabla; "
                                "sha256sum %s 2>/dev/null; true" % DROPIN_SSHD)
             t = self.ahora() - desde
-            rapido = "tabla" not in out.split() and previo in out
+            rapido = ("tabla" in out.split()) == (e0["tabla"] is not None) and previo in out
             if rapido or t > plazo:
                 e = self.estado()
                 malos = problemas_recuperacion(e0, e, fallidas, a_medias)
@@ -1692,13 +1822,18 @@ def problemas_recuperacion(e0, e, fallidas=False, a_medias=False):
 
 
 #: Escenarios que se ejecutan a la vez, en segundo plano, desde que está listo el binario (los registra load_tests de
-#: prueba_t005_fallos.py). Así la suite no suma sus esperas a las de los demás escenarios.
+#: prueba_t005_fallos.py y prueba_t005_ipv6.py). Así la suite no suma sus esperas a las de los demás escenarios.
 _PARALELOS = []
 _FUTUROS = {}
 
 
-def registrar_paralelos(clases):
-    _PARALELOS.extend(c for c in clases if c not in _PARALELOS)
+def registrar_paralelos(pruebas):
+    """Registra los escenarios (CasoFallo) de una TestSuite."""
+    for x in pruebas:
+        if isinstance(x, unittest.TestSuite):
+            registrar_paralelos(x)
+        elif isinstance(x, CasoFallo) and type(x) not in _PARALELOS:
+            _PARALELOS.append(type(x))
 
 
 def lanzar_paralelos(binario):
@@ -1709,8 +1844,10 @@ def lanzar_paralelos(binario):
     d = tempfile.mkdtemp(prefix="vanaheim-t005-fallos-")
     atexit.register(shutil.rmtree, d, True)
     copia = shutil.copy(binario, d)
+    shutil.copy(previo(binario), previo(copia))
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=A_LA_VEZ)
-    for c in _PARALELOS:
+    # Los más largos, primero.
+    for c in sorted(_PARALELOS, key=lambda c: (-c.DURA, c.__name__)):
         c.binario, c.contenedores = copia, []
         _FUTUROS[c] = pool.submit(CasoT005._correr.__func__, c)
     pool.shutdown(wait=False)
@@ -1719,6 +1856,9 @@ def lanzar_paralelos(binario):
 class CasoFallo(CasoT005):
     """Base de los escenarios de fallos. Si están registrados, su escenario corre en segundo plano y aquí solo se
     espera; si se pide una clase suelta, se ejecuta en el momento."""
+
+    #: Segundos que dura, más o menos.
+    DURA = 0
 
     @classmethod
     def setUpClass(cls):

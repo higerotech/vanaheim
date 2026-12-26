@@ -33,9 +33,11 @@ const CERROJO: &str = "/run/vanaheim-instalar.lock";
 /// Lo que la reversión espera el cerrojo antes de seguir sin él.
 const ESPERA: Duration = Duration::from_secs(60);
 /// Servicios que el nodo no usa. avahi se queda: publica `nodepi.local`.
-const SERVICIOS: [&str; 5] = [
+const SERVICIOS: [&str; 6] = [
     "ModemManager.service",
     "bluetooth.service",
+    // El socket antes que su servicio: lo despertaría, y sin él falla en cada arranque.
+    "triggerhappy.socket",
     "triggerhappy.service",
     "wpa_supplicant.service",
     "pigpiod.service",
@@ -170,8 +172,9 @@ fn mensaje(hecho: &[String], resultado: &Resultado, hay_red: bool, arranque: boo
         } else {
             "ATENCIÓN: siguen pendientes los cambios de una ejecución anterior, que se deshacen solos.".to_string()
         });
+        // Por IPv4: ssh por fe80 entra aunque la `lan` de red.conf esté mal, y confirmar dejaría cerrado el 22 por IPv4.
         lineas.push(
-            "Sin cerrar esta sesión, abre una sesión ssh nueva y, si entras, ejecuta en ella como root:"
+            "Sin cerrar esta sesión, abre una sesión ssh nueva por IPv4 (ssh -4) y, si entras, ejecuta en ella como root:"
                 .to_string(),
         );
         lineas.push("  vanaheim-instalar --preparar --confirmar".to_string());

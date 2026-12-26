@@ -15,6 +15,8 @@ table inet vanaheim {
 		meta l4proto icmp accept
 		meta l4proto ipv6-icmp accept
 		ip saddr $lan tcp dport 22 accept
+		# nodepi.local se resuelve también a una dirección de enlace local, que solo existe dentro de la LAN.
+		ip6 saddr fe80::/10 tcp dport 22 accept
 		ip saddr $prometheus tcp dport 9471-9476 accept
 		# mDNS: avahi publica nodepi.local. Sin filtrar el destino, vale también para el grupo multicast.
 		ip saddr $lan udp dport 5353 accept

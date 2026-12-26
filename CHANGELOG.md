@@ -59,6 +59,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Plan 0.2.8 y ADR-0003 1.0.2, CP-2.1 de T-005 (Jeremi, 2026-12-26): lo no confirmado de sshd y nftables se deshace
   también al arrancar, se vuelve al último estado confirmado y el cortafuegos acepta mDNS desde la LAN. Corrige el plan
   0.2.7: Prometheus está en midgard, no en nidavellir.
+- Plan 0.2.9 y ADR-0003 1.0.3 (Jeremi, 2026-12-26): el cortafuegos del Pi acepta ssh desde las direcciones IPv6 de
+  enlace local, para que `nodepi.local` no tarde 20 s en conectar. `--preparar` enmascara también
+  `triggerhappy.socket`, que dejaba dos errores en cada arranque.
 
 ## [0.2.0] - 2026-12-25
 

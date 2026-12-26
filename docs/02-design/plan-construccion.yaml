@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.8
+version: 0.2.9
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -72,6 +72,14 @@ cambios:
     confirmado, no al intermedio; y el cortafuegos acepta 5353/udp (mDNS) desde la LAN, para que avahi siga sirviendo
     nodepi.local. ADR-0003 pasa a 1.0.2. Corrección de la entrada anterior: Prometheus sí está en midgard, como dice
     ADR-0003. Medido en el Pi el 2026-12-26: en 100 s, el único origen de las consultas al 9471 es midgard.'
+  carga: '2026-12-26: comentario en HIG-280'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'Tras ejecutar --preparar en el Pi: el cortafuegos acepta ssh también desde las direcciones IPv6 de enlace local
+    (fe80::/10). El PC resuelve nodepi.local por IPv6 antes que por IPv4 y, con esa entrada descartada, conectar tardaba
+    27 s; por la dirección IPv4 es inmediato. Las direcciones IPv6 globales y los demás puertos siguen cerrados.
+    Se enmascara también triggerhappy.socket, que con su servicio enmascarado dejaba dos errores en cada arranque.
+    ADR-0003 pasa a 1.0.3.'
   carga: '2026-12-26: comentario en HIG-280'
 equipo: HIG
 convencion_epicas: hito
