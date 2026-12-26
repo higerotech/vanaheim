@@ -62,6 +62,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Plan 0.2.9 y ADR-0003 1.0.3 (Jeremi, 2026-12-26): el cortafuegos del Pi acepta ssh desde las direcciones IPv6 de
   enlace local, para que `nodepi.local` no tarde 20 s en conectar. `--preparar` enmascara también
   `triggerhappy.socket`, que dejaba dos errores en cada arranque.
+- Plan 0.2.10 y ADR-0001 1.0.1, X1 de T-007 (Jeremi, 2026-12-26): instalar una versión crea también usuarios y directorios,
+  instala las unidades cuyo binario trae el paquete y las arranca. Amplía el alcance de la tarea y aplaza sus pruebas en
+  el Pi y en una VM a la primera versión con servicios.
 
 ## [0.2.0] - 2026-12-25
 

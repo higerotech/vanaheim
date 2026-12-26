@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.0.1
 * **ID:** ADR-0001
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A03 (cadena de suministro), A08 (integridad del software)
@@ -59,7 +59,12 @@ automática por sondeo.
      (AC-004);
    - descomprime en `/opt/vanaheim/X.Y.Z/`, instala las unidades y cambia el enlace `/opt/vanaheim/actual` de forma
      atómica (AC-002);
-   - reinicia solo los servicios cuyo binario cambió. Con la misma versión ya instalada, no hace nada (AC-005);
+   - reinicia solo los servicios cuyo binario o cuya definición de systemd cambió. Con la misma versión ya instalada, no
+     hace nada (AC-005);
+   - instala solo las unidades cuyo binario viene en el paquete, y habilita y arranca solo las nuevas: una que Jeremi
+     paró no vuelve a arrancar. Si la versión ya no trae una unidad, la para y la quita. Al volver a la versión
+     anterior, sola o con `--volver`, vuelven también sus definiciones; los usuarios y los datos no se borran nunca
+     (X1 de T-007, 2026-12-26);
    - comprueba la salud: cada unidad `active` y cada `/metrics` responde en 30 s. Si no, vuelve sola a la versión
      anterior;
    - `--volver` repone el enlace anterior y reinicia, en 60 s o menos (AC-003). Se conservan las dos últimas versiones;
