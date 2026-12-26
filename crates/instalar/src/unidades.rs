@@ -138,6 +138,7 @@ impl Definiciones {
     /// Comprueba que los ficheros que se van a añadir no ocupan el sitio de otros que no puso este programa: en
     /// `/usr/local/lib` puede haber cosas de Jeremi, y se perderían.
     pub fn comprobar_sitio(&self, dejar: &Definiciones) -> Result<(), Fallo> {
+        let mut ocupados = Vec::new();
         for relativa in self.sobrantes(dejar) {
             let ruta = Path::new(RAIZ).join(&relativa);
             let libre = match fs::symlink_metadata(&ruta) {
@@ -154,7 +155,7 @@ impl Definiciones {
                 }
             };
             if !libre {
-                return Err(ocupado(&ruta.display().to_string()));
+                ocupados.push(ruta.display().to_string());
             }
         }
         // Una unidad en /usr/lib quedaría tapada por la del paquete. Las de /etc y /run mandan sobre ella y se respetan.
@@ -165,12 +166,21 @@ impl Definiciones {
             .cloned()
             .collect();
         let fichas = systemd::fichas(&nuevas).map_err(Fallo::Otro)?;
-        for f in fichas.values() {
-            if f.fragmento.starts_with("/usr/lib/") || f.fragmento.starts_with("/lib/") {
-                return Err(ocupado(&f.fragmento));
-            }
+        ocupados.extend(
+            fichas
+                .into_values()
+                .map(|f| f.fragmento)
+                .filter(|f| f.starts_with("/usr/lib/") || f.starts_with("/lib/")),
+        );
+        if ocupados.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        ocupados.sort();
+        Err(Fallo::Otro(format!(
+            "ya existe, no es de la versión instalada y esta trae otro con el mismo nombre: {}. Muévelo o bórralo y \
+             repite la orden",
+            ocupados.join(", ")
+        )))
     }
 
     /// Deja en [`RAIZ`] los ficheros de esta versión y quita `sobrantes`. Solo escribe lo que difiere.
@@ -183,13 +193,6 @@ impl Definiciones {
         }
         Ok(())
     }
-}
-
-fn ocupado(ruta: &str) -> Fallo {
-    Fallo::Otro(format!(
-        "{ruta} no lo instaló vanaheim-instalar y esta versión trae otro con el mismo nombre; muévelo o bórralo y \
-         repite la orden"
-    ))
 }
 
 /// Si `fragmento` (`FragmentPath`) es una definición instalada por este programa.

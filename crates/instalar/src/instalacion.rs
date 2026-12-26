@@ -237,7 +237,14 @@ fn instalar(
                 unidades::crear_cuentas_y_directorios(&nuevo)?;
             }
             let habia_dir = existe(&base.join(version.to_string()))?;
-            let marca = Marca::nueva(Cambio::Instalar, version, habia_dir, enlaces, &dejar, &ir)?;
+            let marca = Marca::nueva(
+                base,
+                Cambio::Instalar,
+                (version, &nuevo),
+                habia_dir,
+                enlaces,
+                (&dejar, &ir),
+            )?;
             marca.escribir(base)?;
             Ok((dejar, marca))
         });
@@ -253,7 +260,7 @@ fn instalar(
     // 5. La versión en su sitio, los enlaces, las unidades y su salud. Si algo falla, todo vuelve a como estaba.
     let resultado = colocar(base, &marca, &nuevo)
         .and_then(|()| enlazar(base, &marca))
-        .and_then(|()| cambiar_unidades(base, &marca, &dejar, &ir))
+        .and_then(|()| cambiar_unidades(&marca, &dejar, &ir))
         .and_then(|unidades| arrancar(&unidades).map(|()| unidades));
     let reiniciadas = match resultado {
         Ok(u) => u,
@@ -315,10 +322,17 @@ fn volver(base: &Path) -> Result<String, Fallo> {
     let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
     let ir = Definiciones::de_version(Some(&dir_anterior))?;
     ir.comprobar_sitio(&dejar)?;
-    let marca = Marca::nueva(Cambio::Volver, v_anterior, true, enlaces, &dejar, &ir)?;
+    let marca = Marca::nueva(
+        base,
+        Cambio::Volver,
+        (v_anterior, &dir_anterior),
+        true,
+        enlaces,
+        (&dejar, &ir),
+    )?;
     proteger_de_senales();
     marca.escribir(base)?;
-    let cambio = enlazar(base, &marca).and_then(|()| cambiar_unidades(base, &marca, &dejar, &ir));
+    let cambio = enlazar(base, &marca).and_then(|()| cambiar_unidades(&marca, &dejar, &ir));
     let reiniciadas = match cambio {
         Ok(u) => u,
         Err(f) => return Err(revertir(base, &marca, f)),
@@ -370,8 +384,9 @@ struct Previa {
     rol: Rol,
     corria: bool,
     habilitada: bool,
+    /// Si entre las dos versiones cambia su definición o alguno de sus binarios.
+    cambia: bool,
     invocacion: String,
-    binarios: Vec<String>,
 }
 
 /// Lo que hace falta para deshacer una orden. Se guarda en `/opt/vanaheim/.en-curso` antes de cambiar nada y se quita
@@ -396,14 +411,21 @@ struct Marca {
 const FORMATO: &str = "formato 1";
 
 impl Marca {
+    /// Apunta cómo está todo antes de ir a `version`, cuyo contenido está ahora en `nuevo`.
     fn nueva(
+        base: &Path,
         cambio: Cambio,
-        version: Version,
+        (version, nuevo): (Version, &Path),
         habia_dir: bool,
         enlaces: Enlaces,
-        dejar: &Definiciones,
-        ir: &Definiciones,
+        (dejar, ir): (&Definiciones, &Definiciones),
     ) -> Result<Marca, Fallo> {
+        let viejo = dir_de(base, &enlaces.actual);
+        let otro_binario = |b: &String| {
+            viejo
+                .as_ref()
+                .is_none_or(|v| !mismos_bytes(&v.join("bin").join(b), &nuevo.join("bin").join(b)))
+        };
         // Los binarios que arranca de verdad cada unidad activa, y los que declaran las del paquete.
         let mut cargados: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (unidad, binario) in systemd::activas_con_binario().map_err(Fallo::Otro)? {
@@ -430,16 +452,16 @@ impl Marca {
                     for d in [dejar, ir] {
                         binarios.extend(d.unidades.get(&nombre).into_iter().flatten().cloned());
                     }
-                    binarios.sort();
-                    binarios.dedup();
                 }
+                let otra_definicion =
+                    rol != Rol::Ajena && dejar.unidad(&nombre) != ir.unidad(&nombre);
                 Previa {
                     nombre,
                     rol,
                     corria: ficha.corre(),
                     habilitada: ficha.fichero == "enabled",
+                    cambia: otra_definicion || binarios.iter().any(otro_binario),
                     invocacion: ficha.invocacion,
-                    binarios,
                 }
             })
             .collect();
@@ -500,7 +522,7 @@ impl Marca {
         }
         for p in &self.unidades {
             t.push_str(&format!(
-                "unidad {} {} {} {} {}\n",
+                "unidad {} {} {} {} {} {}\n",
                 p.nombre,
                 match p.rol {
                     Rol::Nueva => "nueva",
@@ -511,12 +533,9 @@ impl Marca {
                 },
                 p.corria,
                 p.habilitada,
+                p.cambia,
                 p.invocacion
             ));
-            // Van en su propia línea, después de su unidad: el nombre de un binario puede llevar espacios.
-            for b in &p.binarios {
-                t.push_str(&format!("binario {b}\n"));
-            }
         }
         t
     }
@@ -556,10 +575,9 @@ impl Marca {
             let (clave, valor) = linea.split_once(' ')?;
             match clave {
                 "sobrante" => marca.sobrantes.push(valor.to_string()),
-                "binario" => marca.unidades.last_mut()?.binarios.push(valor.to_string()),
                 "unidad" => {
                     let c: Vec<&str> = valor.split(' ').collect();
-                    let [nombre, rol, corria, habilitada, invocacion] = c[..] else {
+                    let [nombre, rol, corria, habilitada, cambia, invocacion] = c[..] else {
                         return None;
                     };
                     marca.unidades.push(Previa {
@@ -574,8 +592,8 @@ impl Marca {
                         },
                         corria: corria.parse().ok()?,
                         habilitada: habilitada.parse().ok()?,
+                        cambia: cambia.parse().ok()?,
                         invocacion: invocacion.to_string(),
-                        binarios: Vec::new(),
                     });
                 }
                 _ => return None,
@@ -673,7 +691,6 @@ fn enlazar(base: &Path, marca: &Marca) -> Result<(), Fallo> {
 /// Quita las unidades que ya no vienen, instala las definiciones de la versión nueva y habilita las unidades nuevas.
 /// Devuelve las que hay que arrancar o reiniciar.
 fn cambiar_unidades(
-    base: &Path,
     marca: &Marca,
     dejar: &Definiciones,
     ir: &Definiciones,
@@ -689,13 +706,11 @@ fn cambiar_unidades(
             unidades::reponer_directorios(ir);
         }
     }
-    let dirs = marca.dirs(base);
     arrancar.extend(
         marca
             .unidades
             .iter()
-            .filter(|p| matches!(p.rol, Rol::Comun | Rol::Ajena) && p.corria)
-            .filter(|p| p.cambia(dejar, ir, &dirs))
+            .filter(|p| matches!(p.rol, Rol::Comun | Rol::Ajena) && p.corria && p.cambia)
             .map(|p| p.nombre.clone()),
     );
     Ok(arrancar)
@@ -709,32 +724,6 @@ fn arrancar(unidades: &[String]) -> Result<(), Fallo> {
         .map_err(Fallo::Salud)
 }
 
-/// Directorios de la versión que se deja, si la hay, y de aquella a la que se va.
-type Dirs = (Option<PathBuf>, PathBuf);
-
-impl Marca {
-    fn dirs(&self, base: &Path) -> Dirs {
-        (
-            dir_de(base, &self.enlaces.actual),
-            base.join(self.version.to_string()),
-        )
-    }
-}
-
-impl Previa {
-    /// Si entre las dos versiones cambia su definición o alguno de sus binarios.
-    fn cambia(&self, dejar: &Definiciones, ir: &Definiciones, (viejo, nuevo): &Dirs) -> bool {
-        let definicion =
-            self.rol != Rol::Ajena && dejar.unidad(&self.nombre) != ir.unidad(&self.nombre);
-        definicion
-            || self.binarios.iter().any(|b| {
-                viejo.as_ref().is_none_or(|v| {
-                    !mismos_bytes(&v.join("bin").join(b), &nuevo.join("bin").join(b))
-                })
-            })
-    }
-}
-
 /// Resultado de deshacer una orden.
 #[derive(Default)]
 struct Deshecho {
@@ -744,26 +733,28 @@ struct Deshecho {
     notas: Vec<String>,
 }
 
+/// Cuándo se deshace una orden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Momento {
+    /// En la propia orden, porque algo falló.
+    EnLaOrden,
+    /// En la siguiente, porque se cortó. Entre las dos, Jeremi pudo parar servicios.
+    TrasUnCorte,
+}
+
 /// Deja todo como dice la marca que estaba antes de la orden. Sirve para la vuelta atrás y para recoger una orden
 /// cortada en cualquier punto, también si se corta aquí mismo: repetirla no cambia el resultado.
-fn deshacer(base: &Path, marca: &Marca) -> Deshecho {
+fn deshacer(base: &Path, marca: &Marca, momento: Momento) -> Deshecho {
     let mut res = Deshecho::default();
-    let dirs = marca.dirs(base);
-    let dejar = match Definiciones::de_version(dirs.0.as_deref()) {
+    let dejar = match Definiciones::de_version(dir_de(base, &marca.enlaces.actual).as_deref()) {
         Ok(d) => d,
         Err(f) => {
             res.notas.push(f.to_string());
             return res;
         }
     };
-    let ir = Definiciones::de_version(Some(&dirs.1)).unwrap_or_default();
-    // Antes de tocar los directorios, que es de donde sale la respuesta.
-    let cambian: Vec<&String> = marca
-        .unidades
-        .iter()
-        .filter(|p| p.cambia(&dejar, &ir, &dirs))
-        .map(|p| &p.nombre)
-        .collect();
+    let ir =
+        Definiciones::de_version(Some(&base.join(marca.version.to_string()))).unwrap_or_default();
     let notas = &mut res.notas;
     let mut anotar = |r: Result<(), String>| {
         if let Err(e) = r {
@@ -813,9 +804,10 @@ fn deshacer(base: &Path, marca: &Marca) -> Deshecho {
         }
     }
 
-    // De lo que cambia entre las dos versiones, se rearranca lo que corría y ya no corre, y lo que corre desde después
-    // de empezar la orden. Lo que sigue en la misma invocación no llegó a tocarse, y lo que no cambia no lo paró esta
-    // orden: si está parado, fue Jeremi.
+    // Se rearranca lo que cambia entre las dos versiones y corre desde después de empezar la orden; lo que sigue en la
+    // misma invocación no llegó a tocarse. Y lo que corría y ya no corre: también lo que no cambia, porque parar una
+    // unidad para las que la requieren. Salvo tras un corte: si lo que no cambia está parado, lo normal es que fuera
+    // Jeremi.
     let nombres: Vec<String> = marca.unidades.iter().map(|p| p.nombre.clone()).collect();
     match systemd::fichas(&nombres) {
         Ok(fichas) => {
@@ -824,12 +816,12 @@ fn deshacer(base: &Path, marca: &Marca) -> Deshecho {
                 if p.rol == Rol::Nueva || f.enmascarada() || !f.existe() {
                     continue;
                 }
-                let tocada = if f.corre() {
-                    f.invocacion != p.invocacion
+                let rearrancar = if f.corre() {
+                    p.cambia && f.invocacion != p.invocacion
                 } else {
-                    p.corria
+                    p.corria && (p.cambia || momento == Momento::EnLaOrden)
                 };
-                if tocada && cambian.contains(&&p.nombre) {
+                if rearrancar {
                     res.reiniciadas.push(p.nombre.clone());
                 }
             }
@@ -844,7 +836,7 @@ fn revertir(base: &Path, marca: &Marca, causa: Fallo) -> Fallo {
     let Deshecho {
         reiniciadas,
         mut notas,
-    } = deshacer(base, marca);
+    } = deshacer(base, marca, Momento::EnLaOrden);
     // La marca se quita con los servicios ya rearrancados: un corte antes los dejaría parados, o con la versión que
     // falló, sin que ninguna orden posterior se enterase.
     let rearranque = systemd::reiniciar(&reiniciadas);
@@ -894,7 +886,7 @@ fn cerrar(base: &Path, marca: &Marca) -> Result<Vec<String>, Fallo> {
     );
     // El corte pudo llegar entre escribir una definición y recargar.
     systemd::recargar().map_err(Fallo::Otro)?;
-    let d = deshacer(base, marca);
+    let d = deshacer(base, marca, Momento::TrasUnCorte);
     if !d.notas.is_empty() {
         return Err(Fallo::Otro(format!(
             "la orden anterior quedó a medias y no se pudo deshacer: {}",
@@ -1170,7 +1162,7 @@ mod pruebas {
             corria: rol != Rol::Nueva,
             habilitada: rol == Rol::Retirada,
             invocacion: invocacion.into(),
-            binarios: vec!["uno".into(), "con espacio".into()],
+            cambia: rol == Rol::Comun,
         };
         let mut marca = Marca {
             cambio: Cambio::Instalar,
