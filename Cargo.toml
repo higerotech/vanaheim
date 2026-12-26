@@ -1,7 +1,7 @@
 # Workspace de Vanaheim (T-001, HIG-271). Cada crate nuevo se añade a members con su tarea.
 [workspace]
 resolver = "3"
-members = ["crates/dominio"]
+members = ["crates/dominio", "crates/instalar"]
 
 [workspace.package]
 version = "0.2.0"
