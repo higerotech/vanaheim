@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.2
+version: 0.2.3
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -30,6 +30,11 @@ cambios:
     nornas/hlidskjalf, sleipnir).'
   carga: '2026-12-25: creadas HIG-321 (T-007) y HIG-322 (T-034); HIG-279 retitulada y sin bloqueo de HIG-275; HIG-271 bloquea
     a HIG-283, 284, 286, 290, 310 y 314; 27 descripciones actualizadas; verificado en Linear'
+- fecha: '2026-12-25'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-004: la regla udev que pasa /dev/gpiochip0 al grupo vanaheim-gpio entra en el alcance de T-071; energia.sock
+    pasa a 0660 con el grupo vanaheim-energia-cliente (ADR-0002 1.1.0).'
+  carga: '2026-12-25: descripción de HIG-310 actualizada'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -2994,6 +2999,7 @@ issues:
     - crates/energia/src/gpio/**
     - crates/energia/src/socket.rs
     - deploy/systemd/vanaheim-energia.*
+    - deploy/udev/60-vanaheim-gpio.rules
     - tests/aceptacion/US-040/**
     - tests/aceptacion/US-041/**
     - tests/aceptacion/US-044/**

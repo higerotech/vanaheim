@@ -31,6 +31,13 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   tiene pruebas protegidas (`tests/aceptacion/<US>/**` en vanaheim, las pruebas de su árbol en yggdrasil); las
   tareas Rust que dependían de T-004 dependen también de T-001; las rutas de yggdrasil se corrigen contra su árbol
   real (`rules`, `docker-compose.yml`, `nornas/hlidskjalf`, `sleipnir`). Linear actualizado y verificado.
+- CP-2.1 de T-004 (Jeremi, 2026-12-25), plan 0.2.3:
+  - `energia.sock` pasa a 0660 con el grupo `vanaheim-energia-cliente`; con 0600, `acciones` no podía conectarse
+    (ADR-0002 1.1.0);
+  - la regla udev que pasa `/dev/gpiochip0` (en el Pi, `root:gpio`) a `vanaheim-gpio` entra en el alcance de T-071
+    (HIG-310), y THR-005 la cita como control;
+  - la shell de login de `vor` es `/opt/vanaheim/actual/bin/vor`, sin `--consola`, porque passwd no admite
+    argumentos (ADR-0003 1.0.1, architecture.md 0.2.1).
 
 ## [0.2.0] - 2026-12-25
 

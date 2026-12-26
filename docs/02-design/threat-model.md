@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0
+* **Versión:** 0.2.1
 * **Gate:** 1
 * **Alcance:** sistema completo (R1 a R4). La radio (ADR-0008) entra con un análisis preliminar
 * **Metodología:** STRIDE por elemento del DFD y priorización DREAD
@@ -154,7 +154,7 @@ están en la tabla.
 | THR-012 | El contacto de un host queda cerrado por un fallo | 9 | 3 | 2 | 9 | 2 | 5,0 | Estado seguro por capas: `config.txt`, pull-down, `ExecStopPost` (ADR-0005). **Riesgo residual RR-01** |
 | THR-018 | Una orden ejecutada en un host sin rastro allí | 5 | 5 | 5 | 5 | 5 | 5,0 | `vanaheim-orden` registra cada orden en el journal del host (AC-233) |
 | THR-026 | Suplantar la IP del Pi en la LAN (ARP) para usar la puerta o una llave robada | 5 | 5 | 5 | 5 | 5 | 5,0 | Vecino ARP estático del Pi en midgard (cambio en yggdrasil); `from=` exige además la llave |
-| THR-005 | Otro proceso maneja los pines de energía | 8 | 3 | 2 | 9 | 2 | 4,8 | `DeviceAllow` y grupo `vanaheim-gpio` solo para `energia`; pigpiod enmascarado (ADR-0003 y ADR-0005) |
+| THR-005 | Otro proceso maneja los pines de energía | 8 | 3 | 2 | 9 | 2 | 4,8 | `DeviceAllow` y grupo `vanaheim-gpio` solo para `energia`, con una regla udev que pasa `gpiochip0` a ese grupo; pigpiod enmascarado (ADR-0002, ADR-0003 y ADR-0005) |
 | THR-009 | Resumen de Hlidskjalf falso, viejo o caído | 5 | 4 | 4 | 7 | 4 | 4,8 | Token, validación del esquema v2, antigüedad visible y sondeo local independiente (ADR-0006, RNF-108) |
 | THR-010 | Un proceso local se hace pasar por Vör | 7 | 4 | 3 | 6 | 4 | 4,8 | `SO_PEERCRED` y permisos de grupo; origen decidido por `acciones` (ADR-0002) |
 | THR-015 | Sobretensión por el cable del tanque hasta el Pi y midgard | 8 | 2 | 1 | 8 | 3 | 4,4 | Aislador ADuM3160 en el extremo del Pi y caja del tanque sin tierra (ADR-0007) |

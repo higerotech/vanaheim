@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.1.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -41,7 +41,12 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
      |---|---|---|---|
      | `estado.sock` | 0660 | `vanaheim-lectura` | `vor` y `jalcala` |
      | `acciones.sock` | 0660 | `vanaheim-actores` | `vor` y `jalcala` |
-     | `energia.sock` | 0600 | dueño `vanaheim-energia` | además, solo el uid de `vanaheim-acciones` (doble comprobación) |
+     | `energia.sock` | 0660 | `vanaheim-energia-cliente` (solo `vanaheim-acciones` y el propio servidor) | además, solo el uid de `vanaheim-acciones` (doble comprobación) |
+
+     **Corrección del 2026-12-25** (CP-2.1 de T-004, decidida por Jeremi): con modo 0600 y dueño `vanaheim-energia`,
+     `acciones` no podía ni conectarse. El grupo dedicado `vanaheim-energia-cliente` le da el permiso de conexión
+     solo a `acciones`, y `SO_PEERCRED` sigue comprobando su uid. Por la misma revisión: `/dev/gpiochip0` llega al Pi
+     como `root:gpio`, y una regla udev (T-071) lo pasa a `vanaheim-gpio` para que solo `energia` lo abra.
 
 3. **El origen de una acción lo decide `acciones`, nunca Vör.** El uid `vor` es la consola: pide PIN. Un uid de
    `vanaheim-actores` con una sesión de logind de tipo remoto, cuyo líder es `sshd`, es ssh: no pide PIN (AC-205). La
