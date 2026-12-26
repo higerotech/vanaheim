@@ -87,37 +87,50 @@ pub enum Resultado {
 /// Aplica sshd y, si hay `red.conf`, el cortafuegos; con la reversión armada antes del primer cambio. Si algo falla a
 /// medias, revierte en el acto.
 pub fn aplicar(red: Option<&Red>, respaldos: &mut Respaldos) -> Result<Resultado, Fallo> {
-    let cambia_ssh = !ficheros::esta(
-        Path::new(RUTA_DROP_IN),
-        DROP_IN.as_bytes(),
-        Permisos::CONFIGURACION,
-    )?;
-    let mut reglas = red.map(Red::reglas);
+    // Antes de mirar qué falta: si la reversión actúa después, lo mirado ya no vale.
+    let habia = hay_pendiente()?;
+    let cambia_ssh = ssh_difiere()?;
+    let pedidas = red.map(Red::reglas);
+    let mut reglas = pedidas.clone();
     if let Some(r) = &reglas
         && !cortafuegos_difiere(r)?
     {
         reglas = None;
     }
     if !cambia_ssh && reglas.is_none() {
-        if !hay_pendiente()? {
+        if !habia {
             return Ok(Resultado::Igual);
         }
+        let sigue = exigir_pendiente();
         // Ni desarma la reversión ni la aplaza. Solo la repone si se perdió (por ejemplo, si falló al dispararse).
         if !activa(TEMPORIZADOR)? && !activa(SERVICIO)? {
             armar()?;
         }
-        exigir_pendiente()?;
-        return Ok(Resultado::SiguePendiente);
+        return sigue
+            .and_then(|()| exigir_pendiente())
+            .map(|()| Resultado::SiguePendiente);
     }
     let mut estado = None;
     let resultado: Result<_, Fallo> = (|| {
-        if !hay_pendiente()? {
+        if habia {
+            exigir_pendiente()?;
+        } else {
             guardar(&estado_actual()?)?;
         }
         // En memoria también: si la reversión se dispara a mitad, borra lo guardado.
         estado = Some(leer_estado()?);
         armar()?;
         let hecho = cambiar(cambia_ssh, reglas.as_deref(), respaldos)?;
+        // Un 0 promete que todo está puesto, también lo que ya lo estaba al empezar.
+        let falta_nft = match &pedidas {
+            Some(r) => cortafuegos_difiere(r)?,
+            None => false,
+        };
+        if falta_nft || ssh_difiere()? {
+            return Err(Fallo::Otro(
+                "sshd o el cortafuegos cambiaron mientras se aplicaban los cambios".to_string(),
+            ));
+        }
         // Lo último, con todo ya escrito: si la reversión no ha empezado aquí, cuando empiece lo deshará entero.
         exigir_pendiente()?;
         Ok(hecho)
@@ -142,13 +155,31 @@ fn abandonar(estado: Option<&Estado>) -> Result<(), Fallo> {
     let Some(estado) = estado else {
         return revertir().map(|_| ());
     };
-    let rearmado = if disparada()? {
-        guardar(estado).and_then(|()| armar())
+    // Ante la duda, como si se hubiera disparado: ningún fallo de aquí impide deshacer, que es lo que devuelve el acceso.
+    let rearmado = if disparada().unwrap_or(true) {
+        // Primero se para la reversión en curso: al terminar borraría lo que se guarda aquí.
+        parar_temporizador(true)
+            .and_then(|()| guardar(estado))
+            .and_then(|()| armar())
     } else {
         Ok(())
     };
-    // Aunque no se haya podido rearmar, se deshace: es lo que devuelve el acceso.
-    deshacer(estado).and(rearmado)
+    match (deshacer(estado), rearmado) {
+        (Err(e), Err(r)) => Err(Fallo::Otro(format!(
+            "{e}; y no se pudo volver a armar la reversión: {r}"
+        ))),
+        (resultado, _) => resultado,
+    }
+}
+
+/// Si el drop-in de sshd no está exactamente como lo deja `--preparar`.
+fn ssh_difiere() -> Result<bool, Fallo> {
+    ficheros::esta(
+        Path::new(RUTA_DROP_IN),
+        DROP_IN.as_bytes(),
+        Permisos::CONFIGURACION,
+    )
+    .map(|igual| !igual)
 }
 
 fn cambiar(
@@ -198,13 +229,13 @@ fn cambiar(
     Ok(hecho)
 }
 
-/// Si la reversión empezó, o terminó, mientras esta ejecución seguía en marcha: solo pasa si estuvo parada tanto que la
-/// reversión dejó de esperar el cerrojo.
+/// Si la reversión empezó o terminó. Pasa si esta ejecución estuvo parada tanto que la reversión dejó de esperar el
+/// cerrojo, o si un intento anterior de reversión falló y está por repetirse.
 fn disparada() -> Result<bool, Fallo> {
     Ok(!hay_pendiente()? || Path::new(REVIRTIENDO).exists())
 }
 
-/// Error si la reversión ya se disparó: no queda nada que deshaga un cambio.
+/// Error si la reversión ya se disparó: no se sabe si algo desharía lo que se escriba desde ahora.
 fn exigir_pendiente() -> Result<(), Fallo> {
     if !disparada()? {
         return Ok(());
