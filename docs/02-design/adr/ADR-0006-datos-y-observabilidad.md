@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.0.1
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -45,6 +45,17 @@ Los requisitos piden:
    Desde la red, el Pi **lee Mimir sin poder apagarlo** y **escribe en Loki sin poder leerlo**. Así, un Pi
    comprometido no saca de Loki los eventos de puertas ni la auditoría (MU-008). La `loki-puerta` de nidavellir no se
    toca.
+
+   Precisiones del X1 de T-031 (Jeremi, 2026-12-26):
+   - **Red:** llega a Mimir por una red propia que solo comparten las dos, y a Loki por `yggdrasil_loki_entrada`. No
+     alcanza a Grafana, Alertmanager ni al resto de `heimdall`.
+   - **Origen:** la IP admitida sale del `.env` de midgard. Sin ella, la puerta arranca y no deja entrar a nadie.
+   - **Consultas:** 5 por segundo, con ráfagas de 10, y 10 s de plazo, para que un fallo del Pi no sature Mimir. Lo que
+     pase del límite recibe un 429. Los envíos a Loki no se limitan aquí: ya lo hace Loki.
+   - **Reinicios:** resuelve `mimir` y `loki` en cada petición, no solo al arrancar, y arranca aunque no estén.
+   - **Vecino ARP fijo del Pi (THR-026):** se aplica sin recargar la red de midgard y queda guardado para los arranques.
+     La MAC se toma de la reserva de dnsmasq del propio midgard y no se publica. No protege de quien clone también la
+     MAC, y si se cambia la placa del Pi hay que repetir la instalación.
 2. **Etiquetas de Loki**, de cardinalidad baja y fija:
    - `host="vanaheim"`;
    - `servicio`: `acciones`, `energia`, `urd`, `vanaheimd` o `radio`;

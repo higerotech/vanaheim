@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.10
+version: 0.2.11
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -92,6 +92,16 @@ cambios:
     toca /etc/vanaheim. Las pruebas en el Pi real y en una VM aarch64 del CI se aplazan a la primera versión con
     servicios: hoy no existe ninguno y .github/ queda fuera de su alcance. ADR-0001 pasa a 1.0.1.'
   carga: '2026-12-26: X1 de HIG-321 en un comentario; issue en In Progress'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-031: la puerta llega a Mimir por una red propia que solo comparten las dos, y a Loki por la que ya
+    usa su puerta; así no alcanza a Grafana ni al resto. La IP admitida sale del .env de midgard y, sin ella, no entra
+    nadie. Las consultas a Mimir llevan un máximo por segundo y un plazo. La puerta sigue funcionando si Mimir o Loki se
+    recrean con otra dirección. El vecino ARP fijo se aplica al momento sin recargar la red de midgard, queda guardado
+    para los arranques y toma la MAC de la reserva de dnsmasq, que no se publica. La tarea pasa a tener pruebas
+    protegidas, que escribe un evaluador independiente, y entran en su alcance el CI que las ejecuta, el .env de ejemplo,
+    el inventario de imágenes, la documentación y el CHANGELOG de yggdrasil. ADR-0006 pasa a 1.0.1.'
+  carga: '2026-12-26: X1 de HIG-273 en un comentario; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1492,10 +1502,21 @@ issues:
     - deploy/puerta-vanaheim/**
     - deploy/docker-compose.yml
     - deploy/host/**
+    - deploy/.env.example
+    - deploy/imagenes.md
+    - deploy/README.md
+    - deploy/cd/README.md
+    - .github/workflows/validar-configs.yml
+    - docs/02-design/architecture.md
+    - docs/02-design/threat-model.md
+    - CHANGELOG.md
     alcance_prohibido:
-    - .github/**
+    - .github/workflows/build-and-push.yml
+    - .github/workflows/gitflow-guard.yml
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - deploy/puerta-vanaheim/tests/**
+    - deploy/host/tests/prueba-vecino-pi.sh
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -1509,7 +1530,11 @@ issues:
     plan_rollback: obligatorio en el PR
     definicion_de_hecho:
       hereda: dod_base
-      adicional: []
+      adicional:
+      - la puerta no comparte red con nada más que Mimir, Loki y la loki-puerta de nidavellir
+      - sin la IP del Pi en el .env, no entra nadie y el resto del despliegue sigue igual
+      - sigue sirviendo cuando Mimir o Loki se recrean con otra dirección, y arranca aunque no estén
+      - instalar el vecino ARP fijo no recarga la red de midgard, y la MAC no aparece en el repositorio
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
