@@ -35,6 +35,9 @@ ignore = true
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Los crates del workspace se usan entre sí por ruta (`dominio = { path = "../dominio" }`), que para cargo-deny es un
+# comodín. Solo se admite en crates privados (publish = false); un "*" de crates.io sigue denegado.
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

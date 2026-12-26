@@ -18,6 +18,8 @@ unsafe_code = "forbid"
 missing_docs = "warn"
 
 [workspace.lints.clippy]
+# Cada #[allow] o #[expect] lleva reason = "..." (AGENTS.md), en todos los crates.
+allow_attributes_without_reason = "deny"
 dbg_macro = "warn"
 todo = "warn"
 unwrap_used = "warn"
