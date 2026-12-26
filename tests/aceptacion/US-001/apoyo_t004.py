@@ -662,10 +662,7 @@ class Contenedor:
         if rc != 0:
             raise RuntimeError("no arrancó el contenedor con systemd: %s" % out[-1500:])
         self.vivo = True
-        rc, out = self.sh("timeout 90 systemctl is-system-running --wait || true", timeout=120)
-        estado = out.strip().splitlines()[-1] if out.strip() else ""
-        if estado not in ("running", "degraded"):
-            raise RuntimeError("systemd no llegó a running en el contenedor (estado '%s'): %s" % (estado, out[-800:]))
+        self._esperar_systemd()
         rc, out = ejecutar([exe, "cp", ruta("deploy"), "%s:/fuente-deploy" % self.nombre], timeout=120)
         if rc != 0:
             raise RuntimeError("docker cp de deploy/ falló: %s" % out[-800:])
@@ -687,6 +684,51 @@ class Contenedor:
         else:
             raise RuntimeError("entorno: systemd no activó el controlador memory en el cgroup del contenedor; "
                                "MemoryMax no se aplicaría y la prueba no diría nada de las unidades")
+
+    def _corriendo(self):
+        rc, out = ejecutar([docker_exe(), "inspect", "-f", "{{.State.Running}}", self.nombre], timeout=60)
+        return rc == 0 and out.strip() == "true"
+
+    def diagnostico(self):
+        """Estado del contenedor para un fallo de entorno: docker inspect, PID 1 y las últimas líneas de su log."""
+        exe = docker_exe()
+        _, estado = ejecutar([exe, "inspect", "-f",
+                              "status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} "
+                              "oom={{.State.OOMKilled}} error={{.State.Error}}", self.nombre], timeout=60)
+        _, comm = ejecutar([exe, "exec", self.nombre, "cat", "/proc/1/comm"], timeout=60)
+        _, logs = ejecutar([exe, "logs", "--tail", "60", self.nombre], timeout=60)
+        return ("\n--- docker inspect: %s\n--- /proc/1/comm: %s\n--- docker logs --tail 60:\n%s"
+                % (estado.strip(), comm.strip(), logs.rstrip()))
+
+    def _esperar_systemd(self, plazo=90):
+        """Espera a que systemd (PID 1) atienda en su bus privado y llegue a running o degraded.
+
+        systemctl falla al instante con "Failed to connect to bus" si PID 1 aún no ha creado /run/systemd/private:
+        is-system-running --wait no espera a eso. Primero se espera al socket, vigilando que el contenedor siga
+        vivo; luego se llama a is-system-running --wait con el plazo que quede, reintentando si el bus aún no está.
+        """
+        fin = time.time() + plazo
+        while True:
+            if not self._corriendo():
+                raise RuntimeError("el contenedor con systemd murió antes de estar listo" + self.diagnostico())
+            _, out = self.sh("test -S /run/systemd/private && echo bus-listo || echo bus-ausente", timeout=60)
+            if out.strip().endswith("bus-listo"):
+                break
+            if time.time() >= fin:
+                raise RuntimeError("systemd no creó /run/systemd/private en %d s" % plazo + self.diagnostico())
+            time.sleep(1)
+        estado, out = "", ""
+        while True:
+            resto = max(5, int(fin - time.time()))
+            _, out = self.sh("timeout %d systemctl is-system-running --wait 2>&1 || true" % resto, timeout=resto + 60)
+            estado = out.strip().splitlines()[-1] if out.strip() else ""
+            if estado in ("running", "degraded"):
+                return
+            if "Failed to connect to bus" not in out or time.time() >= fin or not self._corriendo():
+                break
+            time.sleep(1)
+        raise RuntimeError("systemd no llegó a running en el contenedor (estado '%s'): %s%s"
+                           % (estado, out[-800:], self.diagnostico()))
 
     def _stubs(self):
         """Crea un ejecutable 'exit 0' en cada ruta absoluta de Exec*= que no exista en el contenedor."""
