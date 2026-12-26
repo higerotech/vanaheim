@@ -55,7 +55,8 @@ El repositorio es público.
   dependencias de E/S (tokio, red, SQLite, GPIO, serie). La E/S vive en los adaptadores del borde.
 - Sin `unsafe` en ningún crate (`unsafe_code = "forbid"` en el workspace). Los lints del workspace solo se aplican
   a un crate que declare `[lints] workspace = true` en su `Cargo.toml`: todo crate nuevo lo declara.
-- `crates/dominio/clippy.toml` prohíbe a clippy los tipos y funciones de E/S de `std` en `dominio`.
+- `crates/dominio/clippy.toml` hace que clippy rechace en `dominio` las entradas habituales de E/S de `std` (una
+  lista, no todas): si hace falta otra, se añade ahí.
 - Sin supresiones de lint ni de seguridad sin justificar: cada `#[allow]` o `#[expect]` lleva `reason = "..."`.
 - Una dependencia nueva se comprueba en crates.io (existencia, licencia y avisos) y pasa `cargo deny`. Las
   dependencias solo pueden tener licencias permisivas (`deny.toml`).
