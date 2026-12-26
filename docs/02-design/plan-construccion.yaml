@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.4
+version: 0.2.5
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -42,6 +42,10 @@ cambios:
     con el RSS medido; T-005 añade cgroup_enable=memory a cmdline.txt y T-007 comprueba el controlador memory, el UID 470
     de vor y que jalcala existe.'
   carga: '2026-12-25: HIG-280 retitulada; descripciones de HIG-280, 321, 287, 291, 292 y 302 actualizadas'
+- fecha: '2026-12-25'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-001: Cargo.lock entra en su alcance permitido; RNF-105 y ADR-0001 exigen versionarlo y cargo lo genera.'
+  carga: '2026-12-25: descripción de HIG-271 actualizada'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -113,6 +117,7 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - Cargo.toml
+    - Cargo.lock
     - crates/dominio/**
     - AGENTS.md
     - .github/workflows/ci.yml
