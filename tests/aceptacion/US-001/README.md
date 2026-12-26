@@ -1063,8 +1063,8 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 
 ### La orden muere a mitad (SIGKILL o corte de corriente)
 
-Decidido por Jeremi en CP-2.1 (2026-12-26). Lo marcado **(evaluador, pendiente de validar)** es la concreción del
-evaluador.
+Decidido por Jeremi en CP-2.1 (2026-12-26). Lo marcado **(evaluador)** es la concreción del evaluador, que
+Jeremi validó entera ese mismo día (CP-2.1).
 
 - **Marca:** el instalador deja una marca persistente antes de empezar a cambiar cosas y la quita al terminar, bien o
   tras una vuelta atrás completa. Dónde está y qué formato tiene es libre, con dos límites que salen de lo demás:
@@ -1074,27 +1074,28 @@ evaluador.
   unidades nuevas habilitadas y en marcha, las que cambian corriendo ya con lo nuevo, las retiradas quitadas, el drop-in
   de `user-470.slice`, cuentas, directorios y datos (h11 a h51, j11 a j61).
 - **El último estado completo** es el de antes de la orden cortada, aunque los enlaces ya hubieran cambiado. De él sale
-  `anterior` = N, no N+1 (j21, j31, j41) **(evaluador, pendiente de validar)**.
+  `anterior` = N, no N+1 (j21, j31, j41) **(evaluador)**.
 - **Lo que decidió Jeremi se respeta** también al repetir: lo parado no arranca, lo deshabilitado sigue así y lo que
   estaba en marcha sigue en marcha (j12 a j42). El instalador puede apuntarlo antes de cambiar nada, así que se exige
-  **(evaluador, pendiente de validar)**.
+  **(evaluador)**.
 - **Tras un corte de corriente** es el arranque del Pi el que decide qué se pone en marcha: una unidad parada pero
   habilitada arranca, y una en marcha pero deshabilitada no. De esas dos no se exige si acaban en marcha; sí su
-  definición y si están habilitadas (j52, j62) **(evaluador, pendiente de validar)**.
+  definición y si están habilitadas (j52, j62) **(evaluador)**.
 - **Completa y repetida** no cambia nada, como siempre (h12 a h52, j13 a j63).
 - **Si al repetirla la versión no queda sana:** código 6 y vuelta atrás al último estado completo, N, con cada unidad
   como estaba, también las que ya se habían quitado (l11); tras dos cortes seguidos (l21) y si el corte llegó durante la
   propia vuelta atrás (l31). En la primera instalación no queda nada (l41). Un corte durante la salud tampoco la da por
-  buena: al repetir la orden se comprueba (l51). Después, instalar N otra vez no cambia nada (l12, l22, l32, l52) **(evaluador, pendiente de validar)**.
+  buena: al repetir la orden se comprueba (l51). Después, instalar N otra vez no cambia nada (l12, l22, l32, l52)
+  **(evaluador)**.
 - **Otra versión superior** en vez de repetir: se instala y queda completa. `anterior` puede ser N o N+1, porque vale
   tanto partir del último estado completo como completar antes N+1; `--volver` tiene que funcionar desde ahí (k11, k12)
-  **(evaluador, pendiente de validar)**.
+  **(evaluador)**.
 - **`--volver` tras cortar N -> N+1** con los enlaces ya cambiados: código 0 y el último estado completo, N. Las unidades
   que N+1 quitaba pueden volver como estaban o como nuevas, igual que en un `--volver` normal, y `anterior` es libre
   (k21). Tras cortar la primera instalación no hay a dónde volver: código 7, y repetir la instalación la completa (k31)
-  **(evaluador, pendiente de validar)**.
+  **(evaluador)**.
 - **Un corte durante `--volver`:** repetir `--volver` termina de volver a N; no salta otra vez a N+1 (v11, v21). Cuando
-  ha terminado, el siguiente es otra orden y va a N+1 (v12, v22) **(evaluador, pendiente de validar)**.
+  ha terminado, el siguiente es otra orden y va a N+1 (v12, v22) **(evaluador)**.
 - **Sin fijar, y sin prueba:**
   - `--volver` tras un corte anterior al cambio de enlaces: vale N o la versión de `anterior`;
   - ordenar N, u otra inferior, tras cortar N -> N+1;
@@ -1113,10 +1114,10 @@ evaluador.
 - **T-004:** con la ACL de su tmpfiles.d, `stat` enseña `/run/vanaheim` como 1775, no 1755: los bits del grupo son la
   máscara de la ACL. No cambia quién puede escribir (a07).
 - **La orden cortada:** T-003 solo cubría las señales que se pueden atender. Lo de «La orden muere a mitad» vale para la
-  orden entera, también para un paquete sin unidades, aunque de eso no hay prueba propia **(evaluador, pendiente de
-  validar)**. «En `/opt/vanaheim` solo hay versiones, `actual` y `anterior`» y la retención de dos versiones se exigen al
-  terminar una orden, no después de un corte: ahí pueden quedar temporales o una tercera versión, y la orden siguiente
-  los limpia. «La misma versión que `actual`: código 0 sin cambiar nada» supone que esa versión quedó completa.
+  orden entera, también para un paquete sin unidades, aunque de eso no hay prueba propia **(evaluador)**. «En
+  `/opt/vanaheim` solo hay versiones, `actual` y `anterior`» y la retención de dos versiones se exigen al terminar una
+  orden, no después de un corte: ahí pueden quedar temporales o una tercera versión, y la orden siguiente los limpia.
+  «La misma versión que `actual`: código 0 sin cambiar nada» supone que esa versión quedó completa.
 
 ## Para mantener
 
