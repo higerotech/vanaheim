@@ -65,6 +65,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Plan 0.2.10 y ADR-0001 1.0.1, X1 de T-007 (Jeremi, 2026-12-26): instalar una versión crea también usuarios y directorios,
   instala las unidades cuyo binario trae el paquete y las arranca. Amplía el alcance de la tarea y aplaza sus pruebas en
   el Pi y en una VM a la primera versión con servicios.
+- Plan 0.2.11 y ADR-0006 1.0.1, X1 de T-031 (Jeremi, 2026-12-26): la puerta de Vanaheim en midgard va en su propia red,
+  está cerrada mientras no se le dé la IP del Pi y limita las consultas a Mimir. La tarea pasa a tener pruebas
+  protegidas y puede tocar el CI de yggdrasil que las ejecuta.
 
 ## [0.2.0] - 2026-12-25
 
