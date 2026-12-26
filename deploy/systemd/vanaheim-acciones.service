@@ -18,7 +18,7 @@ SupplementaryGroups=vanaheim-actores
 UMask=0077
 
 # AC-014: con el límite superado, el kernel mata el proceso (sin swap) y systemd lo reinicia; NRestarts lo cuenta.
-MemoryMax=20M
+MemoryMax=32M
 MemorySwapMax=0
 OOMPolicy=stop
 Restart=on-failure
