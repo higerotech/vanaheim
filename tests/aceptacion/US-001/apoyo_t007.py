@@ -42,6 +42,7 @@ BASE, ACTUAL, ANTERIOR = T3.BASE, T3.ACTUAL, T3.ANTERIOR
 PREFIJO = T3.PREFIJO_BINARIOS
 RC_OK, RC_ERROR, RC_VERIFICACION, RC_VERSION, RC_SALUD = (T3.RC_OK, T3.RC_ERROR, T3.RC_VERIFICACION, T3.RC_VERSION,
                                                           T3.RC_SALUD)
+RC_SIN_ANTERIOR = T3.RC_SIN_ANTERIOR
 #: X1 punto 1: precondición del Pi incumplida, el mismo código que en T-005.
 RC_PRECONDICION = 8
 
@@ -61,6 +62,8 @@ MIB = 1024 * 1024
 
 #: N y N+1 de los escenarios, y una versión anterior a las dos que solo trae el instalador, como las de hoy.
 VACIA, N, N1 = "1.0.0", "1.1.0", "1.2.0"
+#: La que se ordena después de cortar N -> N+1 a mitad.
+N2 = "1.3.0"
 
 # Unidades añadidas por la prueba para los casos que los cinco servicios reales no cubren. Su texto es el de
 # vanaheim-gna.service (usuario y endurecimiento incluidos) con otro ExecStart.
@@ -192,6 +195,7 @@ def contenidos():
     def mas(**kw):
         return dict(kw1, **kw)
 
+    n2 = {b: N2 if etiqueta == N1 else etiqueta for b, etiqueta in n1.items()}
     muere = dict(kw1["directivas"], **{"vanaheim-energia": marca + "Environment=PRUEBA_T007_MUERE=si\n"})
     return {
         "vacia": (VACIA, contenido(VACIA, {})),
@@ -199,6 +203,7 @@ def contenidos():
         "completa-mala": (N, contenido(N, completa, extra=sueltas, malos=("urd",))),
         "n": (N, contenido(N, n, extra={u: extra(u) for u in EXTRA})),
         "n1": (N1, contenido(N1, n1, **kw1)),
+        "n2": (N2, contenido(N2, n2, **kw1)),
         "solo-definicion": (N1, contenido(N1, n, extra={u: extra(u) for u in EXTRA},
                                           directivas={"vanaheim-energia": marca})),
         "n1-binario": (N1, contenido(N1, n1, **mas(malos=("vanaheimd",)))),
@@ -272,6 +277,23 @@ PROPIEDADES = ("LoadState", "ActiveState", "SubState", "UnitFileState", "Invocat
 
 #: MESSAGE_ID del catálogo de systemd para «Started ...»: cuenta los arranques aunque la unidad se descargue.
 MENSAJE_ARRANCADA = "39f53479d3a045ac8e11786248231fbf"
+
+
+DIR_CORTE = "/root/prueba-t007-corte"
+SYSTEMCTL_REAL = "/usr/local/lib/prueba-t007-systemctl"
+#: Hace de systemctl mientras se espera el punto «arranque»: en vez de arrancar la primera unidad, mata al instalador.
+SYSTEMCTL_QUE_CORTA = """#!/bin/sh
+arranca=; ahora=; habilita=
+for a in "$@"; do case "$a" in
+  start|restart|try-restart|reload-or-restart|try-reload-or-restart) arranca=1;;
+  enable|reenable) habilita=1;;
+  --now) ahora=1;;
+esac; done
+if [ -n "$arranca" ] || { [ -n "$ahora" ] && [ -n "$habilita" ]; }; then
+  kill -9 "$(cat %s/pid)"; : > %s/cortado; exit 1
+fi
+exec %s "$@"
+""" % (DIR_CORTE, DIR_CORTE, SYSTEMCTL_REAL)
 
 
 class Contenedor(T3.Contenedor):
@@ -381,6 +403,63 @@ class Contenedor(T3.Contenedor):
         if not m or not m.group(1):
             raise RuntimeError("la orden con señales no terminó: %s" % out[-1500:])
         return T3.Resultado(p.args(), int(m.group(1)), out.split("@@salida\n", 1)[-1], -1.0), int(m.group(2))
+
+    def cortar(self, args, punto, version, corriente=False):
+        """Lanza el instalador y lo mata con SIGKILL en `punto`; con `corriente`, después cae también todo lo demás
+        (reiniciar). Sin ganchos: los puntos se reconocen por lo que se ve desde fuera. `version` es aquella a la que
+        va la orden.
+
+        - temporal: acaba de aparecer algo nuevo en /opt/vanaheim (la versión a medio extraer, por ejemplo);
+        - directorio: está /opt/vanaheim/<version> y `actual` todavía no apunta ahí;
+        - enlaces: `actual` acaba de pasar a <version>;
+        - arranque: el instalador va a arrancar o reiniciar la primera unidad, que no llega a arrancar;
+        - salud: vanaheimd acaba de arrancar con el binario de <version>;
+        - vuelta: `actual` pasó a <version> y acaba de volver atrás.
+
+        En todos menos arranque y salud, strace alarga cada cambio de nombre, para llegar a tiempo de cortar ahí."""
+        if punto not in ("temporal", "directorio", "enlaces", "arranque", "salud", "vuelta"):
+            raise ValueError(punto)
+        orden = "sh -c 'echo $$ > %s/pid; exec /usr/local/sbin/%s \"$@\"' x %s" % (
+            DIR_CORTE, T3.BINARIO, " ".join(shlex.quote(a) for a in args))
+        if punto not in ("arranque", "salud"):
+            ll = "?rename,?renameat,?renameat2"
+            orden = "strace -f -qq -o /dev/null -e trace=%s -e inject=%s:delay_enter=%d:delay_exit=300000 %s" % (
+                ll, ll, 300000 if punto == "temporal" else 1, orden)
+        es = "[ \"$(basename \"$(readlink %s)\")\" = %s ]" % (ACTUAL, version)
+        espera = {
+            "temporal": "[ \"$(ls -A %s 2>/dev/null)\" != \"$habia\" ]" % BASE,
+            "directorio": "[ -d %s/%s ]" % (BASE, version),
+            "enlaces": es,
+            "arranque": "[ -e $D/cortado ]",
+            "salud": "tr '\\0' '\\n' 2>/dev/null < /proc/$(systemctl show -p MainPID --value vanaheimd)/environ | "
+                     "grep -qx 'PRUEBA_T007_CORRE=vanaheimd %s' && sleep 0.3" % version,
+            "vuelta": "{ if %s; then ida=1; fi; [ -n \"$ida\" ] && ! %s; }" % (es, es),
+        }[punto]
+        guion = "D=%s; rm -rf $D; mkdir -p $D; ida=; habia=$(ls -A %s 2>/dev/null)\n" % (DIR_CORTE, BASE)
+        if punto == "arranque":
+            guion += "mv /usr/bin/systemctl %s && printf '%%s' %s > /usr/bin/systemctl && chmod 0755 " \
+                     "/usr/bin/systemctl || exit 9\n" % (SYSTEMCTL_REAL, shlex.quote(SYSTEMCTL_QUE_CORTA))
+        guion += (
+            "( %s < /dev/null > $D/salida 2>&1; echo $? > $D/rc.tmp; mv $D/rc.tmp $D/rc ) &\n"
+            "fin=$(( $(date +%%s) + 120 ))\n"
+            "while [ ! -e $D/rc ] && [ $(date +%%s) -lt $fin ]; do\n"
+            "  if %s; then break; fi; sleep 0.01\ndone\n"
+            "kill -9 $(cat $D/pid) 2>/dev/null; wait\n" % (orden, espera))
+        if punto == "arranque":
+            guion += "mv -f %s /usr/bin/systemctl\n" % SYSTEMCTL_REAL
+        guion += "echo \"@@rc=$(cat $D/rc)\"; echo @@salida; cat $D/salida\n"
+        out = self.exigir_sh(guion, "no se pudo cortar la orden", timeout=300)
+        m = re.search(r"@@rc=(\d+)", out)
+        if not m:
+            raise RuntimeError("entorno: la orden que había que cortar no terminó: %s" % out[-1500:])
+        r = T3.Resultado(args, int(m.group(1)), out.split("@@salida\n", 1)[-1], -1.0)
+        if r.rc != 137:
+            raise NoCumple("había que cortar la orden en el punto «%s», pero terminó antes por su cuenta: %r" % (punto, r))
+        actual = self.leer_enlace(ACTUAL)
+        if punto != "arranque" and destino_es(actual, version) != (punto in ("enlaces", "salud")):
+            raise RuntimeError("entorno: el corte en el punto «%s» llegó tarde: actual -> %s" % (punto, actual))
+        if corriente:
+            self.reiniciar()
 
     def reiniciar(self):
         """Como un corte de luz: mata systemd y lo relanza con el mismo disco y /run vacío."""

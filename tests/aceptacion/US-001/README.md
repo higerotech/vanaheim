@@ -911,13 +911,26 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 |---|---|---|
 | 1, estático | `prueba_t007_estatica.py` | Nada |
 | 2, ejecutable | `prueba_t007_docker.py` | Docker con cgroup v2, el controlador `memory` y contenedores privilegiados; la primera vez, red |
+| 2, la orden muere a mitad | `prueba_t007_corte.py` | Lo mismo |
 
 - **Paquetes:** llevan el `deploy/` real del repositorio y **binarios falsos**, porque los servicios todavía no
   existen. Cada binario falso se queda en marcha y anota, desde dentro de su unidad real, su versión y si puede listar
   el `.ssh` de acciones y crear ficheros en `/run/vanaheim`. Las unidades `vanaheim-t007-*` cubren los casos que los
   cinco servicios no cubren. Su texto es el de `vanaheim-gna.service` con otro `ExecStart`.
 - **Contenedores:** cada escenario tiene el suyo (la imagen de T-003, systemd 252 como PID 1), hasta ocho a la vez. La
-  suite tarda alrededor de un minuto con las imágenes ya construidas.
+  suite tarda unos dos minutos y medio con las imágenes ya construidas.
+- **Cortes:** se manda SIGKILL al instalador en un punto que se reconoce desde fuera. Con «corriente», después cae todo
+  (`docker restart -t 0`) y arranca con el mismo disco y `/run` vacío. Los puntos:
+
+| Punto | Cuándo se corta |
+|---|---|
+| `temporal` | Acaba de aparecer algo nuevo en `/opt/vanaheim`, como la versión a medio extraer |
+| `directorio` | Está `/opt/vanaheim/<versión>` y `actual` todavía no apunta ahí |
+| `enlaces` | `actual` acaba de cambiar |
+| `arranque` | El instalador va a arrancar o reiniciar la primera unidad, que no llega a hacerlo |
+| `salud` | `vanaheimd` acaba de arrancar con el binario nuevo |
+| `vuelta` | Volvía sola a N y `actual` acaba de cambiar |
+
 - **Sin ganchos:** la falta de `memory` se simula tapando `/sys/fs/cgroup/cgroup.controllers` con otro fichero. Que vor
   no quede en el 470, con un grupo ajeno que ya tiene el GID 470: `systemd-sysusers` termina con 0 y le da otro UID.
 - **N y N+1** (1.1.0 y 1.2.0), qué cambia:
@@ -953,6 +966,8 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 - **M, unidades enmascaradas:** m01 y m02. **G, señales a mitad:** g01. **F, sysusers o tmpfiles fallan:** f01 a f03.
 - **E, código 8:** sin `memory` (e01, e02), sin jalcala (e03), primero la firma (e04), vor con otro UID (e05), el 470
   de otra cuenta (e06), vor que no queda en el 470 (e07).
+- **La orden muere a mitad:** la primera instalación (h11 a h52), N -> N+1 (j11 a j63), otra orden después (k11 a k31),
+  una versión que no queda sana (l11 a l52) y `--volver` (v11 a v22).
 - **Estáticas:** el código llama a `systemd-sysusers` y `systemd-tmpfiles` (k01), no borra cuentas (k02)
   y usa rutas absolutas (k03); `deploy/` es el que supone la suite (d01) y los paquetes cambian lo que
   dice la tabla (d02).
@@ -961,7 +976,7 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 
 Esto, con X1 y la sección T-003, es lo único que necesita leer quien implementa. Lo marcado **(evaluador)** es una
 lectura del evaluador donde X1 no llega. Jeremi las validó todas en CP-2.1 (2026-12-26), salvo la del corte de
-corriente, que cambió (ver «Una orden interrumpida»).
+corriente, que cambió (ver «La orden muere a mitad»).
 
 La interfaz no cambia. Todo lo de T-003 sigue valiendo: verificación, enlaces, retención, plazos, salud y códigos 0 a 7.
 
@@ -1044,8 +1059,49 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 
 - SIGHUP (se corta la sesión ssh), SIGTERM y SIGINT, desde que la versión nueva está en `/opt/vanaheim`, no la
   interrumpen: termina el trabajo entero, unidades incluidas (g01) **(evaluador)**.
-- SIGKILL o un corte de corriente a mitad: Jeremi decidió en CP-2.1 (2026-12-26) que entran en el contrato. Hasta que
-  estén sus pruebas no se exige nada.
+- SIGKILL o un corte de corriente: ver el apartado siguiente.
+
+### La orden muere a mitad (SIGKILL o corte de corriente)
+
+Decidido por Jeremi en CP-2.1 (2026-12-26). Lo marcado **(evaluador, pendiente de validar)** es la concreción del
+evaluador.
+
+- **Marca:** el instalador deja una marca persistente antes de empezar a cambiar cosas y la quita al terminar, bien o
+  tras una vuelta atrás completa. Dónde está y qué formato tiene es libre, con dos límites que salen de lo demás:
+  sobrevive a un reinicio (no vale `/run`) y, si estuviera en `/opt/vanaheim`, al terminar la orden ya no está ahí.
+- **Repetir la misma orden** no puede contestar «ya es la actual»: completa lo que falte. Si termina con 0, el estado es
+  el de una instalación sin interrumpir: enlaces, retención, ningún temporal, definiciones,
+  unidades nuevas habilitadas y en marcha, las que cambian corriendo ya con lo nuevo, las retiradas quitadas, el drop-in
+  de `user-470.slice`, cuentas, directorios y datos (h11 a h51, j11 a j61).
+- **El último estado completo** es el de antes de la orden cortada, aunque los enlaces ya hubieran cambiado. De él sale
+  `anterior` = N, no N+1 (j21, j31, j41) **(evaluador, pendiente de validar)**.
+- **Lo que decidió Jeremi se respeta** también al repetir: lo parado no arranca, lo deshabilitado sigue así y lo que
+  estaba en marcha sigue en marcha (j12 a j42). El instalador puede apuntarlo antes de cambiar nada, así que se exige
+  **(evaluador, pendiente de validar)**.
+- **Tras un corte de corriente** es el arranque del Pi el que decide qué se pone en marcha: una unidad parada pero
+  habilitada arranca, y una en marcha pero deshabilitada no. De esas dos no se exige si acaban en marcha; sí su
+  definición y si están habilitadas (j52, j62) **(evaluador, pendiente de validar)**.
+- **Completa y repetida** no cambia nada, como siempre (h12 a h52, j13 a j63).
+- **Si al repetirla la versión no queda sana:** código 6 y vuelta atrás al último estado completo, N, con cada unidad
+  como estaba, también las que ya se habían quitado (l11); tras dos cortes seguidos (l21) y si el corte llegó durante la
+  propia vuelta atrás (l31). En la primera instalación no queda nada (l41). Un corte durante la salud tampoco la da por
+  buena: al repetir la orden se comprueba (l51). Después, instalar N otra vez no cambia nada (l12, l22, l32, l52) **(evaluador, pendiente de validar)**.
+- **Otra versión superior** en vez de repetir: se instala y queda completa. `anterior` puede ser N o N+1, porque vale
+  tanto partir del último estado completo como completar antes N+1; `--volver` tiene que funcionar desde ahí (k11, k12)
+  **(evaluador, pendiente de validar)**.
+- **`--volver` tras cortar N -> N+1** con los enlaces ya cambiados: código 0 y el último estado completo, N. Las unidades
+  que N+1 quitaba pueden volver como estaban o como nuevas, igual que en un `--volver` normal, y `anterior` es libre
+  (k21). Tras cortar la primera instalación no hay a dónde volver: código 7, y repetir la instalación la completa (k31)
+  **(evaluador, pendiente de validar)**.
+- **Un corte durante `--volver`:** repetir `--volver` termina de volver a N; no salta otra vez a N+1 (v11, v21). Cuando
+  ha terminado, el siguiente es otra orden y va a N+1 (v12, v22) **(evaluador, pendiente de validar)**.
+- **Sin fijar, y sin prueba:**
+  - `--volver` tras un corte anterior al cambio de enlaces: vale N o la versión de `anterior`;
+  - ordenar N, u otra inferior, tras cortar N -> N+1;
+  - instalar otra versión tras cortar un `--volver`;
+  - repetir una orden cortada con una versión que ya era la de `anterior` y que no queda sana;
+  - la marca si `--volver` termina con 6;
+  - si se reinicia de más una unidad que no cambiaba.
 
 ## Relación con las suites anteriores
 
@@ -1056,12 +1112,21 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
   también con `--volver`. Y «se reinician cuando el binario difiere» pasa a «cuando difiere el binario o la definición».
 - **T-004:** con la ACL de su tmpfiles.d, `stat` enseña `/run/vanaheim` como 1775, no 1755: los bits del grupo son la
   máscara de la ACL. No cambia quién puede escribir (a07).
+- **La orden cortada:** T-003 solo cubría las señales que se pueden atender. Lo de «La orden muere a mitad» vale para la
+  orden entera, también para un paquete sin unidades, aunque de eso no hay prueba propia **(evaluador, pendiente de
+  validar)**. «En `/opt/vanaheim` solo hay versiones, `actual` y `anterior`» y la retención de dos versiones se exigen al
+  terminar una orden, no después de un corte: ahí pueden quedar temporales o una tercera versión, y la orden siguiente
+  los limpia. «La misma versión que `actual`: código 0 sin cambiar nada» supone que esa versión quedó completa.
 
 ## Para mantener
 
 - Un fichero nuevo en `deploy/systemd/` hace fallar d01 a propósito: hay que decidir cómo lo cubre esta suite.
 - El límite de memoria depende del Docker de la máquina. Si no da el controlador `memory`, la suite falla con
   «entorno», no con un acierto falso.
+- Los cortes suponen que el instalador arranca las unidades con `/usr/bin/systemctl` y que `actual` cambia con un
+  `rename`. Si una orden termina sin que se la pudiera cortar, la prueba lo dice.
+- `docker restart` conserva lo que el núcleo aún no había escrito en el disco: que la marca y los ficheros se
+  sincronicen (`fsync`) antes de seguir no se puede probar así, y hay que mirarlo en la revisión.
 - No se prueban: el Pi real ni una VM aarch64 (aplazado en el plan 0.2.10), los servicios de verdad, el acceso real a
   `/dev/gpiochip0` y `/dev/urd` (solo el grupo del proceso), las unidades que no son `.service`, un cambio de
   `[Install]` entre versiones, ni que la vuelta atrás reponga el tmpfiles.d de la versión anterior.
