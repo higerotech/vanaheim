@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.9
+version: 0.2.10
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -81,6 +81,17 @@ cambios:
     Se enmascara también triggerhappy.socket, que con su servicio enmascarado dejaba dos errores en cada arranque.
     ADR-0003 pasa a 1.0.3.'
   carga: '2026-12-26: comentario en HIG-280'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-007: entran en su alcance permitido crates/instalar/src/{main,instalacion,systemd,fallo}.rs, porque la
+    misma orden de instalar crea usuarios y directorios, instala las unidades y las arranca, sin opciones nuevas. Antes de
+    tocar nada sale con el código 8 si falta el controlador memory, si no existe jalcala o si el UID 470 no es o no puede
+    ser de vor. Solo se instalan las unidades cuyo binario viene en el paquete; solo se habilitan y arrancan las nuevas; se
+    reinicia la que cambia de binario o de definición; la que ya no viene se para y se quita. Si algo no queda sano, vuelve
+    todo a la versión anterior, también las definiciones, igual que con --volver. Nunca se borran usuarios ni datos, ni se
+    toca /etc/vanaheim. Las pruebas en el Pi real y en una VM aarch64 del CI se aplazan a la primera versión con
+    servicios: hoy no existe ninguno y .github/ queda fuera de su alcance. ADR-0001 pasa a 1.0.1.'
+  carga: '2026-12-26: X1 de HIG-321 en un comentario; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -561,6 +572,10 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/instalar/src/unidades.rs
+    - crates/instalar/src/main.rs
+    - crates/instalar/src/instalacion.rs
+    - crates/instalar/src/systemd.rs
+    - crates/instalar/src/fallo.rs
     - tests/aceptacion/US-001/**
     alcance_prohibido:
     - .github/**
@@ -583,6 +598,7 @@ issues:
       - se niega a arrancar los servicios si memory no está en /sys/fs/cgroup/cgroup.controllers
       - tras systemd-sysusers comprueba que id -u vor es 470 y aborta si no (si no, user-470.slice.d no se aplica)
       - antes de aplicar sysusers comprueba que jalcala existe (si no, sysusers crearía un jalcala de sistema)
+      - 'aplazado a la primera versión con servicios (X1, 2026-12-26): la prueba en el Pi real y en una VM aarch64 del CI'
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
