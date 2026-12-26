@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.5
+version: 0.2.6
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -46,6 +46,13 @@ cambios:
   decidido_por: Jeremi
   cambio: 'X1 de T-001: Cargo.lock entra en su alcance permitido; RNF-105 y ADR-0001 exigen versionarlo y cargo lo genera.'
   carga: '2026-12-25: descripción de HIG-271 actualizada'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-003: Cargo.toml y Cargo.lock entran en su alcance permitido (el crate instalar se añade a members). T-003
+    instala solo con --desde, --sumas y --firma; la descarga de la release (vanaheim-instalar vX.Y.Z) queda fuera, sin
+    tarea, como deuda de ADR-0001. La comprobación de salud de T-003 es solo que cada unidad reiniciada quede active en
+    30 s, con vuelta atrás sola si no; la de /metrics llega cuando los servicios lo expongan.'
+  carga: '2026-12-26: descripción de HIG-275 actualizada'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -250,6 +257,8 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
+    - Cargo.toml
+    - Cargo.lock
     - crates/instalar/**
     - tests/aceptacion/US-001/**
     alcance_prohibido:

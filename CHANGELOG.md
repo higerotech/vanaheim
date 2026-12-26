@@ -49,6 +49,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
     controlador `memory` y comprueba el UID 470 de `vor` y que `jalcala` existe.
 - Plan 0.2.5, X1 de T-001 (Jeremi, 2026-12-25): `Cargo.lock` entra en el alcance de T-001 (HIG-271), porque
   RNF-105 exige versionarlo.
+- Plan 0.2.6, X1 de T-003 (Jeremi, 2026-12-26): `Cargo.toml` y `Cargo.lock` entran en el alcance de T-003 (HIG-275)
+  para añadir el crate `instalar`. T-003 instala solo con `--desde`; la descarga de la release queda como deuda de
+  ADR-0001, y la comprobación de salud es solo `active` en 30 s, con vuelta atrás sola.
 
 ## [0.2.0] - 2026-12-25
 
