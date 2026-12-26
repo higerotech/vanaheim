@@ -52,6 +52,10 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Plan 0.2.6, X1 de T-003 (Jeremi, 2026-12-26): `Cargo.toml` y `Cargo.lock` entran en el alcance de T-003 (HIG-275)
   para añadir el crate `instalar`. T-003 instala solo con `--desde`; la descarga de la release queda como deuda de
   ADR-0001, y la comprobación de salud es solo `active` en 30 s, con vuelta atrás sola.
+- Plan 0.2.7, X1 de T-005 (Jeremi, 2026-12-26): `--preparar` amplía el alcance de T-005 (HIG-280) a `main.rs`,
+  `args.rs`, `fallo.rs`, `deploy/sysctl/**`, `deploy/watchdog/**` y sus pruebas protegidas. La red real sale de
+  `/etc/vanaheim/red.conf` en el Pi, y sshd y nftables se aplican con reversión automática a los 120 s salvo
+  confirmación desde una sesión ssh nueva.
 
 ## [0.2.0] - 2026-12-25
 
