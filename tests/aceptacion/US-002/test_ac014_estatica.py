@@ -28,7 +28,7 @@ class M00_Memoria(unittest.TestCase):
                 self.assertIsNotNone(valor, "%s.service no fija MemoryMax= (se esperaba %s)" % (nombre, d["memoria"]))
                 self.assertEqual(A.a_bytes(valor), esperado,
                                  "%s.service: MemoryMax=%s (%s bytes); se esperaba exactamente %s = %d bytes "
-                                 "(architecture.md, AC-014)" % (nombre, valor, A.a_bytes(valor), d["memoria"], esperado))
+                                 "(oráculo SERVICIOS de apoyo_t004.py: architecture.md y CP del PR #8; AC-014)" % (nombre, valor, A.a_bytes(valor), d["memoria"], esperado))
 
     def test_m02_slice_de_vor_con_memorymax_35M(self):
         su = A.cargar_sysusers()

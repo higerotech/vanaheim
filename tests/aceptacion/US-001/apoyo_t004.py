@@ -68,7 +68,10 @@ SERVICIOS = {
         "dispositivos": set(), "estado": False, "socket": True,
     },
     "vanaheim-acciones": {
-        "usuario": "vanaheim-acciones", "memoria": "20M", "puerto": 9473,
+        # 32M y no los 20M de la tabla de architecture.md: argon2id con m = 19 MiB (ADR-0002 punto 6) dejaba 144 KB
+        # libres con 20M y acciones moriría por OOM en cada PIN. Decisión de Jeremi en el CP de la revisión del
+        # PR #8, 2026-12-25; architecture.md se corrige en un PR de documentación aparte. AC-011 no cambia.
+        "usuario": "vanaheim-acciones", "memoria": "32M", "puerto": 9473,
         # systemd-journal: ADR-0002 punto 3, acciones lee el evento "Accepted publickey" de sshd en el journal.
         # vanaheim-energia-cliente: único cliente del socket de energía (CP-2.1, Jeremi, 2026-12-25).
         "grupos_permitidos": {"vanaheim-actores", "systemd-journal", "vanaheim-energia-cliente"},
