@@ -1,6 +1,6 @@
 """Nivel 2 (ejecutable, con Docker) de las pruebas de aceptación protegidas de T-005 (HIG-280): fallos a mitad.
 
-Ampliación del contrato del 2026-12-26 (segunda revisión del PR #18), pendiente de validar por Jeremi (CP-2.1). El
+Ampliación del contrato del 2026-12-26 (segunda revisión del PR #18), validada por Jeremi el 2026-12-26 (CP-2.1). El
 oráculo sale de ese encargo, de ADR-0003 (los cambios de sshd y nftables se deshacen solos si nadie los confirma) y de
 THR-011, no del código. Usa el mismo contenedor que prueba_t005_docker.py, con envoltorios de nft y systemctl que
 provocan el fallo una vez y dejan anotado qué estaba aplicado en ese momento: si el fallo no llegó a provocarse, el
@@ -9,6 +9,8 @@ escenario es un error de entorno, nunca un acierto.
 - FA1_NftColgado y FA2_RecargaColgada (A): nft carga las reglas y no vuelve; systemctl recarga ssh y no vuelve.
 - FB1_ParadaTrasNft y FB2_ParadaTrasSshd (B): la orden se queda parada (SIGSTOP) con los cambios a medias, y después
   se reanuda (SIGCONT).
+- FB3_ParadaAlColocarSshd, FB4_ParadaAlColocarReglas y FB5_ParadaAlColocarUnidad (B): la orden se queda parada justo
+  antes de que un fichero quede en su sitio, donde no corre ningún programa externo, y sigue cuando la reversión ya actuó.
 - FC1_CtrlC, FC2_CorteDeSesion y FC3_CtrlZ (C): SIGINT, SIGHUP y SIGTSTP a todo el grupo de procesos, mientras corre
   userdel y mientras se cargan las reglas.
 - FD_CtrlAltSupr (D): más de 7 SIGINT a PID 1 en 2 s, tras preparar y confirmar.
@@ -193,6 +195,103 @@ class FB2_ParadaTrasSshd(_Parada):
 
     def test_fb6_reanudada_no_deja_cambios_sin_reversion(self):
         self.reanudada()
+
+
+class _ParadaAlColocar(_Parada):
+    """Parada justo antes de que un fichero gestionado quede en su sitio, donde no corre ningún programa externo, y
+    reanudada cuando la reversión ya actuó. La orden ya decidió ponerlo: al seguir, lo pone."""
+
+    DURA = 241
+    FICHERO = None
+    INTENTOS = 3
+
+    @classmethod
+    def escenario(cls):
+        fallos = []
+        for _i in range(cls.INTENTOS):
+            c = cls.nuevo(red_conf=A.RED_VALIDA, dropin_previo=True, control=True)
+            cls.e0 = c.estado()
+            inicio = c.lanzar(retener_en=cls.FICHERO)
+            if c.esperar_fichero(A.DF + "/retenida", 60):
+                e = c.estado()
+                igual = A.contenido(e, cls.FICHERO) == A.contenido(cls.e0, cls.FICHERO) if cls.FICHERO in e["ficheros"] \
+                    or cls.FICHERO in cls.e0["ficheros"] else cls.FICHERO not in e["systemd"]
+                if c.proceso() == "t" and igual and len(A.armados(e)) == 1:
+                    break
+                fallos.append("estado %r, sin colocar %r, armados %d" % (c.proceso(), igual, len(A.armados(e))))
+            else:
+                fallos.append("no se vio colocar el fichero; salida: %s" % c.leer(A.DF + "/salida"))
+            c.destruir()
+        else:
+            raise RuntimeError("entorno: en %d intentos la orden no quedó parada justo antes de colocar %s, con la "
+                               "reversión armada: %r" % (cls.INTENTOS, cls.FICHERO, fallos))
+        cls.t, cls.e1, cls.malos = c.esperar_recuperado(cls.e0, inicio, A.RECUPERADO_ANTES_DE, a_medias=True)
+        cls.ssh = c.accesos()
+        cls.proceso = c.proceso()
+        c.soltar()
+        cls.fin = c.esperar_fin(120)
+        cls.e2 = c.estado()
+        cls.ssh2 = c.accesos()
+
+    def recuperado(self):
+        self.assertIn(self.proceso, ("t", None), "la orden tenía que seguir parada al medir: %r" % self.proceso)
+        self.exigir_recuperado(self.t, A.RECUPERADO_ANTES_DE, "empezar la orden (parada)", self.malos)
+        self.exigir_accesos(self.ssh)
+
+    def codigo(self):
+        """Un 0 dice que los cambios están aplicados: tienen que estarlo, con la reversión armada."""
+        self.assertIsNotNone(self.fin[0], "la orden reanudada tiene que terminar; estado %r" % self.fin[2])
+        if self.fin[0] != 0:
+            return
+        e = self.e2
+        self.assertEqual(({k: e["sshd"].get(k) for k in A.SSHD_T}, bool(e["tabla"]), len(A.armados(e))),
+                         (A.SSHD_T, True, 1), "la orden reanudada terminó con 0, pero sus cambios (sshd, tabla, reversión "
+                                              "armada) no están aplicados. Salida: %s" % self.fin[1])
+
+
+class FB3_ParadaAlColocarSshd(_ParadaAlColocar):
+    """Justo antes de que el drop-in de sshd quede en su sitio."""
+
+    FICHERO = A.DROPIN_SSHD
+
+    def test_fb7_se_recupera_con_la_orden_parada(self):
+        self.recuperado()
+
+    def test_fb8_reanudada_no_deja_cambios_sin_reversion(self):
+        self.reanudada()
+
+    def test_fb9_codigo_de_salida(self):
+        self.codigo()
+
+
+class FB4_ParadaAlColocarReglas(_ParadaAlColocar):
+    """Justo antes de que cortafuegos.nft quede en su sitio."""
+
+    FICHERO = A.CORTAFUEGOS
+
+    def test_fb10_se_recupera_con_la_orden_parada(self):
+        self.recuperado()
+
+    def test_fb11_reanudada_no_deja_cambios_sin_reversion(self):
+        self.reanudada()
+
+    def test_fb12_codigo_de_salida(self):
+        self.codigo()
+
+
+class FB5_ParadaAlColocarUnidad(_ParadaAlColocar):
+    """Justo antes de que vanaheim-cortafuegos.service quede en su sitio."""
+
+    FICHERO = "/etc/systemd/system/" + A.UNIDAD_CORTAFUEGOS
+
+    def test_fb13_se_recupera_con_la_orden_parada(self):
+        self.recuperado()
+
+    def test_fb14_reanudada_no_deja_cambios_sin_reversion(self):
+        self.reanudada()
+
+    def test_fb15_codigo_de_salida(self):
+        self.codigo()
 
 
 # --------------------------------------------------------------------------------------------- C

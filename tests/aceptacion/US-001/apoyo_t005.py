@@ -454,7 +454,8 @@ def dockerfile():
     return (
         "FROM debian:bookworm\n"
         "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd "
-        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps socat && "
+        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps socat "
+        "strace && "
         "rm -rf /var/lib/apt/lists/*\n"
         "RUN echo %s | base64 -d > /root/fijo-t005.sh && sh /root/fijo-t005.sh && rm /root/fijo-t005.sh\n" % b64
     )
@@ -1404,7 +1405,7 @@ class CasoT005(unittest.TestCase):
 
 # --------------------------------------------------------------------------------------------- fallos (A a E, 2026-12-26)
 
-#: Ampliación del contrato del 2026-12-26 (segunda revisión del PR #18), pendiente de validar por Jeremi (CP-2.1).
+#: Ampliación del contrato del 2026-12-26 (segunda revisión del PR #18), validada por Jeremi el 2026-12-26 (CP-2.1).
 #: Con un programa colgado o la orden parada, el acceso está recuperado como mucho a los 240 s del inicio de la orden.
 RECUPERADO_ANTES_DE = 240
 #: Una reversión que falla por una causa pasajera: recuperado como mucho 60 s después de desaparecer la causa.
@@ -1415,7 +1416,7 @@ CAUSA_PASAJERA = 30
 PULSACIONES = 14
 VENTANA_PULSACIONES = 2.0
 #: Escenarios a la vez (cada uno en su contenedor).
-A_LA_VEZ = 5
+A_LA_VEZ = 8
 
 #: Directorio de las pruebas de fallos dentro del contenedor: órdenes para los envoltorios y evidencias de que el
 #: fallo se provocó.
@@ -1436,12 +1437,36 @@ if [ "$1" = control ]; then
   exit
 fi
 date +%%s.%%N > $D/inicio
-env -i PATH=%s HOME=/root LANG=C.UTF-8 /usr/local/sbin/%s --preparar < /dev/null > $D/salida 2>&1 &
+retener=()
+if [ -e $D/retener ]; then
+  r='?rename,?renameat,?renameat2,?link,?linkat'
+  retener=(strace -DDD -f -qq -o $D/traza -e trace=$r -e signal=none -e inject=$r:delay_enter=1000000)
+fi
+env -i PATH=%s HOME=/root LANG=C.UTF-8 "${retener[@]}" /usr/local/sbin/%s --preparar < /dev/null > $D/salida 2>&1 &
 p=$!
 echo $p > $D/pid.tmp && mv $D/pid.tmp $D/pid
 wait -f $p
 echo $? > $D/rc
 """ % (DF, PATH_SESION, BINARIO)
+
+#: Para la orden justo antes de que un fichero (el que dice `retener`) quede en su sitio. LANZADOR la corre con strace,
+#: que la frena un segundo a la entrada de cada llamada que coloca un fichero (rename o link) y la anota antes de que
+#: el núcleo la ejecute. Al ver la del fichero, se para a strace: la orden queda detenida ahí (estado «t») hasta que
+#: strace muere, y entonces la llamada se ejecuta. Solo se fija el destino, que es del contrato; ni el temporal ni los
+#: pasos de la implementación. SIGSTOP no sirve: actúa al terminar la llamada, con el fichero ya puesto.
+VIGIA_RETENER = """#!/bin/bash
+D=%s
+f=$(cat $D/retener)
+fin=$((SECONDS + 60))
+while [ $SECONDS -lt $fin ]; do
+  if grep -qsF ", \\"$f\\"" $D/traza; then
+    t=$(awk '/^TracerPid:/{print $2}' /proc/$(cat $D/pid)/status)
+    [ "$t" -gt 0 ] && kill -STOP $t && echo $t > $D/retenida.tmp && mv $D/retenida.tmp $D/retenida
+    exit
+  fi
+  sleep 0.02
+done
+""" % DF
 
 #: Envoltorio de nft para estas pruebas. El nft de la imagen ya es un envoltorio que llama a nft.real: aquí se guarda
 #: como nft.t005 y nft.real no se toca. Mientras exista `nft-falla`, todo nft falla y queda anotado. La primera carga de
@@ -1529,7 +1554,10 @@ class ContenedorFallos(Contenedor):
 
     def preparar(self, binario, **kw):
         super().preparar(binario, sysrq_propio=True, **kw)
-        partes = ["set -e", "mkdir -p %s" % DF, "mv /usr/sbin/nft /usr/sbin/nft.t005",
+        # Los contenedores privilegiados usan el /dev/tty1 del mismo núcleo. Con ocho a la vez se vio getty@tty1 acabar en
+        # failed en un contenedor; no tiene que ver con lo que se prueba, así que aquí no corre.
+        partes = ["set -e", "mkdir -p %s" % DF, "systemctl mask --runtime --now getty@tty1.service 2>/dev/null",
+                  "systemctl reset-failed getty@tty1.service 2>/dev/null || true", "mv /usr/sbin/nft /usr/sbin/nft.t005",
                   "mv /usr/bin/systemctl /usr/bin/systemctl.t005",
                   _fichero("/usr/sbin/nft", NFT_FALLOS, "0755"),
                   _fichero("/usr/bin/systemctl", SYSTEMCTL_FALLOS, "0755"),
@@ -1546,12 +1574,21 @@ class ContenedorFallos(Contenedor):
     def ahora(self):
         return float(self.exigir_sh("date +%s.%N", "no se pudo leer el reloj").strip())
 
-    def lanzar(self):
-        """Arranca --preparar aparte y devuelve cuándo empezó (reloj del contenedor)."""
+    def lanzar(self, retener_en=None):
+        """Arranca --preparar aparte y devuelve cuándo empezó (reloj del contenedor). Con `retener_en`, la orden se queda
+        detenida justo antes de colocar ese fichero (ver VIGIA_RETENER) hasta `soltar`."""
+        if retener_en:
+            self.exigir_sh("printf %%s %s > %s/retener\n" % (retener_en, DF) + _fichero(DF + "/vigia-retener", VIGIA_RETENER, "0755")
+                           + "setsid -f bash %s/vigia-retener < /dev/null > /dev/null 2>&1\n" % DF,
+                           "no se pudo preparar la parada")
         self.exigir_sh("rm -f {0}/pid {0}/rc {0}/salida {0}/inicio\nsetsid -f bash {0}/lanzar < /dev/null > /dev/null 2>&1\n"
                        "for i in $(seq 1 100); do [ -e {0}/pid ] && exit 0; sleep 0.1; done; exit 1\n".format(DF),
                        "no arrancó --preparar en segundo plano")
         return float(self.leer(DF + "/inicio"))
+
+    def soltar(self):
+        """Reanuda la orden que detuvo VIGIA_RETENER. Si ya no existe (la reversión pudo matarla), no es un fallo."""
+        self.sh("kill -KILL $(cat %s/retenida) 2>/dev/null; true" % DF)
 
     def leer(self, p):
         """Contenido de un fichero del contenedor, sin espacios en los extremos, o None si no existe."""
@@ -1582,7 +1619,7 @@ class ContenedorFallos(Contenedor):
         rc = self.esperar_fichero(DF + "/rc", plazo)
         return (int(rc) if rc else None, self.leer(DF + "/salida"), None if rc else self.proceso())
 
-    def esperar_recuperado(self, e0, desde, plazo, fallidas=False):
+    def esperar_recuperado(self, e0, desde, plazo, fallidas=False, a_medias=False):
         """Sondea hasta que no queda ningún problema de `problemas_recuperacion` o pasan `plazo` s desde `desde` (reloj
         del contenedor). Devuelve (segundos o None, estado, problemas)."""
         previo = sha(contenido(e0, DROPIN_SSHD))
@@ -1593,7 +1630,7 @@ class ContenedorFallos(Contenedor):
             rapido = "tabla" not in out.split() and previo in out
             if rapido or t > plazo:
                 e = self.estado()
-                malos = problemas_recuperacion(e0, e, fallidas)
+                malos = problemas_recuperacion(e0, e, fallidas, a_medias)
                 if not malos and t <= plazo:
                     return t, e, []
                 if t > plazo:
@@ -1621,8 +1658,10 @@ class ContenedorFallos(Contenedor):
         return self._corriendo()
 
 
-def problemas_recuperacion(e0, e, fallidas=False):
-    """Qué impide decir que sshd y cortafuegos están en el último estado confirmado (e0) sin nada pendiente."""
+def problemas_recuperacion(e0, e, fallidas=False, a_medias=False):
+    """Qué impide decir que sshd y cortafuegos están en el último estado confirmado (e0) sin nada pendiente. Con
+    `a_medias` (la orden sigue parada mientras coloca un fichero) no cuenta su temporal: lo que systemd no lee (nombre
+    oculto o sin extensión de unidad) no es nada pendiente. Al terminar la orden ya sí cuenta."""
     malos = []
     f0, f = e0["ficheros"].get(DROPIN_SSHD), e["ficheros"].get(DROPIN_SSHD)
     if (f and (f["datos"], f["modo"])) != (f0 and (f0["datos"], f0["modo"])):
@@ -1641,8 +1680,12 @@ def problemas_recuperacion(e0, e, fallidas=False):
         malos.append("la tabla ip ajena cambió")
     if armados(e):
         malos.append("sigue armada una reversión: %r" % armados(e))
-    if rastros_systemd(e0, e, False):
-        malos.append("queda algo pendiente en /etc/systemd: %r" % rastros_systemd(e0, e, False))
+    rastros = rastros_systemd(e0, e, False)
+    if a_medias:
+        lee = r"[^.].*\.(?:service|timer|target|path|socket|mount|slice|scope|wants|requires|d|conf)"
+        rastros = [p for p in rastros if re.fullmatch(lee, p.rsplit("/", 1)[1])]
+    if rastros:
+        malos.append("queda algo pendiente en /etc/systemd: %r" % rastros)
     if fallidas and e["fallidas"] - e0["fallidas"]:
         malos.append("unidades en failed: %r" % sorted(e["fallidas"] - e0["fallidas"]))
     return malos
