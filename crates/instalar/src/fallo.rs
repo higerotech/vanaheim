@@ -1,9 +1,10 @@
-//! Causas de fallo y sus códigos de salida (contrato T-003 del README de las pruebas de aceptación).
+//! Causas de fallo y sus códigos de salida (contratos T-003 y T-005 del README de las pruebas de aceptación).
 
 use std::fmt;
 
 /// Por qué no terminó bien una orden. Cada variante tiene su código de salida, y su mensaje nombra la causa con la
-/// palabra que fija el contrato (`clave`, `firma`, `nombre`, `suma`, `paquete`, `inferior`, `salud`, `anterior`).
+/// palabra que fija el contrato (`clave`, `firma`, `nombre`, `suma`, `paquete`, `inferior`, `salud`, `anterior`; en
+/// `--preparar`, `llave`, `red.conf`, `sshd` o `nft`).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fallo {
     /// E/S, systemd o cualquier otro error no previsto: código 1.
@@ -20,6 +21,8 @@ pub enum Fallo {
     Salud(String),
     /// `--volver` sin versión anterior, sin tocar nada: código 7.
     SinAnterior(String),
+    /// `--preparar` no se puede aplicar tal como está el Pi, sin tocar nada: código 8.
+    Precondicion(String),
 }
 
 impl Fallo {
@@ -33,6 +36,7 @@ impl Fallo {
             Fallo::Inferior(_) => 5,
             Fallo::Salud(_) => 6,
             Fallo::SinAnterior(_) => 7,
+            Fallo::Precondicion(_) => 8,
         }
     }
 
@@ -51,7 +55,8 @@ impl fmt::Display for Fallo {
             | Fallo::Paquete(t)
             | Fallo::Inferior(t)
             | Fallo::Salud(t)
-            | Fallo::SinAnterior(t) => t,
+            | Fallo::SinAnterior(t)
+            | Fallo::Precondicion(t) => t,
         };
         f.write_str(texto)
     }
@@ -71,6 +76,7 @@ mod pruebas {
             (Fallo::Inferior(String::new()), 5),
             (Fallo::Salud(String::new()), 6),
             (Fallo::SinAnterior(String::new()), 7),
+            (Fallo::Precondicion(String::new()), 8),
         ];
         for (fallo, codigo) in casos {
             assert_eq!(fallo.codigo(), codigo, "{fallo:?}");

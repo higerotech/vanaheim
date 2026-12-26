@@ -1,0 +1,22 @@
+# Cortafuegos de entrada de Vanaheim (ADR-0003, THR-011). `vanaheim-instalar --preparar` cambia las dos direcciones
+# de ejemplo por las de /etc/vanaheim/red.conf y lo deja en /etc/vanaheim/cortafuegos.nft.
+# Solo toca su propia tabla: la crea si falta, la borra y la define de nuevo, todo en una sola transacción.
+define lan = 192.0.2.0/24
+define prometheus = 192.0.2.1
+
+table inet vanaheim
+delete table inet vanaheim
+
+table inet vanaheim {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif lo accept
+		ct state established,related accept
+		meta l4proto icmp accept
+		meta l4proto ipv6-icmp accept
+		ip saddr $lan tcp dport 22 accept
+		ip saddr $prometheus tcp dport 9471-9476 accept
+		# mDNS: avahi publica nodepi.local. Sin filtrar el destino, vale también para el grupo multicast.
+		ip saddr $lan udp dport 5353 accept
+	}
+}
