@@ -26,6 +26,8 @@ pub const PLAZO: u32 = 120;
 const DIR: &str = "/var/lib/vanaheim-instalar";
 /// Último estado confirmado. Que exista significa que hay cambios sin confirmar.
 const PENDIENTE: &str = "/var/lib/vanaheim-instalar/pendiente";
+/// Marca de que la reversión empezó: lo que se escriba desde entonces puede quedarse sin deshacer.
+const REVIRTIENDO: &str = "/var/lib/vanaheim-instalar/pendiente/revirtiendo";
 /// Copia de este binario para la reversión: el original puede estar en un directorio que se borre o no se monte.
 pub const COPIA: &str = "/var/lib/vanaheim-instalar/vanaheim-instalar";
 /// Cómo lista nft la tabla recién cargada, para saber en la siguiente ejecución si alguien la cambió.
@@ -104,16 +106,27 @@ pub fn aplicar(red: Option<&Red>, respaldos: &mut Respaldos) -> Result<Resultado
         if !activa(TEMPORIZADOR)? && !activa(SERVICIO)? {
             armar()?;
         }
+        exigir_pendiente()?;
         return Ok(Resultado::SiguePendiente);
     }
-    let resultado = guardar_estado()
-        .and_then(|()| armar())
-        .and_then(|()| cambiar(cambia_ssh, reglas.as_deref(), respaldos));
+    let mut estado = None;
+    let resultado: Result<_, Fallo> = (|| {
+        if !hay_pendiente()? {
+            guardar(&estado_actual()?)?;
+        }
+        // En memoria también: si la reversión se dispara a mitad, borra lo guardado.
+        estado = Some(leer_estado()?);
+        armar()?;
+        let hecho = cambiar(cambia_ssh, reglas.as_deref(), respaldos)?;
+        // Lo último, con todo ya escrito: si la reversión no ha empezado aquí, cuando empiece lo deshará entero.
+        exigir_pendiente()?;
+        Ok(hecho)
+    })();
     match resultado {
         Ok(hecho) => Ok(Resultado::Cambiado(hecho)),
         Err(fallo) => {
-            let fin = match revertir() {
-                Ok(_) => {
+            let fin = match abandonar(estado.as_ref()) {
+                Ok(()) => {
                     "se deshicieron los cambios sin confirmar de sshd y cortafuegos".to_string()
                 }
                 Err(e) => format!("y al deshacer los cambios también falló: {e}"),
@@ -121,6 +134,21 @@ pub fn aplicar(red: Option<&Red>, respaldos: &mut Respaldos) -> Result<Resultado
             Err(Fallo::Otro(format!("{fallo}; {fin}")))
         }
     }
+}
+
+/// Vuelve a `estado` tras un fallo a medias. Si la reversión automática ya se disparó, sus dos mecanismos pueden no estar:
+/// se arman otra vez antes de deshacer, por si esto también se queda a medias.
+fn abandonar(estado: Option<&Estado>) -> Result<(), Fallo> {
+    let Some(estado) = estado else {
+        return revertir().map(|_| ());
+    };
+    let rearmado = if disparada()? {
+        guardar(estado).and_then(|()| armar())
+    } else {
+        Ok(())
+    };
+    // Aunque no se haya podido rearmar, se deshace: es lo que devuelve el acceso.
+    deshacer(estado).and(rearmado)
 }
 
 fn cambiar(
@@ -170,9 +198,15 @@ fn cambiar(
     Ok(hecho)
 }
 
-/// Si esta ejecución estuvo parada, la reversión pudo dispararse sin esperar más: ya no hay nada que deshaga un cambio.
+/// Si la reversión empezó, o terminó, mientras esta ejecución seguía en marcha: solo pasa si estuvo parada tanto que la
+/// reversión dejó de esperar el cerrojo.
+fn disparada() -> Result<bool, Fallo> {
+    Ok(!hay_pendiente()? || Path::new(REVIRTIENDO).exists())
+}
+
+/// Error si la reversión ya se disparó: no queda nada que deshaga un cambio.
 fn exigir_pendiente() -> Result<(), Fallo> {
-    if hay_pendiente()? {
+    if !disparada()? {
         return Ok(());
     }
     Err(Fallo::Otro(
@@ -243,6 +277,14 @@ pub fn revertir() -> Result<bool, Fallo> {
         return Ok(false);
     }
     let estado = leer_estado()?;
+    // Antes del primer cambio. Sin la marca se revierte igual: es más importante recuperar el acceso.
+    let _ = ficheros::escribir(Path::new(REVIRTIENDO), b"", PRIVADO);
+    deshacer(&estado)?;
+    Ok(true)
+}
+
+/// Repone `estado`, olvida lo pendiente y desarma la reversión.
+fn deshacer(estado: &Estado) -> Result<(), Fallo> {
     let mut fallos: Vec<String> = Vec::new();
     let mut anotar = |r: Result<(), Fallo>| {
         if let Err(f) = r {
@@ -276,8 +318,7 @@ pub fn revertir() -> Result<bool, Fallo> {
         )));
     }
     olvidar()?;
-    desarmar(!soy_el_servicio())?;
-    Ok(true)
+    desarmar(!soy_el_servicio())
 }
 
 fn reponer(ruta: &Path, previo: Option<&(Vec<u8>, Permisos)>) -> Result<(), Fallo> {
@@ -321,9 +362,29 @@ fn hay_pendiente() -> Result<bool, Fallo> {
     }
 }
 
-/// Guarda el estado actual como el último confirmado, salvo que ya haya uno pendiente. Se escribe aparte y se coloca
-/// con un `rename(2)`: o está entero o no está.
-fn guardar_estado() -> Result<(), Fallo> {
+/// Permisos de lo que se guarda: puede llevar la configuración de red.
+const PRIVADO: Permisos = Permisos {
+    modo: 0o600,
+    uid: 0,
+    gid: 0,
+};
+
+/// Cómo está ahora lo que gestiona la reversión.
+fn estado_actual() -> Result<Estado, Fallo> {
+    let mut previos = Vec::new();
+    for ruta in GESTIONADOS {
+        previos.push(ficheros::leer(Path::new(ruta))?);
+    }
+    Ok(Estado {
+        ficheros: previos,
+        habilitada: habilitada(CORTAFUEGOS)?,
+        tabla: listar_tabla()?,
+    })
+}
+
+/// Guarda `estado` como el último confirmado, salvo que ya haya uno pendiente. Se escribe aparte y se coloca con un
+/// `rename(2)`: o está entero o no está.
+fn guardar(estado: &Estado) -> Result<(), Fallo> {
     if hay_pendiente()? {
         return Ok(());
     }
@@ -331,35 +392,26 @@ fn guardar_estado() -> Result<(), Fallo> {
     let nuevo = PathBuf::from(format!("{PENDIENTE}.nuevo"));
     borrar_dir(&nuevo)?;
     ficheros::crear_dir(&nuevo, 0o700)?;
-    let guardar = |nombre: &str, datos: &[u8]| {
-        ficheros::escribir(
-            &nuevo.join(nombre),
-            datos,
-            Permisos {
-                modo: 0o600,
-                uid: 0,
-                gid: 0,
-            },
-        )
-    };
+    let escribir =
+        |nombre: &str, datos: &[u8]| ficheros::escribir(&nuevo.join(nombre), datos, PRIVADO);
     let mut indice = String::new();
-    for (i, ruta) in GESTIONADOS.iter().enumerate() {
-        match ficheros::leer(Path::new(ruta))? {
+    for (i, previo) in estado.ficheros.iter().enumerate() {
+        match previo {
             Some((datos, p)) => {
-                guardar(&i.to_string(), &datos)?;
+                escribir(&i.to_string(), datos)?;
                 indice.push_str(&format!("{i} {:o} {} {}\n", p.modo, p.uid, p.gid));
             }
             None => indice.push_str(&format!("{i} ausente\n")),
         }
     }
-    if habilitada(CORTAFUEGOS)? {
+    if estado.habilitada {
         indice.push_str("habilitada\n");
     }
-    if let Some(tabla) = listar_tabla()? {
-        guardar("tabla", tabla.as_bytes())?;
+    if let Some(tabla) = &estado.tabla {
+        escribir("tabla", tabla.as_bytes())?;
         indice.push_str("tabla\n");
     }
-    guardar("indice", indice.as_bytes())?;
+    escribir("indice", indice.as_bytes())?;
     fs::rename(&nuevo, PENDIENTE)
         .map_err(|e| Fallo::es(&format!("no se pudo crear {PENDIENTE}"), &e))?;
     ficheros::sincronizar(Path::new(DIR))
@@ -440,8 +492,13 @@ fn analizar_indice(texto: &str) -> Option<Indice> {
 fn olvidar() -> Result<(), Fallo> {
     let viejo = PathBuf::from(format!("{PENDIENTE}.viejo"));
     borrar_dir(&viejo)?;
-    fs::rename(PENDIENTE, &viejo)
-        .map_err(|e| Fallo::es(&format!("no se pudo retirar {PENDIENTE}"), &e))?;
+    match fs::rename(PENDIENTE, &viejo) {
+        // Otra reversión, la que no esperó el cerrojo, pudo retirarlo antes.
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            return Err(Fallo::es(&format!("no se pudo retirar {PENDIENTE}"), &e));
+        }
+        _ => {}
+    }
     ficheros::sincronizar(Path::new(DIR))?;
     borrar_dir(&viejo)
 }
@@ -482,6 +539,8 @@ fn armar() -> Result<(), Fallo> {
         ficheros::sincronizar(Path::new("/etc/systemd/system"))?;
     }
     parar_temporizador(true)?;
+    // De un intento de reversión que falló o que se acaba de parar.
+    ficheros::quitar(Path::new(REVIRTIENDO))?;
     // Un servicio en failed de una reversión anterior impediría crear otro con el mismo nombre.
     let _ = systemctl(&["reset-failed", TEMPORIZADOR, SERVICIO]);
     correr(
