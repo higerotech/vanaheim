@@ -228,3 +228,185 @@ evaluador:
   hay que pasar `-E` al crear la clave (n07 lo comprueba en la clave efímera del ensayo; m01, en la real).
 - El ensayo no sustituye al primer run real en GitHub: no emula el environment ni sus reglas, ni la API de
   releases, ni acciones distintas de checkout, upload-artifact y download-artifact.
+
+---
+
+# Pruebas de aceptación protegidas de T-003 (HIG-275)
+
+`vanaheim-instalar`, el crate `crates/instalar`. Cubren **AC-002** (actualizar y conservar la anterior), **AC-003**
+(`--volver` en 60 s o menos), **AC-004** (abortar sin tocar nada si algo no verifica), **AC-005** (idempotencia),
+**THR-008** (artefactos manipulados) y **THR-023** (versiones inferiores).
+
+Las escribió un agente evaluador independiente a partir de la reformulación X1 de T-003 (confirmada por Jeremi el
+2026-12-26), ADR-0001 (decisión 3), vanaheim.yaml, el formato del paquete de T-002 y las unidades de T-004, antes de
+que existiera ninguna implementación. **El implementador no las edita.** Si un oráculo está mal, lo cambia el
+responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior (usa `tomllib`):
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t003.py -v
+```
+
+Los ficheros se llaman `prueba_t003_*.py`, no `test_*.py`, para que `ejecutar_t004.py` no los recoja.
+`apoyo_t003.py` tiene el oráculo, la fabricación de paquetes y el entorno Docker. Reutiliza `apoyo_t001.py` (lectores,
+imagen de Rust) y `apoyo_t004.py` (contenedor con systemd y su espera de `/run/systemd/private`).
+
+Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEIM_DOCKER`, `VANAHEIM_IMAGEN_RUST`).
+Aquí `VANAHEIM_RAIZ` no necesita ser un repositorio git.
+
+## Niveles
+
+| Nivel | Fichero | Necesita |
+|---|---|---|
+| 1, estático | `prueba_t003_estatica.py` | Nada |
+| 2, ejecutable | `prueba_t003_docker.py` | Docker con contenedores privilegiados; la primera vez, red para apt y crates.io |
+
+- **Nivel 1:** `crates/instalar` en `members` (e01), el binario `vanaheim-instalar` (e02), `[lints] workspace = true`
+  (e03), `#![forbid(unsafe_code)]` en cada raíz (e04), sin `unsafe` (e05), el paquete en `Cargo.lock` (e06), sin IP
+  privadas ni MAC (e07), el literal `"/etc/vanaheim/minisign.pub"` (k01), sin leer variables de entorno (k02), sin
+  opciones con `clave`, `key`, `pub` o `minisign` (k03), sin clientes HTTP en las dependencias ni en su cierre de
+  `Cargo.lock` (s01), sin sockets (s02) y sin `Command::new("minisign")` ni similares (s03).
+- **Nivel 2:** compila con `cargo build --release --locked --bin vanaheim-instalar` en `rust:1-bookworm` sobre una
+  copia del árbol y lo ejecuta como root en un contenedor `debian:bookworm` con systemd 252 como PID 1 (imagen
+  `vanaheim-t003-systemd:<hash>`, con minisign y strace solo para la prueba). Las unidades falsas
+  `prueba-t003-{uno,unob,dos,tres,ajena}` y sus binarios (scripts que dejan un sello con su versión y su PID en
+  `/run/prueba-t003/$INVOCATION_ID`) los instala la prueba. Los paquetes N-1, N, N+1, el que no arranca, los
+  manipulados y los inseguros los genera la prueba con el formato de T-002. Los firma con una clave minisign
+  **efímera** creada en el contenedor: su pública va a `/etc/vanaheim/minisign.pub`, la secreta se borra al terminar
+  de firmar y nunca sale del contenedor. Cada clase es un escenario que corre una vez (ver el docstring del fichero):
+  I (AC-002 y reinicios), J (AC-005), V (AC-003), S (salud), D (THR-023), R (retención) y F (AC-004, THR-008 y
+  paquetes inseguros, cada uno con una instantánea completa antes y después; si un caso deja pasar un paquete, el
+  siguiente repone antes el estado de partida, para que cada fallo señale su causa). La suite entera tarda menos de
+  dos minutos (105 s al validarla); la primera vez, más, por la imagen y las dependencias.
+
+## Contrato de T-003 (decisiones del evaluador donde X1 no llega; las valida Jeremi en CP-2.1)
+
+Esto es lo único que necesita leer quien implementa, junto con X1. Cada punto lo comprueba al menos una prueba.
+
+### Interfaz
+
+```text
+vanaheim-instalar --desde <tar.gz> --sumas <SHA256SUMS> --firma <SHA256SUMS.minisig> [--forzar-version]
+vanaheim-instalar --volver
+```
+
+- Se ejecuta como root. Escribe el resultado o la causa del fallo en stdout o stderr (las pruebas leen las dos).
+- Cualquier otra opción, una opción sin su valor, `--volver` junto con otra opción, o la instalación sin una de las
+  tres rutas: **código 2**, sin tocar nada. No hay forma de cambiar la clave pública: ni opción ni variable de
+  entorno. El crate no lee variables de entorno (k02).
+
+### Códigos de salida y palabras de los mensajes
+
+La palabra se busca en la salida sin distinguir mayúsculas ni acentos.
+
+| Código | Cuándo | Palabra |
+|---|---|---|
+| 0 | Instalado, vuelto atrás con `--volver`, o la misma versión ya instalada (nada que hacer) | — |
+| 1 | Cualquier otro error (E/S, systemd, `--desde` que no existe...) | — |
+| 2 | Uso incorrecto | — |
+| 3 | Verificación: no se puede leer la clave pública; firma inválida, de otra clave o con el comentario de confianza alterado; nombre que no figura en `SHA256SUMS` o que no sigue el patrón; suma que no coincide | `clave`, `firma`, `nombre` o `suma`, según la causa |
+| 4 | El paquete no es un tar.gz válido o no es seguro | `paquete` |
+| 5 | Versión inferior a la actual sin `--forzar-version` | `inferior` |
+| 6 | Una unidad reiniciada no quedó sana; ya se volvió solo a la versión anterior | `salud` |
+| 7 | `--volver` sin versión anterior | `anterior` |
+
+### Verificación (X1 punto 3)
+
+1. Lee la clave de `/etc/vanaheim/minisign.pub`, ruta fija. Si no puede, código 3.
+2. Verifica la firma minisign de `SHA256SUMS` como `minisign -V`, **incluida la firma global del comentario de
+   confianza** (f03). Lo hace el propio binario: el contenedor de la prueba no tiene minisign en el `PATH` (s03).
+3. Busca en `SHA256SUMS` el **nombre local** de `--desde` (su último componente). Tiene que figurar exactamente y
+   cumplir `vanaheim-X.Y.Z-aarch64.tar.gz`, con X, Y y Z enteros sin ceros a la izquierda (sin prerelease). La
+   versión sale de ahí. Si el nombre no figura (aunque la suma del fichero coincida con otra línea) o no cumple el
+   patrón: código 3 con `nombre` (f07, f08). Las líneas son `<64 hex>  <nombre>` o `<64 hex> *<nombre>`, y puede
+   haber otras (la de `vanaheim-orden`).
+4. Compara la SHA-256 del tar con esa línea. Si no coincide: código 3 con `suma`.
+5. Con la firma y la suma mal a la vez, el mensaje habla de la firma (f06).
+
+### Garantía de no tocar nada
+
+- **Códigos 2, 3, 5 y 7:** no cambia nada. La instantánea de las pruebas compara, bajo `/opt/vanaheim` y
+  `/etc/vanaheim`, cada entrada con su tipo, modo, dueño, tamaño, fecha de modificación con nanosegundos (también la
+  del propio `/opt/vanaheim` y la de los enlaces), destino de cada enlace y SHA-256. Compara también los listados de
+  `/tmp` y `/var/tmp`, `/etc/passwd`, y el `InvocationID`, el `MainPID` y el `NRestarts` de las unidades. Por eso no
+  se puede extraer, ni siquiera a un temporal que luego se borre, antes de verificar.
+- **Código 4:** lo mismo, salvo la fecha y el tamaño de los directorios `/opt/vanaheim`, `/tmp` y `/var/tmp` en sí:
+  se admite crear el temporal y borrarlo. Además, ningún fichero `fuga-t003*` puede aparecer en ningún sitio.
+- La comprobación de versión inferior va después de la verificación: un paquete inferior con mala firma da 3.
+
+### Paquete seguro (X1 punto 4)
+
+Código 4 si el tar no es un tar.gz válido o si tiene alguna entrada con ruta absoluta o con un componente `..`, un
+enlace simbólico con destino absoluto o que, resuelto desde su directorio, sale del paquete, un enlace duro con
+destino absoluto o con `..`, o un fichero especial (FIFO, dispositivo de caracteres o de bloques). Los enlaces internos
+los puede aceptar o rechazar quien implementa: las pruebas no los usan. Las entradas maliciosas van al final del tar,
+detrás de las legítimas.
+
+### Directorios y enlaces (X1 punto 4)
+
+- `/opt/vanaheim/X.Y.Z/` tiene el contenido del tar (`bin/`, `deploy/`): cada fichero regular con su contenido y su
+  bit de ejecución, con dueño root.
+- `/opt/vanaheim/actual` y `/opt/vanaheim/anterior` son enlaces simbólicos a la versión, con destino relativo
+  (`X.Y.Z`) o absoluto (`/opt/vanaheim/X.Y.Z`). Sin versión anterior, `anterior` no existe.
+- Tras cualquier ejecución, en `/opt/vanaheim` solo hay directorios de versión, `actual` y `anterior`: ni temporales
+  ni candados. Si hace falta un candado, va en `/run`. Si `/opt/vanaheim` no existe, el instalador lo crea.
+- `actual` se cambia con `rename(2)` de un enlace nuevo sobre el existente (o `renameat2` con `RENAME_EXCHANGE`). Nunca
+  se borra `actual` y nunca se crea encima con `symlink` (`ln -sfn` hace las dos cosas). La prueba i06 lo comprueba con
+  strace y con un lector concurrente que exige que `/opt/vanaheim/actual/bin/uno` exista en todo momento: el
+  directorio de la versión tiene que estar completo antes de cambiar el enlace.
+- **Retención:** tras una instalación con éxito quedan dos versiones, la de `actual` y la de `anterior` (la que era
+  `actual`), y las demás se borran.
+
+### Reinicios (X1 punto 5)
+
+- Se reinician las unidades de servicio con `ActiveState=active` cuyo `ExecStart` tiene como programa
+  `/opt/vanaheim/actual/bin/<binario>`, con o sin argumentos (`prueba-t003-unob` lleva `--modo b`), cuando
+  `bin/<binario>` difiere en bytes entre la versión que era `actual` y la nueva.
+- No se reinician las que tienen el binario idéntico (`dos`) ni las de fuera de `/opt/vanaheim` (`ajena`). No se
+  arranca ninguna inactiva, aunque su binario cambie: arrancar es T-007. `tres` está habilitada (como las deja
+  T-007), y la prueba la arranca y la para antes de medir: tiene que seguir parada y con el mismo `InvocationID`.
+
+### Salud (X1 punto 6, decisión de Jeremi: solo `active`)
+
+- Una unidad reiniciada **queda active** si, dentro de los 30 s siguientes al reinicio, se observa de forma continuada
+  durante una **ventana de estabilidad de entre 3 y 10 s** (se recomiendan 5) con `ActiveState=active` y
+  `SubState=running`, sin que cambien su `InvocationID` ni su `NRestarts`.
+- **Por qué:** con `Type=simple`, systemd da la unidad por `active` en cuanto hace el `fork`, aunque el binario muera
+  al segundo. Y con `Restart=on-failure` vuelve a estar `active` tras cada reinicio automático. Un solo
+  `systemctl is-active` justo después del reinicio da por sana una versión que se cae en bucle. La continuidad, el
+  `NRestarts` y el `InvocationID` son lo que lo delata. El binario malo de la prueba arranca y muere al segundo, con
+  `RestartSec=1s`.
+- **Si no queda sana:** el instalador vuelve solo. `actual` y `anterior` quedan como estaban antes de instalar, la
+  versión fallida se borra (en `/opt/vanaheim` quedan las mismas entradas que antes), se reinician las mismas unidades
+  y termina con el código 6 y la palabra `salud`, en 120 s como mucho. Las unidades falsas tienen los límites de
+  arranque por defecto (5 en 10 s): según cuánto se tarde en detectar el fallo, la versión mala puede dejarlas en
+  `failed` por `start-limit-hit`, y la vuelta atrás tiene que rearrancarlas igual (`systemctl reset-failed` antes
+  del `restart` lo garantiza).
+
+### `--volver` (X1 punto 7, AC-003)
+
+- Intercambia los enlaces: `actual` pasa a la versión de `anterior` y `anterior` a la que era `actual`. No borra
+  nada. Dos `--volver` seguidos alternan entre las dos versiones.
+- Reinicia, como mínimo, las unidades activas cuyo binario difiere entre las dos versiones, con la misma regla de
+  arriba. Nunca toca las ajenas ni arranca las inactivas. Los servicios tienen que correr la versión N en 60 s o
+  menos desde que se lanza la orden, y la orden termina con 0 en ese plazo.
+- Sin `anterior` (o si su directorio no existe): código 7 sin tocar nada.
+
+### Versiones (X1 punto 8, THR-023)
+
+- Se compara con la versión de `actual` por semver numérico: 1.10.0 es superior a 1.9.0.
+- Inferior: código 5 sin tocar nada, aunque sea la versión de `anterior` (para eso está `--volver`). Con
+  `--forzar-version` se instala como cualquier otra, y la verificación sigue siendo obligatoria (d02).
+- La misma versión que `actual`: tras verificar firma y suma, código 0 sin cambiar nada, ni fechas ni enlaces, y sin
+  reiniciar nada (AC-005). Una firma mala con la misma versión sigue dando 3 (j04).
+
+## Para mantener
+
+- El oráculo (rutas, códigos, palabras, plazos y unidades falsas) está en `apoyo_t003.py`, con su origen.
+- El nivel 2 necesita `--privileged` (systemd como PID 1, strace y la creación de dispositivos del tar). La clave
+  minisign de la prueba nace y muere dentro del contenedor; la real no hace falta.
+- No se prueba la descarga (`vanaheim-instalar vX.Y.Z`), ni la instalación de unidades (T-007), ni `--host` (otra
+  tarea), ni `/metrics` (Jeremi decidió que la salud solo mire `active`).
