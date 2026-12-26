@@ -456,13 +456,14 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
 | 1, estático | `prueba_t005_estatica.py` | Nada |
 | 2, ejecutable | `prueba_t005_docker.py` | Docker con contenedores privilegiados; la primera vez, red para apt y crates.io |
 | 2, fallos a mitad | `prueba_t005_fallos.py` | Lo mismo |
+| 2, ssh por IPv6 de enlace local | `prueba_t005_ipv6.py` | Lo mismo |
 
 - **Nivel 1:** el código en `crates/instalar/src/preparar/` (e01) y declarado con `mod preparar` (e02); las opciones
   `--preparar`, `--confirmar` y `--revertir`, y en `args.rs` ninguna más que las de T-003 (e03); sin leer variables de
   entorno (e04); sin `flush ruleset` en el código ni en `deploy/` (e05, comentarios aparte); programas por ruta
   absoluta (e06); sin IP privadas, MAC ni direcciones fuera de RFC 5737 en `preparar/` y `deploy/` (e07); cada uno de
   `deploy/{nftables,sshd,journald,sysctl,watchdog}/` entra en el binario con `include_str!` (e08); y lo que lleva cada
-  uno (d01 a d07, abajo).
+  uno (d01 a d08, abajo).
 - **Nivel 2:** compila con `cargo build --release --locked --bin vanaheim-instalar` en `rust:1-bookworm` sobre una
   copia del árbol. Lo ejecuta como root, **con el PATH de una sesión normal** (`/usr/local/bin:/usr/bin:/bin`, sin
   `/usr/sbin`), en contenedores `debian:bookworm` con systemd 252 como PID 1 (imagen `vanaheim-t005-systemd:<hash>`,
@@ -501,8 +502,12 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
   - Envoltorios de `nft` y `systemctl` provocan el fallo una vez y anotan qué estaba aplicado. Si el fallo no se
     provocó, el escenario falla con un error de entorno.
   - Cada contenedor tapa `/proc/sys/kernel/sysrq` con un fichero propio, para no cambiarles el valor a los demás.
+  - `prueba_t005_ipv6.py` hace lo mismo con sus dos escenarios (l01 a l05).
   - Las señales se mandan a un grupo de procesos con control de trabajos, y un `sleep` del mismo tipo de grupo
     comprueba antes que se entregan: en un grupo huérfano el núcleo descarta SIGTSTP.
+- **Versión anterior del instalador** (l03 a l05): se compila otra vez el mismo árbol sin las reglas de `deploy/nftables/`
+  que aceptan el 22 por IPv6. Ese binario deja el Pi preparado y confirmado; la prueba no escribe ni conoce los ficheros
+  que guarda. En la red de prueba, el Pi es además `fe80::1` y el equipo de la LAN, `fe80::20`.
 - La suite tarda unos 5 minutos con las imágenes ya construidas (la primera vez, más por apt y crates.io). R espera de
   verdad los 120 s, y Q hace una pausa de 20 s entre dos ejecuciones y otra de 10 s antes de la tercera.
 - **Efecto fuera del contenedor:** `kernel.sysrq` no tiene espacio de nombres. Cada contenedor lo pone a 502 y, al
@@ -627,7 +632,8 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
      | LAN 192.0.2.20 | 22, ssh de jalcala | 9471, 9476 |
      | Prometheus 192.0.2.10 | 22, 9471, 9476 | 9477 |
      | Fuera 203.0.113.20 | ping y ping6 | 22, 9471, 22 por IPv6 |
-     | LAN por IPv6 | — | 22 (la LAN de `red.conf` es IPv4) |
+     | LAN por IPv6 global | — | 22 (la LAN de `red.conf` es IPv4) |
+     | LAN por IPv6 de enlace local (l01, l02) | 22, ssh de jalcala | 9471, 9477 |
      | El Pi, por `lo` | 127.0.0.1:9471 | — |
      | LAN y Prometheus, UDP 5353 (mDNS) | al Pi (unicast) y al grupo 224.0.0.251 | — |
      | Fuera, UDP 5353 | — | ni al Pi ni al grupo 224.0.0.251 |
@@ -637,6 +643,15 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
    - **mDNS (CP-2.1):** la cadena `input` acepta además `udp dport 5353` solo con origen en la `lan` de `red.conf`,
      también hacia el grupo multicast 224.0.0.251. Desde fuera de la LAN se descarta. ADR-0003 conserva avahi para
      `nodepi.local`. Una regla que solo deje pasar el unicast (`meta pkttype host`, `fib daddr type local`) no basta.
+   - **ssh por IPv6 de enlace local** (l01 a l05, d08; pedido por Jeremi el 2026-12-26; pruebas pendientes de validar
+     (CP-2.1)). ADR-0003 1.0.3: `nodepi.local` se resuelve también a una dirección `fe80::`, y con el 22 descartado ssh
+     tardaba unos 20 s en pasar a IPv4.
+     - Un equipo de la LAN entra por ssh a la dirección de enlace local del Pi, en 5 s como mucho **(evaluador)**.
+     - Siguen cerrados el 22 desde un origen que no sea `fe80::/10`, aunque el destino sea de enlace local, y cualquier
+       otro puerto por IPv6 (se prueban 9471 y 9477, desde enlace local y desde una dirección global).
+     - Un Pi preparado y confirmado con las reglas anteriores: `--preparar` pone las nuevas y arma la reversión. Sin
+       confirmar, las anteriores vuelven en 150 s como mucho. Al confirmar quedan las nuevas, también al volver a
+       cargarlas la unidad.
    - **Persistencia:**
      - `/etc/vanaheim/cortafuegos.nft` existe, contiene la LAN y la IP de Prometheus de `red.conf`, no tiene
        `flush ruleset` (comentarios aparte) y `nft -c -f` lo acepta;
@@ -782,7 +797,7 @@ fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-c
 - no reemplaza la tabla si no cambia; se compara sin handles ni contadores;
 - no arma ningún temporizador.
 
-### `deploy/` (d01 a d07)
+### `deploy/` (d01 a d08)
 
 - `deploy/sshd/`: un fichero con `PermitRootLogin no` y `AllowUsers jalcala`.
 - `deploy/journald/`: `[Journal]` `Storage=persistent` y `SystemMaxUse=64M`.
@@ -793,7 +808,9 @@ fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-c
   - `iif lo accept` y `ct state established,related accept`;
   - ICMP e ICMPv6 (`icmpv6`, `ipv6-icmp` o `58`);
   - `tcp dport 22 accept` y `tcp dport 9471-9476 accept`;
-  - `udp dport 5353` con `accept`, siempre con un origen `ip saddr` (la `lan`), nunca sin él (d07, CP-2.1).
+  - `udp dport 5353` con `accept`, siempre con un origen `ip saddr` (la `lan`), nunca sin él (d07, CP-2.1);
+  - `tcp dport 22` con `accept` desde `ip6 saddr fe80::/10`. Una regla que acepte el 22 y valga para IPv6 siempre lleva
+    ese origen (d08; pendiente de validar, CP-2.1).
 
   Y la plantilla de `red.conf` (un fichero `red.conf*`), con solo `lan` y `prometheus` en RFC 5737.
 - En `preparar/` y `deploy/` se admite además la dirección de protocolo 224.0.0.251, el grupo de mDNS (e07, CP-2.1).
@@ -827,7 +844,8 @@ evaluador.
    entre 110 y 150 s.
 9. **Casos de `red.conf` sin probar:** validado: siguen sin probarse `lan` con bits de host, `prometheus` como `/32` y
    `clave=valor` sin espacios.
-10. **ssh por IPv6 desde la LAN:** validado: se descarta, porque la `lan` de `red.conf` es IPv4.
+10. **ssh por IPv6 desde la LAN:** validado: se descarta, porque la `lan` de `red.conf` es IPv4. Cambiado en parte por
+    Jeremi el 2026-12-26 (ADR-0003 1.0.3): se acepta desde una dirección de enlace local; desde las demás se descarta.
 11. **Líneas vacías de `config.txt`:** validado: no cuentan al comparar el orden, y una línea gestionada que ya estaba
     en la parte global puede quedarse ahí.
 12. **Plantilla de `red.conf` en `deploy/nftables/red.conf*`:** validado.
@@ -841,7 +859,7 @@ Además, Jeremi añadió al contrato:
 ## Para mantener
 
 - El oráculo (rutas, códigos, palabras, ficheros de partida, red, plazos) está en `apoyo_t005.py`, con su origen.
-- La red de prueba solo usa RFC 5737 y 2001:db8::/32. Nunca direcciones de la casa.
+- La red de prueba solo usa RFC 5737, 2001:db8::/32 y `fe80::/10`. Nunca direcciones de la casa.
 - El nivel 2 necesita `--privileged` por varias razones:
   - systemd como PID 1;
   - espacios de nombres de red y nftables;

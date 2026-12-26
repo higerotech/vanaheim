@@ -32,15 +32,7 @@ AMPLIACION = "ampliación del 2026-12-26"
 
 
 def load_tests(_loader, pruebas, _patron):
-    def casos(s):
-        for x in s:
-            if isinstance(x, unittest.TestSuite):
-                yield from casos(x)
-            else:
-                yield x
-    # Los más largos, primero.
-    clases = sorted({type(x) for x in casos(pruebas) if isinstance(x, A.CasoFallo)}, key=lambda c: (-c.DURA, c.__name__))
-    A.registrar_paralelos(clases)
+    A.registrar_paralelos(pruebas)
     return pruebas
 
 

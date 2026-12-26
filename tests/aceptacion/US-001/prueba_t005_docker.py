@@ -348,7 +348,7 @@ class C_Confirmar(A.CasoT005):
         malas = {k: self.sondas[k] for k in REGLAS_ESPERADAS if REGLAS_ESPERADAS[k] != self.sondas[k]}
         self.assertEqual(malas, {}, "contrato punto 6, con conexiones reales (True = conecta): desde la LAN %s solo "
                                     "el 22; desde Prometheus %s también 9471-9476 (no el 9477); desde fuera nada salvo "
-                                    "ICMP/ICMPv6; ssh por IPv6 no (la LAN es IPv4); lo y respuestas a la salida sí. "
+                                    "ICMP/ICMPv6; ssh por IPv6 global no; lo y respuestas a la salida sí. "
                                     "Distintas: %r; todas: %r" % (A.LAN, A.PROMETHEUS, malas, self.sondas))
 
     def test_f02_mdns_solo_desde_la_lan(self):
