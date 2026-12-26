@@ -14,15 +14,23 @@ Cada clase es un escenario que se ejecuta una vez sobre contenedores nuevos; sus
 - B_ArranqueEnBoot: sin /boot/firmware (usa /boot/config.txt y /boot/cmdline.txt), un config.txt que termina en
   [cm4], el cmdline.txt real, root con «*» y dos servicios a enmascarar que no existen.
 - C_Confirmar: --confirmar, la idempotencia tras confirmar, --confirmar sin nada pendiente, las reglas efectivas con
-  conexiones reales y la persistencia (cortafuegos.nft y vanaheim-cortafuegos.service).
+  conexiones reales (también mDNS, UDP 5353, unicast y multicast), la persistencia (cortafuegos.nft y
+  vanaheim-cortafuegos.service) y que no queda rastro del mecanismo de reversión al arrancar.
 - G_Reiniciar: sin el controlador memory, la salida pide reiniciar y el código es 0.
 - M_RevertirAMano: --revertir a mano sin drop-in previo: todo lo de sshd y nftables desaparece.
 - N_SinRedConf: sin /etc/vanaheim/red.conf no se toca el cortafuegos.
 - O_CambiosDeRed: un cambio solo de nftables arma el temporizador; --revertir deja la tabla anterior; a lo sumo
-  hay un temporizador.
+  hay un temporizador; con dos ejecuciones sin confirmar, --revertir vuelve al último estado confirmado.
 - P_Precondiciones: código 8 sin tocar nada (llave, red.conf inválido, sshd -t, nft -c).
+- Q_DosEjecuciones: dos ejecuciones con cambios sin confirmar: la segunda vuelve a contar los 120 s, una tercera sin
+  cambios no desarma ni aplaza, y --revertir vuelve al estado previo a la primera.
 - R_RevertirSolo: sin confirmar, a los 120 s se revierte solo (espera real) y una nueva ejecución vuelve a armar.
+- S_ReinicioSinConfirmar: un reinicio con cambios sin confirmar los deshace al arrancar, sin esperar 120 s.
+- T_ReinicioConfirmado: tras --confirmar, un reinicio lo conserva todo.
 - U_Uso: código 2 sin tocar nada.
+
+Los reinicios se simulan con `docker restart -t 0` (como un corte de luz: systemd vuelve a arrancar como PID 1 con el
+mismo disco y un /run vacío) y la red de prueba se rehace después.
 
 VANAHEIM_SIN_DOCKER=1 las omite con un skip explícito. Sin Docker, y sin esa variable, FALLAN. La primera vez
 necesita red (apt para la imagen; crates.io para compilar). La suite tarda unos minutos: R espera de verdad la
@@ -67,7 +75,7 @@ def sondas_reglas(c):
         ("lo-9471", "tcp", "", "127.0.0.1", 9471),
         ("salida", "tcp", "", A.IP_FUERA, A.PUERTO_FUERA),
         ("ssh-jalcala", "ssh", "lan", A.PI, "jalcala"),
-    ])
+    ] + list(A.SONDAS_MDNS))
 
 
 #: Lo que tiene que dar cada sonda con el cortafuegos puesto (contrato punto 6).
@@ -293,6 +301,7 @@ class C_Confirmar(A.CasoT005):
     @classmethod
     def escenario(cls):
         c = cls.nuevo(red_conf=A.RED_VALIDA, control=True)
+        cls.e0 = c.estado()
         cls.paso(c.instalador(PREPARAR), "el primer --preparar")
         cls.rc1 = c.instalador(CONFIRMAR)
         cls.e1 = c.estado()
@@ -317,6 +326,10 @@ class C_Confirmar(A.CasoT005):
         self.assertTrue(A.contenido(self.e1, A.DROPIN_SSHD) is not None and self.e1["tabla"],
                         "contrato: --confirmar deja los cambios (el drop-in y la tabla siguen)")
 
+    def test_c03_sin_rastro_tras_confirmar(self):
+        self.exigir_sin_rastro(self.e0, self.e1, True, "tras --confirmar")
+        self.exigir_sin_rastro(self.e0, self.e2, True, "tras otro --preparar sin cambios")
+
     def test_c02_confirmar_sin_pendiente(self):
         self.exigir_rc(self.rc3, A.RC_OK, "--preparar --confirmar sin nada pendiente")
         self.exigir_igual(self.s2, self.s3, "--confirmar sin nada pendiente")
@@ -332,11 +345,18 @@ class C_Confirmar(A.CasoT005):
         self.exigir_desarmado(self.e2, "una ejecución sin cambios en sshd ni nftables no arma ningún temporizador")
 
     def test_f01_reglas_efectivas(self):
-        malas = {k: v for k, v in self.sondas.items() if REGLAS_ESPERADAS[k] != v}
+        malas = {k: self.sondas[k] for k in REGLAS_ESPERADAS if REGLAS_ESPERADAS[k] != self.sondas[k]}
         self.assertEqual(malas, {}, "contrato punto 6, con conexiones reales (True = conecta): desde la LAN %s solo "
                                     "el 22; desde Prometheus %s también 9471-9476 (no el 9477); desde fuera nada salvo "
                                     "ICMP/ICMPv6; ssh por IPv6 no (la LAN es IPv4); lo y respuestas a la salida sí. "
                                     "Distintas: %r; todas: %r" % (A.LAN, A.PROMETHEUS, malas, self.sondas))
+
+    def test_f02_mdns_solo_desde_la_lan(self):
+        malas = {k: self.sondas[k] for k in A.MDNS_ESPERADAS if A.MDNS_ESPERADAS[k] != self.sondas[k]}
+        self.assertEqual(malas, {}, "CP-2.1 (2026-12-26), con datagramas UDP reales al puerto %d (True = la escucha del "
+                                    "Pi lo recibió): desde la LAN %s llega, unicast y al grupo multicast %s; desde fuera "
+                                    "(%s) no llega ni unicast ni multicast. Distintas: %r"
+                         % (A.MDNS_PUERTO, A.LAN, A.MDNS_GRUPO, A.IP_FUERA, malas))
 
     def test_p01_cortafuegos_nft_reemplaza_la_tabla(self):
         self.assertEqual(self.e4["tabla"], self.e2["tabla"], "contrato punto 6: nft -f %s reemplaza la tabla de forma "
@@ -409,6 +429,9 @@ class M_RevertirAMano(A.CasoT005):
     def test_m05_no_deshace_lo_demas(self):
         self.exigir_no_revertido(self.e1, "--revertir a mano")
 
+    def test_m06_sin_rastro_tras_revertir(self):
+        self.exigir_sin_rastro(self.e0, self.e1, False, "tras --revertir a mano")
+
 
 # --------------------------------------------------------------------------------------------- N
 
@@ -477,6 +500,11 @@ class O_CambiosDeRed(A.CasoT005):
         c.sh(A._fichero(A.RED_CONF, A.red(A.PROMETHEUS_3)))
         cls.rh = c.instalador(PREPARAR)
         cls.eh = c.estado()
+        # Dos ejecuciones sin confirmar (.11 y .12) sobre la tabla confirmada (.10): se vuelve a la confirmada.
+        cls.ri = c.instalador(REVERTIR)
+        cls.ei = c.estado()
+        c.sh("systemctl restart %s" % A.UNIDAD_CORTAFUEGOS)
+        cls.ej = c.estado()
 
     def test_o01_solo_nftables_arma(self):
         self.exigir_rc(self.rb, A.RC_OK, "--preparar al llegar red.conf")
@@ -492,7 +520,8 @@ class O_CambiosDeRed(A.CasoT005):
         self.assertEqual(self.ec["unidades"].get(A.UNIDAD_CORTAFUEGOS, {}).get("LoadState"), "not-found",
                          "contrato: %s desaparece si no existía" % A.UNIDAD_CORTAFUEGOS)
         self.assertEqual(self.ec["ficheros"].get(A.DROPIN_SSHD), self.ea["ficheros"].get(A.DROPIN_SSHD),
-                         "contrato: --revertir deja sshd como antes de ESA ejecución (que no lo cambió)")
+                         "contrato: --revertir deja sshd como en el último estado confirmado (esa ejecución no lo "
+                         "cambió)")
         self.assertEqual({k: self.ec["sshd"].get(k) for k in A.SSHD_T}, A.SSHD_T, "sshd -T sigue con lo confirmado")
         self.exigir_desarmado(self.ec, "tras --revertir")
 
@@ -516,6 +545,16 @@ class O_CambiosDeRed(A.CasoT005):
     def test_o06_a_lo_sumo_un_temporizador(self):
         self.exigir_rc(self.rh, A.RC_OK, "segundo --preparar con cambios sin confirmar el primero")
         self.exigir_armado(self.eh, "contrato: a lo sumo hay un temporizador, aunque haya dos ejecuciones sin confirmar")
+
+    def test_o07_dos_sin_confirmar_vuelve_a_lo_confirmado(self):
+        self.exigir_rc(self.ri, A.RC_OK, "--preparar --revertir tras dos ejecuciones sin confirmar")
+        self.assertEqual((self.ei["tabla"], A.texto(self.ei, A.CORTAFUEGOS)), (self.ed["tabla"], A.texto(self.ed, A.CORTAFUEGOS)),
+                         "CP-2.1 (2026-12-26): con dos ejecuciones sin confirmar (Prometheus %s y luego %s), --revertir "
+                         "vuelve al último estado confirmado (%s), no al intermedio: la tabla y %s"
+                         % (A.PROMETHEUS_2, A.PROMETHEUS_3, A.PROMETHEUS, A.CORTAFUEGOS))
+        self.assertEqual(self.ej["tabla"], self.ed["tabla"], "CP-2.1: y %s vuelve a cargar la tabla confirmada"
+                         % A.UNIDAD_CORTAFUEGOS)
+        self.exigir_desarmado(self.ei, "tras --revertir")
 
 
 # --------------------------------------------------------------------------------------------- P y U
@@ -663,10 +702,188 @@ class R_RevertirSolo(A.CasoT005):
         self.exigir_no_revertido(self.e2, "la reversión automática")
         self.exigir_desarmado(self.e2, "tras la reversión automática")
 
+    def test_r08_sin_rastro_tras_la_reversion(self):
+        self.exigir_sin_rastro(self.e0, self.e2, False, "tras la reversión automática")
+
     def test_r07_nueva_ejecucion_vuelve_a_armar(self):
         self.exigir_rc(self.r3, A.RC_OK, "--preparar después de una reversión automática")
         self.exigir_armado(self.e3, "--preparar después de una reversión automática")
         self.assertTrue(self.e3["tabla"], "--preparar después de una reversión vuelve a crear la tabla")
+
+
+# --------------------------------------------------------------------------------------------- Q
+
+
+class Q_DosEjecuciones(A.CasoT005):
+    """CP-2.1 (2026-12-26): dos ejecuciones con cambios sin confirmar (la segunda cambia la IP de Prometheus), una
+    tercera sin cambios y --revertir. Parte de un drop-in de sshd previo y sin tabla."""
+
+    @classmethod
+    def escenario(cls):
+        c = cls.nuevo(red_conf=A.red(), dropin_previo=True)
+        cls.e0 = c.estado()
+        cls.r1 = c.instalador(PREPARAR)
+        cls.e1 = c.estado()
+        cls.paso(cls.r1, "el primer --preparar")
+        A.time.sleep(A.PAUSA_DOS_EJECUCIONES)
+        c.sh(A._fichero(A.RED_CONF, A.red(A.PROMETHEUS_2)))
+        cls.r2 = c.instalador(PREPARAR)
+        cls.e2 = c.estado()
+        cls.paso(cls.r2, "el segundo --preparar, con otra IP de Prometheus")
+        A.time.sleep(A.PAUSA_SIN_CAMBIOS)
+        cls.r3 = c.instalador(PREPARAR)
+        cls.e3 = c.estado()
+        cls.r4 = c.instalador(REVERTIR)
+        cls.e4 = c.estado()
+        cls.ssh = c.sondas([("root", "ssh", "lan", A.PI, "root"), ("fuera-22", "tcp", "fuera", A.PI, 22)])
+
+    def proximo(self, e, que):
+        a = A.armados(e)
+        self.assertEqual(len(a), 1, "%s: tiene que haber exactamente un temporizador armado: %r" % (que, e["temporizadores"]))
+        self.assertIsNotNone(a[0]["Proximo"], "%s: no se pudo leer NextElapseUSecMonotonic del temporizador: %r"
+                             % (que, a[0]))
+        return a[0]["Proximo"] / 1e6
+
+    def test_q01_un_solo_temporizador(self):
+        self.exigir_rc(self.r2, A.RC_OK, "segundo --preparar con cambios sin confirmar")
+        self.exigir_armado(self.e2, "dos ejecuciones con cambios sin confirmar")
+        self.exigir_pide_confirmar(self.r2, "el segundo --preparar cambió nftables")
+
+    def test_q02_la_segunda_vuelve_a_contar_120_s(self):
+        n1, n2 = self.proximo(self.e1, "tras el primero"), self.proximo(self.e2, "tras el segundo")
+        hueco = self.r2.inicio - self.r1.inicio
+        self.assertTrue(hueco - A.TOLERANCIA_REARME <= n2 - n1 <= hueco + A.TOLERANCIA_REARME,
+                        "CP-2.1, decisión del evaluador (la lectura más segura): una segunda ejecución con cambios "
+                        "vuelve a contar los %d s desde ella; entre las dos ejecuciones pasaron %.1f s y el disparo se "
+                        "movió %.1f s" % (A.PLAZO_REVERSION, hueco, n2 - n1))
+
+    def test_q03_sin_cambios_ni_desarma_ni_aplaza(self):
+        self.exigir_rc(self.r3, A.RC_OK, "tercer --preparar, sin cambios, con algo pendiente")
+        n2, n3 = self.proximo(self.e2, "tras el segundo"), self.proximo(self.e3, "tras el tercero, sin cambios")
+        self.assertLessEqual(abs(n3 - n2), 2, "CP-2.1: una ejecución sin cambios no desarma la reversión ni la aplaza "
+                                              "(decisión del evaluador); tras %d s de pausa, el disparo se movió %.1f s"
+                              % (A.PAUSA_SIN_CAMBIOS, n3 - n2))
+
+    def test_q04_revertir_vuelve_al_ultimo_estado_confirmado(self):
+        self.exigir_rc(self.r4, A.RC_OK, "--preparar --revertir tras dos ejecuciones sin confirmar")
+        f0, f4 = self.e0["ficheros"].get(A.DROPIN_SSHD), self.e4["ficheros"].get(A.DROPIN_SSHD)
+        malos = []
+        if f4 is None or (f4["datos"], f4["modo"]) != (f0["datos"], f0["modo"]):
+            malos.append("el drop-in no vuelve al previo: %r" % (f4,))
+        if self.e4["sshd"] != self.e0["sshd"]:
+            malos.append("sshd -T: %r" % self.e4["sshd"])
+        if self.e4["tabla"] is not None:
+            malos.append("queda la tabla inet vanaheim (la de la primera o la segunda ejecución):\n%s" % self.e4["tabla"])
+        if A.contenido(self.e4, A.CORTAFUEGOS) is not None:
+            malos.append("queda %s" % A.CORTAFUEGOS)
+        if self.e4["unidades"].get(A.UNIDAD_CORTAFUEGOS, {}).get("LoadState") != "not-found":
+            malos.append("queda %s" % A.UNIDAD_CORTAFUEGOS)
+        if not (self.ssh["root"] and self.ssh["fuera-22"]):
+            malos.append("root no vuelve a entrar o el 22 sigue cerrado desde fuera: %r" % self.ssh)
+        self.assertEqual(malos, [], "CP-2.1 (2026-12-26): con dos ejecuciones sin confirmar, la reversión vuelve al "
+                                    "estado previo a la primera (el último confirmado), no al intermedio")
+        self.exigir_desarmado(self.e4, "tras --revertir")
+
+    def test_q05_sin_rastro_tras_revertir(self):
+        self.exigir_sin_rastro(self.e0, self.e4, False, "tras --revertir de dos ejecuciones")
+
+
+# --------------------------------------------------------------------------------------------- S y T
+
+
+class S_ReinicioSinConfirmar(A.CasoT005):
+    """CP-2.1 (2026-12-26): el Pi se reinicia (como un corte de luz) con cambios de sshd y nftables sin confirmar; el
+    arranque los deshace como --revertir, sin esperar 120 s. Parte de un drop-in de sshd previo y sin tabla."""
+
+    @classmethod
+    def escenario(cls):
+        c = cls.nuevo(red_conf=A.RED_VALIDA, dropin_previo=True, control=True)
+        cls.e0 = c.estado()
+        cls.r = c.instalador(PREPARAR)
+        cls.e1 = c.estado()
+        cls.paso(cls.r, "--preparar")
+        if len(A.armados(cls.e1)) != 1 or not cls.e1["tabla"]:
+            raise RuntimeError("--preparar tenía que dejar los cambios pendientes y el temporizador armado antes del "
+                               "reinicio (a12): %r" % cls.e1["temporizadores"])
+        c.reiniciar()
+        cls.e2 = c.estado()
+        cls.ssh = c.sondas([("root", "ssh", "lan", A.PI, "root"), ("jalcala", "ssh", "lan", A.PI, "jalcala"),
+                            ("fuera-22", "tcp", "fuera", A.PI, 22)])
+        cls.s2 = c.instantanea()
+        cls.rc_ = c.instalador(CONFIRMAR)
+        cls.s3 = c.instantanea()
+
+    def test_s01_sshd_como_antes(self):
+        f0, f2 = self.e0["ficheros"].get(A.DROPIN_SSHD), self.e2["ficheros"].get(A.DROPIN_SSHD)
+        self.assertTrue(f2 is not None and (f2["datos"], f2["modo"]) == (f0["datos"], f0["modo"]),
+                        "CP-2.1: tras un reinicio sin confirmar, el drop-in vuelve a su estado anterior (contenido y "
+                        "modo): antes %r, después %r" % (f0, f2))
+        self.assertEqual(self.e2["sshd"], self.e0["sshd"], "CP-2.1: sshd -T como antes")
+        self.assertTrue(self.ssh["root"], "CP-2.1: root vuelve a entrar por ssh con su llave, como al principio")
+
+    def test_s02_nftables_como_antes(self):
+        self.assertIsNone(self.e2["tabla"], "CP-2.1: tras un reinicio sin confirmar, la tabla inet vanaheim no está (no "
+                                            "existía antes); %s la habría cargado al arrancar:\n%s"
+                          % (A.UNIDAD_CORTAFUEGOS, self.e2["tabla"]))
+        self.assertIsNone(A.contenido(self.e2, A.CORTAFUEGOS), "CP-2.1: %s vuelve a no existir" % A.CORTAFUEGOS)
+        self.assertEqual(self.e2["unidades"].get(A.UNIDAD_CORTAFUEGOS, {}).get("LoadState"), "not-found",
+                         "CP-2.1: %s vuelve a no existir: %r" % (A.UNIDAD_CORTAFUEGOS,
+                                                                 self.e2["unidades"].get(A.UNIDAD_CORTAFUEGOS)))
+        self.assertTrue(self.ssh["fuera-22"], "sin la tabla, el 22 vuelve a estar abierto desde fuera")
+
+    def test_s03_nada_pendiente(self):
+        self.exigir_desarmado(self.e2, "tras un reinicio sin confirmar")
+        self.exigir_sin_rastro(self.e0, self.e2, False, "tras la reversión al arrancar")
+        self.exigir_rc(self.rc_, A.RC_OK, "--preparar --confirmar tras la reversión al arrancar")
+        self.exigir_igual(self.s2, self.s3, "CP-2.1: tras la reversión al arrancar no queda nada pendiente: "
+                                            "--confirmar no tiene nada que hacer")
+
+    def test_s04_arranque_limpio(self):
+        self.exigir_arranque_limpio(self.e0, self.e2, "reinicio con cambios sin confirmar")
+        self.assertTrue(self.ssh["jalcala"], "CP-2.1: la reversión no impide que arranque ssh (jalcala entra)")
+
+    def test_s05_no_deshace_lo_demas(self):
+        self.exigir_no_revertido(self.e2, "la reversión al arrancar")
+
+
+class T_ReinicioConfirmado(A.CasoT005):
+    """CP-2.1 (2026-12-26): tras --confirmar, un reinicio (como un corte de luz) lo conserva todo: el drop-in y la
+    tabla, que carga vanaheim-cortafuegos.service al arrancar."""
+
+    @classmethod
+    def escenario(cls):
+        c = cls.nuevo(red_conf=A.RED_VALIDA, control=True)
+        cls.e0 = c.estado()
+        cls.paso(c.instalador(PREPARAR), "--preparar")
+        cls.paso(c.instalador(CONFIRMAR), "--preparar --confirmar")
+        cls.e1 = c.estado()
+        c.reiniciar()
+        cls.e2 = c.estado()
+        cls.sondas = c.sondas([("root", "ssh", "lan", A.PI, "root"), ("jalcala", "ssh", "lan", A.PI, "jalcala"),
+                               ("lan-22", "tcp", "lan", A.PI, 22), ("fuera-22", "tcp", "fuera", A.PI, 22),
+                               ("prom-9471", "tcp", "prom", A.PI, 9471)] + list(A.SONDAS_MDNS))
+
+    def test_t01_sshd_se_conserva(self):
+        self.assertEqual(A.contenido(self.e2, A.DROPIN_SSHD), A.contenido(self.e1, A.DROPIN_SSHD),
+                         "CP-2.1: tras --confirmar y un reinicio, el drop-in sigue puesto")
+        self.assertEqual({k: self.e2["sshd"].get(k) for k in A.SSHD_T}, A.SSHD_T, "sshd -T sigue con lo confirmado")
+        self.assertEqual((self.sondas["root"], self.sondas["jalcala"]), (False, True),
+                         "tras el reinicio root sigue sin entrar por ssh y jalcala entra: %r" % self.sondas)
+
+    def test_t02_la_tabla_vuelve_al_arrancar(self):
+        self.assertEqual(self.e2["tabla"], self.e1["tabla"], "CP-2.1: tras --confirmar y un reinicio, %s carga la "
+                                                              "tabla confirmada" % A.UNIDAD_CORTAFUEGOS)
+        self.assertEqual(self.e2["unidades"].get(A.UNIDAD_CORTAFUEGOS, {}).get("UnitFileState"), "enabled",
+                         "%s sigue habilitada" % A.UNIDAD_CORTAFUEGOS)
+        esperadas = dict({"lan-22": True, "fuera-22": False, "prom-9471": True}, **A.MDNS_ESPERADAS)
+        malas = {k: self.sondas[k] for k in esperadas if esperadas[k] != self.sondas[k]}
+        self.assertEqual(malas, {}, "tras el reinicio las reglas siguen en vigor (también mDNS solo desde la LAN): %r"
+                         % malas)
+
+    def test_t03_arranque_limpio_y_nada_pendiente(self):
+        self.exigir_arranque_limpio(self.e0, self.e2, "reinicio tras --confirmar")
+        self.exigir_desarmado(self.e2, "reinicio tras --confirmar")
+        self.exigir_sin_rastro(self.e0, self.e2, True, "reinicio tras --confirmar")
 
 
 if __name__ == "__main__":

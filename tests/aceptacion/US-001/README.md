@@ -428,8 +428,10 @@ nftables, watchdog y journald), con reversión automática de sshd y nftables. C
 
 Las escribió un agente evaluador independiente a partir del contrato de T-005 (X1 confirmada por Jeremi el
 2026-12-26, plan 0.2.7), de su ampliación con los hechos del Pi leídos por ssh ese mismo día, de ADR-0003 y del threat
-model, antes de que existiera ninguna implementación. **El implementador no las edita.** Si un oráculo está mal, lo
-cambia el responsable en CP-2.1.
+model, antes de que existiera ninguna implementación. Jeremi las validó en CP-2.1 (2026-12-26) y añadió tres puntos al
+contrato, con sus pruebas: la reversión al arrancar (S y T), mDNS solo desde la LAN (f02, t02, d07) y la vuelta al
+último estado confirmado con varias ejecuciones sin confirmar (o07 y Q). **El implementador no las edita.** Si un
+oráculo está mal, lo cambia el responsable.
 
 ## Cómo se ejecutan
 
@@ -458,11 +460,11 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
   entorno (e04); sin `flush ruleset` en el código ni en `deploy/` (e05, comentarios aparte); programas por ruta
   absoluta (e06); sin IP privadas, MAC ni direcciones fuera de RFC 5737 en `preparar/` y `deploy/` (e07); cada uno de
   `deploy/{nftables,sshd,journald,sysctl,watchdog}/` entra en el binario con `include_str!` (e08); y lo que lleva cada
-  uno (d01 a d06, abajo).
+  uno (d01 a d07, abajo).
 - **Nivel 2:** compila con `cargo build --release --locked --bin vanaheim-instalar` en `rust:1-bookworm` sobre una
   copia del árbol. Lo ejecuta como root, **con el PATH de una sesión normal** (`/usr/local/bin:/usr/bin:/bin`, sin
   `/usr/sbin`), en contenedores `debian:bookworm` con systemd 252 como PID 1 (imagen `vanaheim-t005-systemd:<hash>`,
-  con openssh-server, nftables, netbase, iproute2, netcat-openbsd e iputils-ping). Cada escenario usa contenedores
+  con openssh-server, nftables, netbase, iproute2, netcat-openbsd, iputils-ping y socat). Cada escenario usa contenedores
   nuevos que hacen de Pi:
   - jalcala (uid 1000) y scpserver (uid 1001, grupo `users`), las dos con contraseña, y root también con contraseña
     (con `*` en B);
@@ -477,20 +479,31 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
   - `kernel.sysrq` = 502;
   - una tabla ajena `table ip ajena` (con un set);
   - una red de prueba con espacios de nombres: el Pi es 192.0.2.1 y 2001:db8::1, la LAN 192.0.2.20, Prometheus
-    192.0.2.10 y un equipo de fuera 203.0.113.20. En el Pi escuchan los puertos 9471, 9476 y 9477, y fuera el 8080.
+    192.0.2.10 y un equipo de fuera 203.0.113.20. En el Pi escuchan los puertos TCP 9471, 9476 y 9477, y fuera el
+    8080. En el Pi también escucha el UDP 5353 un socat unido al grupo multicast de mDNS 224.0.0.251 en el puente,
+    como haría avahi: sin unirse al grupo, el núcleo descarta el multicast antes de la cadena input.
 
-  Las reglas se prueban con conexiones reales (`nc -z`, ping, ping6 y ssh). Antes de medir se comprueba que esa red
-  funciona sin cortafuegos, para que un «no conecta» signifique algo. Escenarios (ver el docstring del fichero):
-  A (aplicar), B (`/boot` sin `firmware`), C (confirmar, idempotencia, reglas y persistencia), G (reiniciar),
-  M (`--revertir` a mano), N (sin `red.conf`), O (cambios de red), P (código 8), R (reversión automática con espera
-  real) y U (código 2). La suite tarda unos 4 minutos con las imágenes ya construidas (la primera vez, más por apt y crates.io). R espera de verdad los 120 s.
+  Las reglas se prueban con conexiones reales (`nc -z`, ping, ping6, ssh y datagramas UDP con una marca única, que
+  cuentan si la escucha del Pi los recibió). Antes de medir se comprueba que esa red funciona sin cortafuegos, para que
+  un «no conecta» signifique algo. Escenarios (ver el docstring del fichero): A (aplicar), B (`/boot` sin `firmware`),
+  C (confirmar, idempotencia, reglas y persistencia), G (reiniciar), M (`--revertir` a mano), N (sin `red.conf`),
+  O (cambios de red), P (código 8), Q (dos ejecuciones sin confirmar), R (reversión automática con espera real),
+  S (reinicio sin confirmar), T (reinicio tras confirmar) y U (código 2).
+- **Reinicios** (S y T): `docker restart -t 0` mata systemd sin apagado ordenado, como un corte de luz, y lo vuelve a
+  arrancar como PID 1 con el mismo disco. La prueba comprueba que `/run` (un tmpfs) se vació de verdad, como en un
+  arranque real: si no, se para con un error de entorno, porque un estado guardado en `/run` sobreviviría. Espera a
+  que systemd termine de arrancar y rehace la red de prueba, que no sobrevive: espacios de nombres, puente, tablas
+  nft (la ajena también) y escuchas transitorias.
+- La suite tarda unos 5 minutos con las imágenes ya construidas (la primera vez, más por apt y crates.io). R espera de
+  verdad los 120 s, y Q hace una pausa de 20 s entre dos ejecuciones y otra de 10 s antes de la tercera.
 - **Efecto fuera del contenedor:** `kernel.sysrq` no tiene espacio de nombres. Cada contenedor lo pone a 502 y, al
   destruirse, devuelve el valor que tenía el núcleo de Docker antes de la primera prueba.
 
-## Contrato de T-005 tal como lo prueban estas pruebas (lo valida Jeremi en CP-2.1)
+## Contrato de T-005 tal como lo prueban estas pruebas (validado en CP-2.1, Jeremi, 2026-12-26)
 
 Esto es lo único que necesita leer quien implementa. Cada punto lo comprueba al menos una prueba; entre paréntesis,
-cuál. Lo marcado **(evaluador)** es una lectura del evaluador donde el contrato no llega.
+cuál. Lo marcado **(evaluador)** era una lectura del evaluador donde el contrato no llegaba; Jeremi las validó todas en
+CP-2.1. Lo marcado **(CP-2.1)** lo añadió Jeremi ahí.
 
 ### Interfaz y códigos
 
@@ -598,7 +611,7 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
      - la tabla `ip ajena` queda idéntica, handles incluidos;
      - `nftables.service` sigue deshabilitada e inactiva, y `/etc/nftables.conf` no se toca (ampliación del
        2026-12-26).
-   - **Reglas efectivas, con conexiones reales** (f01):
+   - **Reglas efectivas, con conexiones reales** (f01; mDNS en f02 y t02):
 
      | Desde | Conecta | No conecta |
      |---|---|---|
@@ -607,9 +620,14 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
      | Fuera 203.0.113.20 | ping y ping6 | 22, 9471, 22 por IPv6 |
      | LAN por IPv6 | — | 22 (la LAN de `red.conf` es IPv4) |
      | El Pi, por `lo` | 127.0.0.1:9471 | — |
+     | LAN y Prometheus, UDP 5353 (mDNS) | al Pi (unicast) y al grupo 224.0.0.251 | — |
+     | Fuera, UDP 5353 | — | ni al Pi ni al grupo 224.0.0.251 |
 
      Las respuestas a una conexión que sale del Pi hacia fuera:8080 vuelven: la salida no se filtra y `established`
      se acepta.
+   - **mDNS (CP-2.1):** la cadena `input` acepta además `udp dport 5353` solo con origen en la `lan` de `red.conf`,
+     también hacia el grupo multicast 224.0.0.251. Desde fuera de la LAN se descarta. ADR-0003 conserva avahi para
+     `nodepi.local`. Una regla que solo deje pasar el unicast (`meta pkttype host`, `fib daddr type local`) no basta.
    - **Persistencia:**
      - `/etc/vanaheim/cortafuegos.nft` existe, contiene la LAN y la IP de Prometheus de `red.conf`, no tiene
        `flush ruleset` (comentarios aparte) y `nft -c -f` lo acepta;
@@ -636,7 +654,7 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
   ficheros **(evaluador)**.
 - Una segunda ejecución sin cambios no crea copias nuevas: está en la instantánea de i02.
 
-### Reversión automática (A, C, M, N, O, R)
+### Reversión automática (A, C, M, N, O, Q, R, S, T)
 
 - Una ejecución que cambia sshd **o** nftables arma exactamente un temporizador de systemd en espera
   (`active/waiting`). Su servicio lanza `vanaheim-instalar --preparar --revertir`; se busca en su `ExecStart`.
@@ -652,23 +670,57 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
 - **`--confirmar`** (c01, c02):
   - termina con 0, desarma el temporizador y deja el drop-in y la tabla;
   - sin nada pendiente, termina con 0 y no cambia nada.
-- **`--revertir`** (m01 a m05, o02, o04, o05, r04 a r06):
-  - deja sshd y nftables como antes de **esa** ejecución:
+- **`--revertir`** (m01 a m05, o02, o04, o05, o07, q04, r04 a r06):
+  - deja sshd y nftables como en el **último estado confirmado**, es decir, como antes de la primera ejecución sin
+    confirmar, aunque después haya habido otras **(CP-2.1)**:
     - el drop-in vuelve con su contenido y modo, o desaparece si no existía;
     - `sshd -T` vuelve a ser el de antes, y root vuelve a entrar con ssh real (recarga de sshd);
     - la tabla vuelve a su listado anterior, o desaparece;
     - `vanaheim-cortafuegos.service` vuelve a su estado (habilitada), o desaparece (`not-found`);
   - tras revertir un cambio de la IP de Prometheus, reiniciar la unidad carga la tabla **anterior**, no la que no se
     confirmó: `cortafuegos.nft` también vuelve (o05) **(evaluador)**;
-  - si esa ejecución no tocó sshd, el drop-in sigue igual (o02);
+  - si ninguna ejecución sin confirmar tocó sshd, el drop-in sigue igual (o02);
+  - con dos ejecuciones sin confirmar (la tabla confirmada con Prometheus en .10, y luego .11 y .12), vuelve la tabla
+    de .10 y su `cortafuegos.nft`, no la intermedia; también tras reiniciar la unidad (o07). Desde un estado sin
+    tabla ni drop-in propio, vuelven el drop-in previo y la ausencia de tabla, unidad y `cortafuegos.nft` (q04);
   - no deshace cuentas, servicios, `ctrl-alt-del.target`, arranque, sysctl (`kernel.sysrq` sigue en 0), watchdog ni
     journald;
   - no queda ningún temporizador armado.
 - **Sin confirmar** (r03), la reversión ocurre sola entre 110 y 150 s después de empezar la orden. Se sondea cada 3 s.
   Después, otro `--preparar` vuelve a aplicar y a armar el temporizador (r07). Un temporizador ya disparado no puede
   impedirlo.
-- **A lo sumo un temporizador** (o06): dos ejecuciones con cambios seguidas, sin confirmar, dejan uno armado.
-- Una ejecución sin cambios en sshd ni nftables no arma ninguno (i03).
+- **A lo sumo un temporizador** (o06, q01): dos ejecuciones con cambios seguidas, sin confirmar, dejan uno armado.
+- **La segunda ejecución con cambios vuelve a contar los 120 s** desde ella (q02) **(evaluador, CP-2.1)**. Es la
+  lectura más segura: cada cambio tiene su ventana entera para comprobarlo desde una sesión ssh nueva, y nunca pasan
+  más de 120 s desde el último cambio sin confirmar. Se mide con `NextElapseUSecMonotonic` del temporizador: entre
+  las dos ejecuciones hay 20 s, y el disparo se tiene que mover lo mismo (±5 s).
+- **Una ejecución sin cambios, con algo pendiente, no desarma la reversión ni la aplaza** (q03): lanzada 10 s después
+  de la anterior, el disparo no se mueve más de 2 s **(CP-2.1; lo de no aplazar es del evaluador)**.
+- Una ejecución sin cambios en sshd ni nftables, sin nada pendiente, no arma ninguno (i03).
+- **Reinicio sin confirmar (CP-2.1)** (s01 a s05). El temporizador es transitorio y se pierde al reiniciar. Si el Pi
+  se reinicia con cambios de sshd o nftables sin confirmar, también tras un corte de luz, el arranque los deshace igual
+  que `--revertir`, sin esperar 120 s. Al terminar el arranque:
+  - el drop-in y `sshd -T` están como antes, y root vuelve a entrar por ssh con su llave;
+  - no está la tabla (aunque `vanaheim-cortafuegos.service` la habría cargado al arrancar), ni `cortafuegos.nft`, ni
+    la unidad (`not-found`), y el 22 vuelve a estar abierto desde fuera;
+  - no queda ningún temporizador, ni rastro del mecanismo en `/etc/systemd`, ni nada pendiente: `--confirmar`
+    termina con 0 y la instantánea no cambia;
+  - ninguna unidad queda en `failed` que no lo estuviera antes, `ssh.service` está `active` y jalcala entra;
+  - no deshace lo demás (cuentas, servicios, arranque, sysctl, watchdog, journald).
+
+  El estado pendiente tiene que sobrevivir al reinicio: guardarlo en `/run` no sirve (se vacía al arrancar).
+- **Reinicio tras confirmar (CP-2.1)** (t01 a t03): se conserva todo. Sigue el drop-in (root no entra, jalcala sí),
+  `vanaheim-cortafuegos.service` carga la tabla confirmada (idéntica) y sigue habilitada, y las reglas siguen en
+  vigor (22 desde la LAN sí y desde fuera no, 9471 desde Prometheus, mDNS solo desde la LAN). No hay temporizador,
+  ni unidades en `failed` nuevas, ni rastro del mecanismo.
+- **Sin rastro (CP-2.1)** (c03, m06, q05, r08, s03, t03). El mecanismo es libre: por ejemplo, una unidad persistente
+  habilitada mientras haya algo pendiente. Sin nada pendiente, tras `--confirmar` o `--revertir` (a mano, por el
+  temporizador o al arrancar), no queda en `/etc/systemd` nada nuevo salvo:
+  - las máscaras de los cinco servicios y de `ctrl-alt-del.target`;
+  - `system.conf.d/vanaheim-watchdog.conf` y `journald.conf.d/vanaheim.conf`, con sus directorios;
+  - si sigue el cortafuegos, `vanaheim-cortafuegos.service` y su enlace de habilitación.
+
+  El mecanismo tampoco puede romper la idempotencia (i02) ni la comparación de «como antes».
 
 ### Idempotencia (i01 a i03)
 
@@ -679,7 +731,7 @@ fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-c
 - no reemplaza la tabla si no cambia; se compara sin handles ni contadores;
 - no arma ningún temporizador.
 
-### `deploy/` (d01 a d06)
+### `deploy/` (d01 a d07)
 
 - `deploy/sshd/`: un fichero con `PermitRootLogin no` y `AllowUsers jalcala`.
 - `deploy/journald/`: `[Journal]` `Storage=persistent` y `SystemMaxUse=64M`.
@@ -689,47 +741,51 @@ fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-c
   - `table inet vanaheim` y `chain input` con `type filter hook input priority filter` (o `0`) y `policy drop`;
   - `iif lo accept` y `ct state established,related accept`;
   - ICMP e ICMPv6 (`icmpv6`, `ipv6-icmp` o `58`);
-  - `tcp dport 22 accept` y `tcp dport 9471-9476 accept`.
+  - `tcp dport 22 accept` y `tcp dport 9471-9476 accept`;
+  - `udp dport 5353` con `accept`, siempre con un origen `ip saddr` (la `lan`), nunca sin él (d07, CP-2.1).
 
   Y la plantilla de `red.conf` (un fichero `red.conf*`), con solo `lan` y `prometheus` en RFC 5737.
+- En `preparar/` y `deploy/` se admite además la dirección de protocolo 224.0.0.251, el grupo de mDNS (e07, CP-2.1).
 
-## Preguntas abiertas para CP-2.1
+## Decidido en CP-2.1 (Jeremi, 2026-12-26)
 
-Las pruebas aplican la lectura más estricta razonable, marcada arriba como **(evaluador)**:
+Jeremi validó las 68 pruebas tal cual. Las preguntas que no contestó expresamente quedan validadas con la lectura del
+evaluador.
 
-1. **Copias de los ficheros de cuentas.** Se exige la copia previa de `/etc/passwd`, `/etc/shadow`, `/etc/group`,
-   `/etc/gshadow`, `/etc/subuid` y `/etc/subgid` cuando `userdel` o `passwd -l` los cambian.
-2. **«Nunca dentro de un `*.d`».** Se lee como «ninguna copia ni temporal en los `*.d` de `/etc` y `/boot`». Una copia
-   en `/root/respaldos-config/etc/ssh/sshd_config.d/...` se admite: ningún daemon lee ese árbol.
-3. **Qué es «sin tocar nada» e «idéntico».** Incluye:
-   - las fechas de los directorios: las comprobaciones se hacen fuera de `/etc`;
+1. **Copias de los ficheros de cuentas:** validado. Se exige la copia previa de `/etc/passwd`, `/etc/shadow`,
+   `/etc/group`, `/etc/gshadow`, `/etc/subuid` y `/etc/subgid` cuando `userdel` o `passwd -l` los cambian.
+2. **«Nunca dentro de un `*.d`»:** validado. Ninguna copia ni temporal en los `*.d` de `/etc` y `/boot`. Una copia en
+   `/root/respaldos-config/etc/ssh/sshd_config.d/...` se admite.
+3. **«Sin tocar nada» e «idéntico»:** validado. Incluyen:
+   - las fechas de los directorios;
    - la de `/etc/shadow`: nada de `passwd -l` sobre una cuenta ya bloqueada;
-   - el InvocationID de journald: no se reinicia sin cambios.
+   - el InvocationID de journald.
 
    La tabla nft se compara sin handles ni contadores.
-4. **Drop-ins byte a byte.** Los instalados (sshd, sysctl, watchdog y journald) son byte a byte los ficheros de
-   `deploy/`, porque van con `include_str!`.
-5. **`--revertir` y `cortafuegos.nft`.** También restaura `cortafuegos.nft`: si no, el siguiente arranque cargaría las
-   reglas no confirmadas.
-6. **Dos ejecuciones sin confirmar.** Solo se exige un temporizador. A qué estado vuelve `--revertir` en ese caso (el
-   anterior a la primera ejecución o a la última) no se prueba. La implementación de ejemplo guarda el más antiguo.
-7. **Sin nada pendiente.** No se prueba `--revertir` sin nada pendiente. De `--confirmar` sin nada pendiente solo se
-   exige el código 0 y no cambiar nada: el contrato no fija ninguna palabra.
-8. **Precisión del temporizador.** La ventana es de 110 a 150 s. Un temporizador de `systemd-run` sin
-   `AccuracySec` se retrasa hasta un minuto: la implementación de ejemplo revirtió una vez a los 171 s y otra a
-   tiempo. Por eso también se exige `AccuracyUSec` + `RandomizedDelayUSec` de 30 s como mucho, que es determinista.
-9. **Casos de `red.conf` sin probar.** No se prueban:
-   - `lan` con bits de host (`192.0.2.5/24`);
-   - `prometheus` como `/32`;
-   - `clave=valor` sin espacios.
-10. **ssh por IPv6.** Desde la LAN se descarta, porque la regla del 22 es IPv4. Es lo que dice el contrato;
-    confírmalo.
-11. **Líneas vacías de `config.txt`.** No cuentan al comparar el orden. Una línea gestionada que ya estaba en la parte
-    global puede quedarse ahí.
-12. **Plantilla de `red.conf`.** Se exige `deploy/nftables/red.conf*`, por el texto de la X1 («el repositorio solo
-    lleva la plantilla»).
-13. **Prometheus.** Las pruebas usan Prometheus en 192.0.2.10, como el ejemplo del contrato. ADR-0003 decía 192.0.2.1,
-    que aquí es el Pi.
+4. **Drop-ins byte a byte** con los ficheros de `deploy/`: validado.
+5. **`--revertir` también restaura `cortafuegos.nft`:** validado.
+6. **Dos ejecuciones sin confirmar:** decidido. La reversión, sea a mano, por el temporizador o al arrancar, vuelve al
+   último estado confirmado, el previo a la primera ejecución sin confirmar; nunca al intermedio. Sigue habiendo un
+   temporizador como mucho.
+   - Una ejecución posterior sin cambios no puede desarmar la reversión.
+   - El evaluador fija, con la lectura más segura, que la segunda ejecución con cambios vuelve a contar los 120 s y
+     que una sin cambios tampoco la aplaza (o07, q01 a q05).
+7. **Sin nada pendiente:** validado. No se prueba `--revertir` sin nada pendiente. De `--confirmar` sin nada
+   pendiente se exige el código 0 y no cambiar nada; ninguna palabra.
+8. **Precisión del temporizador:** validado. `AccuracyUSec` + `RandomizedDelayUSec` de 30 s como mucho, y la reversión
+   entre 110 y 150 s.
+9. **Casos de `red.conf` sin probar:** validado: siguen sin probarse `lan` con bits de host, `prometheus` como `/32` y
+   `clave=valor` sin espacios.
+10. **ssh por IPv6 desde la LAN:** validado: se descarta, porque la `lan` de `red.conf` es IPv4.
+11. **Líneas vacías de `config.txt`:** validado: no cuentan al comparar el orden, y una línea gestionada que ya estaba
+    en la parte global puede quedarse ahí.
+12. **Plantilla de `red.conf` en `deploy/nftables/red.conf*`:** validado.
+13. **Prometheus en 192.0.2.10:** validado.
+
+Además, Jeremi añadió al contrato:
+- **reinicio sin confirmar:** el arranque revierte (S), y tras confirmar un reinicio lo conserva todo (T);
+- **sin rastro:** sin nada pendiente, el mecanismo no deja nada en `/etc/systemd`;
+- **mDNS:** UDP 5353 solo desde la LAN, unicast y multicast (f02, t02, d07).
 
 ## Para mantener
 
@@ -739,6 +795,7 @@ Las pruebas aplican la lectura más estricta razonable, marcada arriba como **(e
   - systemd como PID 1;
   - espacios de nombres de red y nftables;
   - el montaje que simula `cgroup.controllers` en G;
-  - `kernel.sysrq`.
+  - `kernel.sysrq`;
+  - los reinicios con `docker restart` (S y T), que vuelven a arrancar systemd como PID 1.
 - No se prueban la consola (getty y logind, otra tarea), el efecto real del watchdog (hace falta `/dev/watchdog` y
   reiniciar) ni el código 1.

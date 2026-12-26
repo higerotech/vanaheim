@@ -4,8 +4,8 @@ Comprueba sin compilar: que el código de --preparar vive en `crates/instalar/sr
 opciones nuevas y ninguna más, que el crate sigue sin leer variables de entorno, que no hay `flush ruleset` ni en el
 código ni en deploy/, que los programas del sistema se llaman por ruta absoluta, que no hay datos de la red real, que
 las configuraciones de `deploy/{nftables,sshd,journald,sysctl,watchdog}/` existen, dicen lo que fija el contrato y van
-dentro del binario con include_str!. El oráculo y su origen están en apoyo_t005.py; el contrato, en la sección T-005
-del README.
+dentro del binario con include_str!, y que la regla de mDNS (UDP 5353, CP-2.1) solo acepta desde la LAN. El oráculo y
+su origen están en apoyo_t005.py; el contrato, en la sección T-005 del README.
 
 Mientras no exista la implementación, cada prueba falla con «falta ...».
 """
@@ -122,10 +122,12 @@ class E_Codigo(_ConPreparar):
                 malos += ["%s: %s" % (A.rel(p), m.group(0)) for m in rx.finditer(t)]
             for m in A.RE_IPV4.finditer(t):
                 octetos = [int(x) for x in m.groups()]
-                if all(o <= 255 for o in octetos) and not A.ipv4_permitida(octetos):
+                if (all(o <= 255 for o in octetos) and not A.ipv4_permitida(octetos)
+                        and tuple(octetos) not in A.IPV4_PROTOCOLO):
                     malos.append("%s: %s (no es RFC 5737)" % (A.rel(p), m.group(0)))
         self.assertEqual(malos, [], "repo público: ni IP privadas, ni MAC, ni direcciones que no sean RFC 5737 en "
-                                    "preparar/ y deploy/ (AGENTS.md): %s" % malos)
+                                    "preparar/ y deploy/ (AGENTS.md; se admite el grupo de mDNS %s, que es de "
+                                    "protocolo): %s" % (A.MDNS_GRUPO, malos))
 
     def test_e08_configuraciones_dentro_del_binario(self):
         incluidos = {}
@@ -198,6 +200,24 @@ class D_Deploy(unittest.TestCase):
         self.assertTrue(ok, "contrato punto 6: deploy/nftables/ lleva las reglas de la tabla inet vanaheim (cadena "
                             "input, hook input, prioridad filter, política drop; lo, established/related, ICMP e "
                             "ICMPv6, 22 y 9471-9476)")
+
+    def test_d07_nftables_mdns_solo_desde_la_lan(self):
+        con, sin_origen = [], []
+        for p, t in self.textos("nftables").items():
+            if os.path.basename(p).startswith("red.conf"):
+                continue
+            for n, l in enumerate(A.sin_comentarios_nft(t).splitlines(), 1):
+                l = " ".join(l.split()).lower()
+                if not re.search(r"\budp dport (?:5353|\{[^}]*\b5353\b[^}]*\})", l) and "mdns" not in l.split():
+                    continue
+                if re.search(r"\bip saddr \S+", l) and re.search(r"\baccept\b", l):
+                    con.append("%s:%d" % (A.rel(p), n))
+                elif re.search(r"\baccept\b", l):
+                    sin_origen.append("%s:%d: %s" % (A.rel(p), n, l))
+        self.assertTrue(con, "CP-2.1 (2026-12-26): deploy/nftables/ acepta udp dport 5353 (mDNS, avahi de nodepi.local) "
+                             "solo con ip saddr de la lan de red.conf")
+        self.assertEqual(sin_origen, [], "CP-2.1: la regla de mDNS siempre lleva el origen ip saddr de la lan; desde "
+                                         "fuera de la LAN se descarta: %s" % sin_origen)
 
     def test_d06_nftables_plantilla_de_red_conf(self):
         ok = []

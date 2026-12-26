@@ -19,8 +19,10 @@ Este módulo contiene:
 El oráculo sale del contrato de T-005 que validó Jeremi en la X1 (2026-12-26; plan 0.2.7), de su ampliación con los
 hechos del Pi (2026-12-26: líneas nuevas de config.txt bajo `[all]`, programas por ruta absoluta, `nftables.service`
 sin tocar, `reboot.target` sin enmascarar), de ADR-0003, de THR-011 y de THR-025. Nunca de una implementación: cuando
-se escribió no existía ninguna. Lo que el contrato deja abierto lo decidió el evaluador con la lectura más estricta
-razonable y está escrito en la sección T-005 del README: lo valida Jeremi en CP-2.1.
+se escribió no existía ninguna. Lo que el contrato dejaba abierto lo decidió el evaluador con la lectura más estricta
+razonable; Jeremi lo validó en CP-2.1 (2026-12-26) y añadió tres puntos: un reinicio sin confirmar revierte al
+arrancar, mDNS (UDP 5353) solo desde la LAN, y la reversión vuelve al último estado confirmado aunque haya varias
+ejecuciones sin confirmar. Está todo en la sección T-005 del README.
 
 Direcciones: solo RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) y, para IPv6, el prefijo de
 documentación 2001:db8::/32 (RFC 3849). El repositorio es público: nada de la red real de la casa.
@@ -173,6 +175,15 @@ REVERSION_NO_DESPUES = 150
 #: Lo que systemd puede retrasar el disparo (AccuracySec + RandomizedDelaySec), coherente con la ventana de arriba.
 #: systemd-run deja AccuracySec=1min por defecto: con eso la reversión llega hasta a los 180 s (decisión del evaluador).
 HOLGURA_TEMPORIZADOR = 30
+#: Dos ejecuciones con cambios sin confirmar (CP-2.1, 2026-12-26): la reversión vuelve al último estado confirmado y
+#: sigue habiendo un temporizador como mucho. La segunda ejecución con cambios vuelve a contar los 120 s desde ella
+#: (decisión del evaluador, la lectura más segura: cada cambio tiene su ventana entera para comprobarlo desde una
+#: sesión nueva, y nunca pasan más de 120 s desde el último cambio sin confirmar). Una ejecución SIN cambios no desarma
+#: la reversión ni la aplaza. Pausa entre las dos ejecuciones y tolerancia de la medida, en segundos.
+PAUSA_DOS_EJECUCIONES = 20
+#: Pausa antes de la ejecución sin cambios: si la reversión se aplazara, el disparo se movería al menos esto.
+PAUSA_SIN_CAMBIOS = 10
+TOLERANCIA_REARME = 5
 
 
 def segundos(lapso):
@@ -269,6 +280,18 @@ def ipv4_permitida(octetos):
     a, b, c, _d = octetos
     return ((a, b, c) in ((192, 0, 2), (198, 51, 100), (203, 0, 113)) or a == 127
             or tuple(octetos) in ((0, 0, 0, 0), (255, 255, 255, 255)))
+
+
+#: Direcciones de protocolo que también pueden aparecer en preparar/ y deploy/ (no son de la casa): el grupo
+#: multicast de mDNS (RFC 6762), que usa avahi (CP-2.1, 2026-12-26).
+IPV4_PROTOCOLO = ((224, 0, 0, 251),)
+
+#: mDNS (CP-2.1, 2026-12-26): la cadena input acepta UDP 5353 solo con origen en la lan de red.conf, también hacia el
+#: grupo multicast; desde fuera de la LAN se descarta. ADR-0003 conserva avahi para nodepi.local.
+MDNS_PUERTO = 5353
+MDNS_GRUPO = "224.0.0.251"
+#: Lo que recibe la escucha UDP de la prueba en el Pi (socat, unida al grupo multicast en br-t005).
+MDNS_REGISTRO = "/run/prueba-t005/mdns.log"
 
 
 # --------------------------------------------------------------------------------------------- ficheros de partida
@@ -430,7 +453,7 @@ def dockerfile():
     return (
         "FROM debian:bookworm\n"
         "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd "
-        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps && "
+        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps socat && "
         "rm -rf /var/lib/apt/lists/*\n"
         "RUN echo %s | base64 -d > /root/fijo-t005.sh && sh /root/fijo-t005.sh && rm /root/fijo-t005.sh\n" % b64
     )
@@ -451,6 +474,16 @@ def script_arranque():
         "install -d -m 0700 /root/.ssh",
         "install -m 0600 /root/prueba-t005/llave.pub /root/.ssh/authorized_keys",
         "echo %s > /proc/sys/kernel/sysrq" % SYSRQ_PI,
+    ]
+    return "\n".join(s) + "\n" + script_red()
+
+
+def script_red():
+    """La red de prueba, la tabla ajena y las escuchas transitorias (la de fuera y la de mDNS). Se rehace tras cada
+    reinicio del contenedor: los espacios de nombres, el puente, las tablas nft y /run no sobreviven a un arranque."""
+    s = [
+        "set -e",
+        "mkdir -p /run/prueba-t005",
         "ip link add br-t005 type bridge",
         "ip link set br-t005 up",
         "ip addr add %s/24 dev br-t005" % PI,
@@ -473,7 +506,31 @@ def script_arranque():
     s.append("printf '%%s' %s | nft -f -" % shlex.quote(TABLA_AJENA))
     s.append("systemd-run --quiet --unit=prueba-t005-fuera-%d ip netns exec fuera /usr/bin/nc.openbsd -l -k %d"
              % (PUERTO_FUERA, PUERTO_FUERA))
+    # Escucha UDP 5353 en el Pi, unida al grupo multicast de mDNS en el puente, como haría avahi: sin unirse al grupo,
+    # el núcleo descarta el multicast antes de llegar a la cadena input y la prueba no diría nada.
+    s.append(": > %s" % MDNS_REGISTRO)
+    s.append("systemd-run --quiet --unit=prueba-t005-mdns /usr/bin/socat -u UDP4-RECV:%d,reuseaddr,"
+             "ip-add-membership=%s:br-t005 OPEN:%s,creat,append" % (MDNS_PUERTO, MDNS_GRUPO, MDNS_REGISTRO))
+    s.append("for i in $(seq 1 50); do ss -lun | grep -q ':%d ' && break; sleep 0.2; done; ss -lun | grep -q ':%d '"
+             % (MDNS_PUERTO, MDNS_PUERTO))
     return "\n".join(s) + "\n"
+
+
+#: Espera a que las escuchas TCP de la prueba estén en marcha (tras arrancar el contenedor o reiniciarlo).
+ESPERAR_ESCUCHAS = ("for i in $(seq 1 50); do n=0; for p in %s; do ss -ltn | grep -q \":$p \" && n=$((n+1)); done; "
+                    "[ $n -eq %d ] && break; sleep 0.2; done"
+                    % (" ".join(str(p) for p in PUERTOS_ESCUCHA), len(PUERTOS_ESCUCHA)))
+
+#: Sondas UDP 5353 (mDNS) que el entorno tiene que dejar pasar sin cortafuegos, y lo que da cada una con él.
+SONDAS_MDNS = (
+    ("lan-mdns", "udp", "lan", PI, MDNS_PUERTO),
+    ("lan-mdns-multicast", "udp", "lan", MDNS_GRUPO, MDNS_PUERTO),
+    ("prom-mdns-multicast", "udp", "prom", MDNS_GRUPO, MDNS_PUERTO),
+    ("fuera-mdns", "udp", "fuera", PI, MDNS_PUERTO),
+    ("fuera-mdns-multicast", "udp", "fuera", MDNS_GRUPO, MDNS_PUERTO),
+)
+MDNS_ESPERADAS = {"lan-mdns": True, "lan-mdns-multicast": True, "prom-mdns-multicast": True, "fuera-mdns": False,
+                  "fuera-mdns-multicast": False}
 
 
 # --------------------------------------------------------------------------------------------- el crate
@@ -721,9 +778,7 @@ class Contenedor(T4.Contenedor):
             partes.append("systemctl daemon-reload")
         partes.append("systemctl reload ssh")
         # Las escuchas tienen que estar en marcha antes de medir nada.
-        partes.append("for i in $(seq 1 50); do n=0; for p in %s; do ss -ltn | grep -q \":$p \" && n=$((n+1)); done; "
-                      "[ $n -eq %d ] && break; sleep 0.2; done"
-                      % (" ".join(str(p) for p in PUERTOS_ESCUCHA), len(PUERTOS_ESCUCHA)))
+        partes.append(ESPERAR_ESCUCHAS)
         en_marcha = [u for u in (AVAHI,) + FALSOS_EN_MARCHA if u not in quitar_unidades]
         partes.append("systemctl is-active %s >/dev/null" % " ".join(en_marcha))
         partes.append("! systemctl is-active --quiet %s && ! systemctl is-enabled --quiet %s"
@@ -737,11 +792,40 @@ class Contenedor(T4.Contenedor):
                 ("prom-9477", "tcp", "prom", PI, 9477), ("fuera6-22", "tcp6", "fuera", PI6, 22),
                 ("fuera6-ping", "ping6", "fuera", PI6, None), ("salida", "tcp", "", IP_FUERA, PUERTO_FUERA),
                 ("root", "ssh", "lan", PI, "root"), ("jalcala", "ssh", "lan", PI, "jalcala"),
-            ])
+            ] + list(SONDAS_MDNS))
             malas = [k for k, v in res.items() if not v]
             if malas:
                 raise RuntimeError("entorno: la red de prueba no funciona sin cortafuegos (fallan %s); sin eso las "
                                    "pruebas de reglas no dirían nada" % malas)
+
+    def reiniciar(self):
+        """Simula un reinicio del Pi, también un corte de luz: `docker restart -t 0` mata systemd sin apagado
+        ordenado y lo relanza como PID 1 con el mismo disco. Comprueba que /run se vació de verdad (como en un
+        arranque real, con su tmpfs nuevo): un estado guardado en /run no puede sobrevivir. Espera a que systemd
+        termine de arrancar y rehace la red de prueba, que no sobrevive (espacios de nombres, puente y tablas nft)."""
+        marca = "/run/prueba-t005/marca-arranque"
+        rc, out = self.sh("mkdir -p /run/prueba-t005 && echo antes > %s && sync" % marca)
+        if rc != 0:
+            raise RuntimeError("no se pudo dejar la marca en /run antes de reiniciar: %s" % out[-800:])
+        rc, out = ejecutar([docker_exe(), "restart", "-t", "0", self.nombre], timeout=180)
+        if rc != 0:
+            raise RuntimeError("docker restart falló: %s" % out[-1500:])
+        try:
+            self._esperar_systemd(plazo=150)
+        except RuntimeError as e:
+            _rc, trabajos = self.sh("systemctl list-jobs --no-pager 2>&1 | head -20; "
+                                    "systemctl list-units --state=failed --plain --no-legend --no-pager 2>&1")
+            raise RuntimeError("tras el reinicio, el arranque no terminó en 150 s: la reversión al arrancar no puede "
+                               "bloquear el arranque ni impedir que arranque ssh (CP-2.1, 2026-12-26). Trabajos "
+                               "pendientes y unidades en failed:\n%s\n%s" % (trabajos[-2000:], e))
+        rc, out = self.sh("if [ -e %s ]; then echo queda-la-marca; else echo run-vacio; fi; "
+                          "findmnt -n -o FSTYPE /run" % marca)
+        if "run-vacio" not in out or "tmpfs" not in out:
+            raise RuntimeError("entorno: /run no se vació al reiniciar el contenedor (%s); un estado pendiente "
+                               "guardado en /run sobreviviría y la prueba no simularía un arranque real" % out.strip())
+        rc, out = self.sh(script_red() + ESPERAR_ESCUCHAS + "\n", timeout=180)
+        if rc != 0:
+            raise RuntimeError("no se pudo rehacer la red de prueba tras el reinicio (rc=%d): %s" % (rc, out[-2500:]))
 
     # --- ejecuciones
 
@@ -766,11 +850,18 @@ class Contenedor(T4.Contenedor):
 
     def sondas(self, lista):
         """{clave: bool} de cada sonda, en paralelo. Tipos: tcp y tcp6 (nc -z), ping y ping6, ssh (con la llave
-        efímera; el último campo es el usuario). Un espacio de nombres "" es el propio Pi."""
+        efímera; el último campo es el usuario) y udp (un datagrama con una marca única al puerto de mDNS, unicast o
+        al grupo multicast; cuenta si la escucha del Pi lo recibió). Un espacio de nombres "" es el propio Pi."""
         partes = ["D=$(mktemp -d)"]
-        for i, (_clave, tipo, ns, ip, extra) in enumerate(lista):
+        for i, (clave, tipo, ns, ip, extra) in enumerate(lista):
             pre = ("ip netns exec %s " % ns) if ns else ""
-            if tipo in ("tcp", "tcp6"):
+            if tipo == "udp":
+                if extra != MDNS_PUERTO:
+                    raise ValueError("solo hay escucha UDP en el puerto %d" % MDNS_PUERTO)
+                marca = "sonda-%s-%s" % (clave, uuid.uuid4().hex[:12])
+                orden = ("printf '%%s\\n' %s | %s/usr/bin/socat -u - UDP4-DATAGRAM:%s:%d && sleep 2 && grep -qx %s %s"
+                         % (marca, pre, ip, extra, marca, MDNS_REGISTRO))
+            elif tipo in ("tcp", "tcp6"):
                 orden = "%stimeout 8 nc.openbsd %s-z -w 3 %s %d" % (pre, "-6 " if tipo == "tcp6" else "", ip, extra)
             elif tipo in ("ping", "ping6"):
                 orden = "%sping %s-c 1 -W 3 %s" % (pre, "-6 " if tipo == "ping6" else "", ip)
@@ -843,12 +934,20 @@ class Contenedor(T4.Contenedor):
             "sed 's/^[^a-zA-Z0-9]*//' | awk '{print $1}'); do u=$(systemctl show -p Unit --value \"$t\"); "
             "echo \"T $t|$(systemctl show -p ActiveState --value \"$t\")|$(systemctl show -p SubState --value \"$t\")|$u|"
             "$(systemctl show -p AccuracyUSec --value \"$t\")|$(systemctl show -p RandomizedDelayUSec --value \"$t\")|"
+            "$(o=$(busctl call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager "
+            "GetUnit s \"$t\" 2>/dev/null | awk '{print $2}' | tr -d '\"'); [ -n \"$o\" ] && busctl get-property "
+            "org.freedesktop.systemd1 \"$o\" org.freedesktop.systemd1.Timer NextElapseUSecMonotonic 2>/dev/null | "
+            "awk '{print $2}')|"
             "$(systemctl show -p ExecStart --value \"$u\" | tr '\\n' ' ')\"; done",
             "echo @@respaldos; if [ -d %s ]; then find %s -type f -exec sha256sum {} +; fi; true" % (RESPALDOS, RESPALDOS),
             "echo @@respaldos-arbol; if [ -e %s ]; then find %s -printf '%%y %%m %%p\\n'; fi; true" % (RESPALDOS, RESPALDOS),
             "echo @@entradas-d; find /etc /boot -type d -name '*.d' -prune -print 2>/dev/null | while read d; do "
             "find \"$d\" -mindepth 1 \\( -type f -o -type l \\) -print; done | LC_ALL=C sort",
             "echo @@boot; find /boot | LC_ALL=C sort",
+            "echo @@systemd; find /etc/systemd -mindepth 1 | LC_ALL=C sort",
+            "echo @@fallidas; systemctl list-units --all --state=failed --plain --no-legend --no-pager | "
+            "awk '{print $1}'",
+            "echo @@en-marcha; echo \"$(systemctl is-system-running 2>&1)\"",
             "echo @@fin",
         ]
         rc, out = self.sh("\n".join(s) + "\n", timeout=180)
@@ -892,9 +991,11 @@ class Contenedor(T4.Contenedor):
         e["temporizadores"] = []
         for l in partes.get("temporizadores", []):
             if l.startswith("T "):
-                c = (l[2:].split("|", 6) + [""] * 7)[:7]
+                c = (l[2:].split("|", 7) + [""] * 8)[:8]
                 e["temporizadores"].append({"Id": c[0], "ActiveState": c[1], "SubState": c[2], "Unit": c[3],
-                                            "AccuracyUSec": c[4], "RandomizedDelayUSec": c[5], "ExecStart": c[6]})
+                                            "AccuracyUSec": c[4], "RandomizedDelayUSec": c[5],
+                                            "Proximo": int(c[6]) if c[6].strip().isdigit() else None,
+                                            "ExecStart": c[7]})
         e["respaldos"] = {}
         for l in partes.get("respaldos", []):
             m = re.match(r"([0-9a-f]{64})  (.+)$", l)
@@ -903,6 +1004,9 @@ class Contenedor(T4.Contenedor):
         e["respaldos_arbol"] = [l for l in partes.get("respaldos-arbol", []) if l.strip()]
         e["entradas_d"] = set(l.strip() for l in partes.get("entradas-d", []) if l.strip())
         e["boot"] = set(l.strip() for l in partes.get("boot", []) if l.strip())
+        e["systemd"] = set(l.strip() for l in partes.get("systemd", []) if l.strip())
+        e["fallidas"] = set(l.strip() for l in partes.get("fallidas", []) if l.strip())
+        e["en_marcha"] = "".join(partes.get("en-marcha", [])).strip()
         return e
 
     def esperar_reversion(self, desde, plazo):
@@ -1067,6 +1171,27 @@ def copias_que_faltan(antes, despues):
     return res
 
 
+def rastros_systemd(antes, despues, con_cortafuegos):
+    """Entradas nuevas de /etc/systemd que no son de lo que --preparar deja a propósito: las máscaras, los dos drop-ins
+    con sus directorios y, si `con_cortafuegos`, vanaheim-cortafuegos.service con su enlace de habilitación. Sin nada
+    pendiente (tras --confirmar o --revertir, también al arrancar), el mecanismo de reversión al arrancar no deja
+    rastro ahí (CP-2.1, 2026-12-26)."""
+    permitidos = set("/etc/systemd/system/" + u for u in ENMASCARAR + (CTRL_ALT_DEL,))
+    permitidos |= set(DIRS_NUEVOS) | {WATCHDOG, JOURNALD}
+    unidad = "/etc/systemd/system/" + UNIDAD_CORTAFUEGOS
+    rx_enlace = re.compile(r"/etc/systemd/system/[^/]+\.(?:wants|requires)/" + re.escape(UNIDAD_CORTAFUEGOS))
+    rx_dir = re.compile(r"/etc/systemd/system/[^/]+\.(?:wants|requires)")
+    res = []
+    for p in sorted(despues["systemd"] - antes["systemd"]):
+        if p in permitidos:
+            continue
+        if con_cortafuegos and (p == unidad or rx_enlace.fullmatch(p)
+                                or (rx_dir.fullmatch(p) and p + "/" + UNIDAD_CORTAFUEGOS in despues["systemd"])):
+            continue
+        res.append(p)
+    return res
+
+
 # --------------------------------------------------------------------------------------------- entorno compartido
 
 
@@ -1216,6 +1341,20 @@ class CasoT005(unittest.TestCase):
                         "%s: tras cambiar sshd o nftables la salida pide confirmar desde una sesión ssh nueva con «%s» "
                         "(contrato; se buscan «%s» y «%s»).\n%r" % (que, ORDEN_CONFIRMAR, ORDEN_CONFIRMAR,
                                                                    PALABRA_SESION_NUEVA, r))
+
+    def exigir_sin_rastro(self, antes, despues, con_cortafuegos, que):
+        r = rastros_systemd(antes, despues, con_cortafuegos)
+        self.assertEqual(r, [], "%s: sin nada pendiente no queda en /etc/systemd ningún rastro del mecanismo de "
+                                "reversión al arrancar (CP-2.1, 2026-12-26); solo pueden aparecer las máscaras y los "
+                                "drop-ins de watchdog y journald%s. Sobran: %r"
+                         % (que, " y vanaheim-cortafuegos.service habilitada" if con_cortafuegos else "", r))
+
+    def exigir_arranque_limpio(self, antes, despues, que):
+        fallidas = sorted(despues["fallidas"] - antes["fallidas"])
+        ssh = despues["unidades"].get(SSH, {}).get("ActiveState")
+        self.assertEqual((fallidas, ssh), ([], "active"),
+                         "%s: el arranque no deja unidades en failed y ssh arranca (CP-2.1, 2026-12-26): fallidas "
+                         "nuevas %r, ssh.service %r, is-system-running %r" % (que, fallidas, ssh, despues["en_marcha"]))
 
     def exigir_ajena(self, antes, despues, que):
         self.assertEqual(despues["ajena"], antes["ajena"], "%s: la tabla ip ajena tiene que seguir intacta, con sus "
