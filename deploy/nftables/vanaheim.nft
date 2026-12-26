@@ -1,4 +1,4 @@
-# Cortafuegos de entrada de Vanaheim (ADR-0003, THR-011). `vanaheim-instalar --preparar` cambia las dos direcciones
+# Cortafuegos de entrada de Vanaheim (ADR-0003). `vanaheim-instalar --preparar` cambia las dos direcciones
 # de ejemplo por las de /etc/vanaheim/red.conf y lo deja en /etc/vanaheim/cortafuegos.nft.
 # Solo toca su propia tabla: la crea si falta, la borra y la define de nuevo, todo en una sola transacción.
 define lan = 192.0.2.0/24

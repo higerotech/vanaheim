@@ -12,6 +12,8 @@ RequiresMountsFor=/etc/vanaheim
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Un oneshot no tiene plazo por defecto.
+TimeoutStartSec=30
 ExecStart=/usr/sbin/nft -f /etc/vanaheim/cortafuegos.nft
 
 [Install]

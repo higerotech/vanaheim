@@ -1,4 +1,4 @@
-//! Cuentas: fuera `scpserver` y sin contraseñas (Gate 1, THR-011). jalcala entra solo con su llave.
+//! Cuentas: fuera `scpserver` y sin contraseñas (Gate 1, THR-025). jalcala entra solo con su llave.
 
 use std::path::Path;
 

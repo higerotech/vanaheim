@@ -27,7 +27,7 @@ const DIR: &str = "/var/lib/vanaheim-instalar";
 /// Último estado confirmado. Que exista significa que hay cambios sin confirmar.
 const PENDIENTE: &str = "/var/lib/vanaheim-instalar/pendiente";
 /// Copia de este binario para la reversión: el original puede estar en un directorio que se borre o no se monte.
-const COPIA: &str = "/var/lib/vanaheim-instalar/vanaheim-instalar";
+pub const COPIA: &str = "/var/lib/vanaheim-instalar/vanaheim-instalar";
 /// Cómo lista nft la tabla recién cargada, para saber en la siguiente ejecución si alguien la cambió.
 const LISTADO: &str = "/var/lib/vanaheim-instalar/cortafuegos.listado";
 
@@ -130,6 +130,7 @@ fn cambiar(
 ) -> Result<Vec<String>, Fallo> {
     let mut hecho = Vec::new();
     if cambia_ssh {
+        exigir_pendiente()?;
         ficheros::poner(
             Path::new(RUTA_DROP_IN),
             DROP_IN.as_bytes(),
@@ -140,6 +141,7 @@ fn cambiar(
         hecho.push("sshd: root no entra y solo entra jalcala".to_string());
     }
     if let Some(reglas) = reglas {
+        exigir_pendiente()?;
         ficheros::poner(
             Path::new(REGLAS),
             reglas.as_bytes(),
@@ -166,6 +168,16 @@ fn cambiar(
         hecho.push("cortafuegos: tabla inet vanaheim cargada".to_string());
     }
     Ok(hecho)
+}
+
+/// Si esta ejecución estuvo parada, la reversión pudo dispararse sin esperar más: ya no hay nada que deshaga un cambio.
+fn exigir_pendiente() -> Result<(), Fallo> {
+    if hay_pendiente()? {
+        return Ok(());
+    }
+    Err(Fallo::Otro(
+        "la reversión automática ya se disparó; no se sigue con los cambios".to_string(),
+    ))
 }
 
 /// Comprueba las reglas con `nft -c`, que no carga nada. Código 8 si no pasan.
@@ -227,7 +239,7 @@ pub fn confirmar() -> Result<bool, Fallo> {
 /// conserva para que `--revertir` o el siguiente arranque lo intenten otra vez.
 pub fn revertir() -> Result<bool, Fallo> {
     if !hay_pendiente()? {
-        desarmar(false)?;
+        desarmar(!soy_el_servicio())?;
         return Ok(false);
     }
     let estado = leer_estado()?;
@@ -244,6 +256,8 @@ pub fn revertir() -> Result<bool, Fallo> {
         anotar(reponer(Path::new(ruta), previo.as_ref()));
     }
     anotar(orden(&["daemon-reload"]));
+    // Si no llegó a cargar, la unidad ya borrada seguiría saliendo como failed.
+    let _ = systemctl(&["reset-failed", CORTAFUEGOS]);
     if estado.ficheros[2].is_some() {
         let verbo = if estado.habilitada {
             "enable"
@@ -262,7 +276,7 @@ pub fn revertir() -> Result<bool, Fallo> {
         )));
     }
     olvidar()?;
-    desarmar(false)?;
+    desarmar(!soy_el_servicio())?;
     Ok(true)
 }
 
@@ -477,6 +491,9 @@ fn armar() -> Result<(), Fallo> {
             "--description=Vanaheim: deshace los cambios de sshd y cortafuegos sin confirmar",
             &format!("--on-active={PLAZO}s"),
             "--timer-property=AccuracySec=1s",
+            // Si la reversión falla o muere, se repite: sin ella el Pi podría quedarse cerrado.
+            "--property=Restart=on-failure",
+            "--property=RestartSec=15s",
             COPIA,
             "--preparar",
             "--revertir",
@@ -487,8 +504,7 @@ fn armar() -> Result<(), Fallo> {
 }
 
 /// Quita los dos mecanismos sin dejar rastro. Sin nada que quitar, no toca nada. `servicio`: parar también el servicio
-/// del temporizador, que puede estar esperando el cerrojo; nunca desde la propia reversión, que sería pararse a sí
-/// misma.
+/// del temporizador, que puede estar esperando el cerrojo o un reintento; nunca desde él mismo.
 fn desarmar(servicio: bool) -> Result<(), Fallo> {
     parar_temporizador(servicio)?;
     if Path::new(RUTA_ARRANQUE).exists() {
@@ -515,6 +531,11 @@ fn quitar_unidad(unidad: &str, ruta: &Path) -> Result<(), Fallo> {
     }
     orden(&["disable", unidad])?;
     ficheros::quitar(ruta)
+}
+
+/// Si quien corre es el servicio del temporizador, y no una persona o la unidad del arranque.
+fn soy_el_servicio() -> bool {
+    fs::read_to_string("/proc/self/cgroup").is_ok_and(|t| t.contains(SERVICIO))
 }
 
 /// Si la unidad está en marcha o arrancando (un oneshot que corre está en `activating`).

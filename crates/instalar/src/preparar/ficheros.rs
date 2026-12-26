@@ -135,7 +135,7 @@ fn fecha(segundos: u64) -> String {
 }
 
 /// Escribe `ruta` entera o nada: temporal al lado, fsync y `rename(2)`. Tras un corte de luz queda el contenido viejo
-/// o el nuevo. El temporal empieza por `.` y no acaba en `.conf`: ningún servicio lo lee.
+/// o el nuevo, salvo en la partición de arranque: en FAT el renombrado no es atómico y queda una ventana mínima. El temporal empieza por `.` y no acaba en `.conf`: ningún servicio lo lee.
 pub fn escribir(ruta: &Path, datos: &[u8], permisos: Permisos) -> Result<(), Fallo> {
     let mut nombre = OsString::from(".");
     nombre.push(ruta.file_name().unwrap_or_default());

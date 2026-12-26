@@ -17,8 +17,10 @@ use std::fs::{self, File, TryLockError};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP};
 
 use crate::fallo::Fallo;
 use ficheros::{Permisos, Respaldos};
@@ -28,6 +30,8 @@ use temporal::Temporal;
 
 /// El mismo cerrojo que la instalación de versiones.
 const CERROJO: &str = "/run/vanaheim-instalar.lock";
+/// Lo que la reversión espera el cerrojo antes de seguir sin él.
+const ESPERA: Duration = Duration::from_secs(60);
 /// Servicios que el nodo no usa. avahi se queda: publica `nodepi.local`.
 const SERVICIOS: [&str; 5] = [
     "ModemManager.service",
@@ -119,7 +123,9 @@ fn aplicar() -> Result<String, Fallo> {
         WATCHDOG,
         &mut respaldos,
     )? {
-        hecho.push("watchdog de 15 s".to_string());
+        // systemd solo relee system.conf.d al recargarse.
+        systemctl(&["daemon-reload"]).map_err(Fallo::Otro)?;
+        hecho.push("watchdog de 15 s y Ctrl-Alt-Supr repetido sin efecto".to_string());
     }
     if drop_in(DIR_DIARIO, "vanaheim.conf", DIARIO, &mut respaldos)? {
         systemctl(&["restart", "systemd-journald.service"]).map_err(Fallo::Otro)?;
@@ -169,11 +175,16 @@ fn mensaje(hecho: &[String], resultado: &Resultado, hay_red: bool, arranque: boo
                 .to_string(),
         );
         lineas.push("  vanaheim-instalar --preparar --confirmar".to_string());
+        lineas.push(format!(
+            "Si no encuentra la orden: {} --preparar --confirmar",
+            reversion::COPIA
+        ));
     }
     lineas.join("\n")
 }
 
-/// Ctrl-Alt-Supr y las teclas SysRq no hacen nada (THR-025).
+/// Ctrl-Alt-Supr y las teclas SysRq no hacen nada (THR-011). Pulsar Ctrl-Alt-Supr más de 7 veces en 2 s reinicia aunque
+/// el target esté enmascarado: eso lo quita `CtrlAltDelBurstAction=none`, en el drop-in del watchdog.
 fn teclado(respaldos: &mut Respaldos) -> Result<Vec<String>, Fallo> {
     let mut hecho = Vec::new();
     if enmascarar(CTRL_ALT_SUPR)? {
@@ -228,6 +239,9 @@ fn drop_in(dir: &str, nombre: &str, texto: &str, respaldos: &mut Respaldos) -> R
 }
 
 /// Toma el cerrojo exclusivo; se suelta al cerrar el fichero, también si el proceso muere.
+///
+/// La reversión (`esperar`) lo espera [`ESPERA`] y después sigue sin él: es lo último que devuelve el acceso al Pi y no
+/// puede depender de que una ejecución atascada o parada lo suelte. Sus pasos se pueden repetir.
 fn cerrojo(esperar: bool) -> Result<File, Fallo> {
     let error =
         |e: &std::io::Error| Fallo::es(&format!("no se pudo tomar el cerrojo {CERROJO}"), e);
@@ -238,8 +252,22 @@ fn cerrojo(esperar: bool) -> Result<File, Fallo> {
         .open(CERROJO)
         .map_err(|e| error(&e))?;
     if esperar {
-        f.lock().map_err(|e| error(&e))?;
-        return Ok(f);
+        let fin = Instant::now() + ESPERA;
+        loop {
+            match f.try_lock() {
+                Ok(()) => return Ok(f),
+                Err(TryLockError::WouldBlock) if Instant::now() < fin => {
+                    thread::sleep(Duration::from_millis(200));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    eprintln!(
+                        "vanaheim-instalar: aviso: otra ejecución no suelta el cerrojo; se revierte sin él"
+                    );
+                    return Ok(f);
+                }
+                Err(TryLockError::Error(e)) => return Err(error(&e)),
+            }
+        }
     }
     match f.try_lock() {
         Ok(()) => Ok(f),
@@ -250,10 +278,10 @@ fn cerrojo(esperar: bool) -> Result<File, Fallo> {
     }
 }
 
-/// Desde aquí SIGINT, SIGTERM y SIGHUP ya no terminan el proceso.
+/// Desde aquí SIGINT, SIGTERM y SIGHUP ya no terminan el proceso, ni Ctrl-Z lo para.
 fn proteger_de_senales() {
     let recibida = Arc::new(AtomicBool::new(false));
-    for senal in [SIGINT, SIGTERM, SIGHUP] {
+    for senal in [SIGINT, SIGTERM, SIGHUP, SIGTSTP] {
         if let Err(e) = signal_hook::flag::register(senal, Arc::clone(&recibida)) {
             eprintln!(
                 "vanaheim-instalar: aviso: no se pudo proteger la orden de la señal {senal}: {e}"
