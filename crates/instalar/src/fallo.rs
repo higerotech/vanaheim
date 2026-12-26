@@ -4,7 +4,7 @@ use std::fmt;
 
 /// Por qué no terminó bien una orden. Cada variante tiene su código de salida, y su mensaje nombra la causa con la
 /// palabra que fija el contrato (`clave`, `firma`, `nombre`, `suma`, `paquete`, `inferior`, `salud`, `anterior`; en
-/// `--preparar`, `llave`, `red.conf`, `sshd` o `nft`).
+/// `--preparar`, `llave`, `red.conf`, `sshd` o `nft`; al instalar servicios, `memory`, `jalcala` o `470`).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fallo {
     /// E/S, systemd o cualquier otro error no previsto: código 1.
@@ -21,7 +21,7 @@ pub enum Fallo {
     Salud(String),
     /// `--volver` sin versión anterior, sin tocar nada: código 7.
     SinAnterior(String),
-    /// `--preparar` no se puede aplicar tal como está el Pi, sin tocar nada: código 8.
+    /// `--preparar` o los servicios de la versión no se pueden aplicar tal como está el Pi: código 8.
     Precondicion(String),
 }
 

@@ -1,7 +1,8 @@
 //! Lo que el instalador necesita de systemd: qué unidades activas arrancan un binario de `/opt/vanaheim/actual/bin/`,
-//! reiniciarlas y observar su estado. Siempre con `/usr/bin/systemctl` por ruta absoluta y argv fijo, sin shell.
+//! habilitarlas, pararlas, reiniciarlas y observar su estado. Siempre por ruta absoluta y sin shell.
 
 use std::collections::{BTreeMap, HashMap};
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
 /// systemctl por ruta absoluta: el instalador corre como root y no busca programas en el PATH.
@@ -23,14 +24,22 @@ pub struct Observacion {
 }
 
 fn systemctl(args: &[&str]) -> Result<String, String> {
-    let salida = Command::new(SYSTEMCTL)
+    correr(SYSTEMCTL, args)
+}
+
+/// Ejecuta un programa del sistema por su ruta absoluta y devuelve su stdout; si no termina con 0, el error lleva su
+/// stderr. Va en su propio grupo de procesos: un Ctrl-C o el corte de la sesión ssh llegan al grupo entero de la
+/// terminal, y lo matarían a medias aunque el instalador los ignore.
+pub fn correr(programa: &str, args: &[&str]) -> Result<String, String> {
+    let salida = Command::new(programa)
         .args(args)
         .stdin(Stdio::null())
+        .process_group(0)
         .output()
-        .map_err(|e| format!("no se pudo ejecutar {SYSTEMCTL}: {e}"))?;
+        .map_err(|e| format!("no se pudo ejecutar {programa}: {e}"))?;
     if !salida.status.success() {
         return Err(format!(
-            "systemctl {} terminó con {}: {}",
+            "{programa} {} terminó con {}: {}",
             args.join(" "),
             salida.status,
             String::from_utf8_lossy(&salida.stderr).trim()
@@ -63,7 +72,120 @@ pub fn activas_con_binario() -> Result<Vec<(String, String)>, String> {
     Ok(binarios_de_show(&systemctl(&args)?))
 }
 
-/// Reinicia las unidades. Antes limpia su estado `failed`: una versión mala puede haberlas dejado sin arranques
+/// Lo que systemd sabe de una unidad, esté o no instalada.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Ficha {
+    /// `LoadState`: `loaded`, `not-found`, `masked`...
+    pub carga: String,
+    /// `ActiveState`.
+    pub activa: String,
+    /// `UnitFileState`: `enabled`, `disabled`...
+    pub fichero: String,
+    /// `InvocationID`.
+    pub invocacion: String,
+    /// `FragmentPath`.
+    pub fragmento: String,
+}
+
+impl Ficha {
+    /// En marcha, también mientras systemd la está rearrancando.
+    pub fn corre(&self) -> bool {
+        matches!(self.activa.as_str(), "active" | "activating" | "reloading")
+    }
+
+    /// Enmascarada (enlace a `/dev/null`).
+    pub fn enmascarada(&self) -> bool {
+        self.carga == "masked"
+    }
+
+    /// Si hay una definición que cargar o un enlace que la enmascara.
+    pub fn existe(&self) -> bool {
+        self.carga != "not-found" && !self.carga.is_empty()
+    }
+}
+
+/// Ficha de cada unidad. Una que no existe sale con `not-found`.
+pub fn fichas(unidades: &[String]) -> Result<HashMap<String, Ficha>, String> {
+    // Sin unidades, `systemctl show` describiría el propio gestor.
+    if unidades.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut args = vec![
+        "show",
+        "-p",
+        "Id",
+        "-p",
+        "LoadState",
+        "-p",
+        "ActiveState",
+        "-p",
+        "UnitFileState",
+        "-p",
+        "InvocationID",
+        "-p",
+        "FragmentPath",
+        "--",
+    ];
+    args.extend(unidades.iter().map(String::as_str));
+    let mut res = HashMap::new();
+    for bloque in bloques(&systemctl(&args)?) {
+        let valor = |k: &str| {
+            bloque
+                .get(k)
+                .and_then(|v| v.first())
+                .cloned()
+                .unwrap_or_default()
+        };
+        res.insert(
+            valor("Id"),
+            Ficha {
+                carga: valor("LoadState"),
+                activa: valor("ActiveState"),
+                fichero: valor("UnitFileState"),
+                invocacion: valor("InvocationID"),
+                fragmento: valor("FragmentPath"),
+            },
+        );
+    }
+    Ok(res)
+}
+
+/// `systemctl <orden> <unidades>`; sin unidades no hace nada (sin argumentos sería un error de uso).
+fn con_unidades(orden: &[&str], unidades: &[String]) -> Result<(), String> {
+    if unidades.is_empty() {
+        return Ok(());
+    }
+    let mut args = orden.to_vec();
+    args.push("--");
+    args.extend(unidades.iter().map(String::as_str));
+    systemctl(&args).map(|_| ())
+}
+
+/// Vuelve a leer las definiciones.
+pub fn recargar() -> Result<(), String> {
+    systemctl(&["daemon-reload"]).map(|_| ())
+}
+
+/// Habilita las unidades, sin arrancarlas ni recargar.
+pub fn habilitar(unidades: &[String]) -> Result<(), String> {
+    con_unidades(&["enable", "--no-reload"], unidades)
+}
+
+/// Para las unidades y las deshabilita, sin recargar. Su definición tiene que seguir instalada.
+pub fn retirar(unidades: &[String]) -> Result<(), String> {
+    con_unidades(&["stop"], unidades)?;
+    con_unidades(&["disable", "--no-reload"], unidades)
+}
+
+/// Olvida el estado `failed`: una unidad que falló seguiría cargada después de quitar su definición.
+pub fn olvidar_fallos(unidades: &[String]) {
+    // Falla si alguna ya no está cargada, que es lo que se busca.
+    for u in unidades {
+        let _ = con_unidades(&["reset-failed"], std::slice::from_ref(u));
+    }
+}
+
+/// Reinicia las unidades, o las arranca si estaban paradas. Antes limpia su estado `failed`: una versión mala puede haberlas dejado sin arranques
 /// (`start-limit-hit`), y la vuelta atrás tiene que poder rearrancarlas.
 pub fn reiniciar(unidades: &[String]) -> Result<(), String> {
     // Sin unidades no se llama a systemctl: `restart` sin argumentos es un error de uso.
