@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.1
+* **Versión:** 0.2.2
 * **Gate:** 1
 * **Alcance:** sistema completo (R1 a R4). La radio (ADR-0008) entra con un análisis preliminar
 * **Metodología:** STRIDE por elemento del DFD y priorización DREAD
@@ -77,7 +77,7 @@ flowchart LR
 | Elemento | Spoofing | Tampering | Repudiation | Info Disclosure | DoS | Elevation |
 |---|---|---|---|---|---|---|
 | Consola física (teclado, Vör como `vor`) | Alguien teclea sin ser Jeremi: PIN por acción (THR-003) | Ctrl+Alt+Del y SysRq (THR-011) | Acción sin rastro: auditoría con origen consola (AC-230) | Ve el estado de la casa: aceptado, es su propósito | Reiniciar el Pi con el teclado (THR-011) | Shell desde la consola (THR-006) |
-| Socket de acciones | Proceso local que se hace pasar por Vör (THR-010) | Mensaje malformado: esquema y 8 KiB máx. | Solicitud negada sin rastro: se audita | — | Inundación del socket (THR-020) | Escalar a ssh sin PIN: origen decidido por `acciones` (THR-010) |
+| Socket de acciones | Proceso local que se hace pasar por Vör (THR-010) o por `acciones` (THR-027) | Mensaje malformado: esquema y 8 KiB máx. | Solicitud negada sin rastro: se audita | — | Inundación del socket (THR-020) | Escalar a ssh sin PIN: origen decidido por `acciones` (THR-010) |
 | `acciones` (PIN, llaves) | Huella falsa en la auditoría (THR-017) | Cambiar el estado del bloqueo: fichero 600 del servicio | — | Hash del PIN o llaves (THR-004, THR-021) | — | Fuerza bruta del PIN (THR-003, THR-004) |
 | ssh a los hosts y `vanaheim-orden` | Llave robada desde otro equipo (THR-001, THR-026) | Inyección en la orden (THR-002) | Orden sin rastro en el host (THR-018) | Salida del comando con secretos: recortada y sin entorno | Host que no responde: plazo de 15 s | `vanaheim-orden` corre como root (THR-019) |
 | `energia` y GPIO | Otro proceso maneja los pines (THR-005) | Contacto atascado (THR-012) | Pulso sin rastro: se audita cada pulso | — | Pulso que apaga midgard: confirmación reforzada y enfriamiento | — |
@@ -126,6 +126,7 @@ quadrantChart
     THR-024: [0.80, 0.55]
     THR-025: [0.53, 0.75]
     THR-026: [0.52, 0.52]
+    THR-027: [0.37, 0.75]
 ```
 
 Algunos puntos con coordenadas idénticas se desplazan 0,02 para que sus etiquetas no se monten. Los valores exactos
@@ -150,6 +151,7 @@ están en la tabla.
 | THR-008 | Artefacto manipulado entre el CI y el Pi | 9 | 3 | 3 | 9 | 3 | 5,4 | Firma minisign y SHA-256 verificadas antes de tocar nada (ADR-0001) |
 | THR-014 | Leer Loki desde la LAN | 6 | 6 | 5 | 5 | 5 | 5,4 | La puerta del Pi solo admite envíos; la de nidavellir solo a su IP (ADR-0006) |
 | THR-019 | Fallo de `vanaheim-orden`, que corre como root | 9 | 3 | 3 | 9 | 3 | 5,4 | Rust sin `unsafe`, 4 KiB de entrada, 5 s de plazo, argv fijo y fuzzing del parser en el CI (ADR-0004) |
+| THR-027 | Un servicio comprometido crea el socket de otro mientras está caído y recibe el PIN u órdenes | 8 | 4 | 3 | 7 | 4 | 5,2 | `/run/vanaheim` con bit sticky (T-004) y el cliente comprueba con `SO_PEERCRED` el uid del servidor antes de enviar (ADR-0002) |
 | THR-017 | Falsificar la huella de la llave en la auditoría | 4 | 7 | 6 | 3 | 6 | 5,2 | Huella sacada del journal de sshd por el pid del líder de la sesión, no del entorno (ADR-0002) |
 | THR-012 | El contacto de un host queda cerrado por un fallo | 9 | 3 | 2 | 9 | 2 | 5,0 | Estado seguro por capas: `config.txt`, pull-down, `ExecStopPost` (ADR-0005). **Riesgo residual RR-01** |
 | THR-018 | Una orden ejecutada en un host sin rastro allí | 5 | 5 | 5 | 5 | 5 | 5,0 | `vanaheim-orden` registra cada orden en el journal del host (AC-233) |
@@ -163,7 +165,7 @@ están en la tabla.
 
 | Patrón | Amenazas |
 |---|---|
-| Mínimo privilegio por proceso y autenticación del par por el kernel (`SO_PEERCRED`) | THR-004, THR-005, THR-010, THR-017, THR-020 |
+| Mínimo privilegio por proceso y autenticación del par por el kernel (`SO_PEERCRED`) | THR-004, THR-005, THR-010, THR-017, THR-020, THR-027 |
 | Lista blanca exacta y argv fijo, sin intérprete | THR-002, THR-019 |
 | Defensa en profundidad: validación en el Pi y en el host; `from=`, `restrict` y forzado | THR-001, THR-002, THR-026 |
 | Fail-safe: el estado por defecto es el contacto abierto | THR-012 |
@@ -182,7 +184,7 @@ están en la tabla.
 ## Controles y trazabilidad
 
 - Cada amenaza termina en un RNF del Gate 0 (RNF-100 a RNF-109) o en un ADR de este gate (ADR-0001 a ADR-0008).
-- Los controles nuevos que no tenían requisito (THR-010 a THR-026) se añaden como DoD de las historias afectadas al
+- Los controles nuevos que no tenían requisito (THR-010 a THR-027) se añaden como DoD de las historias afectadas al
   dimensionar, con `dimensionamiento-linear`. No cambian los AC aprobados.
 - Los cambios en yggdrasil que exige este modelo están en
   [architecture.md](architecture.md#cambios-fuera-de-este-repositorio):

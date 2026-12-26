@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.3
+version: 0.2.4
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -35,6 +35,13 @@ cambios:
   cambio: 'CP-2.1 de T-004: la regla udev que pasa /dev/gpiochip0 al grupo vanaheim-gpio entra en el alcance de T-071; energia.sock
     pasa a 0660 con el grupo vanaheim-energia-cliente (ADR-0002 1.1.0).'
   carga: '2026-12-25: descripción de HIG-310 actualizada'
+- fecha: '2026-12-25'
+  decidido_por: Jeremi
+  cambio: 'Revisión independiente del PR #8 (T-004): cada cliente comprueba el uid del servidor por SO_PEERCRED (THR-027;
+    DoD de T-012, T-020, T-052 y T-057); acciones sube a MemoryMax=32M para argon2id con m = 19 MiB y AC-011 se demuestra
+    con el RSS medido; T-005 añade cgroup_enable=memory a cmdline.txt y T-007 comprueba el controlador memory, el UID 470
+    de vor y que jalcala existe.'
+  carga: '2026-12-25: HIG-280 retitulada; descripciones de HIG-280, 321, 287, 291, 292 y 302 actualizadas'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -334,8 +341,8 @@ issues:
       assisted_by: Claude Code:claude-opus-5-5
 - ref_local: T-005
   repo: higerotech/vanaheim
-  titulo: 'Plataforma del nodo con vanaheim-instalar --preparar: cuentas, sshd, servicios enmascarados, config.txt, nftables,
-    watchdog y journald'
+  titulo: 'Plataforma del nodo con vanaheim-instalar --preparar: cuentas, sshd, servicios enmascarados, config.txt y cmdline.txt,
+    nftables, watchdog y journald'
   hito: 'R1 MVP: ver'
   release: R1
   ciclo: Cycle 7
@@ -393,7 +400,9 @@ issues:
     plan_rollback: obligatorio en el PR
     definicion_de_hecho:
       hereda: dod_base
-      adicional: []
+      adicional:
+      - '--preparar añade cgroup_enable=memory a cmdline.txt, con respaldo, y tras reiniciar comprueba que memory aparece
+        en /sys/fs/cgroup/cgroup.controllers (revisión del PR #8)'
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
@@ -521,7 +530,10 @@ issues:
     plan_rollback: obligatorio en el PR
     definicion_de_hecho:
       hereda: US-001
-      adicional: []
+      adicional:
+      - se niega a arrancar los servicios si memory no está en /sys/fs/cgroup/cgroup.controllers
+      - tras systemd-sysusers comprueba que id -u vor es 470 y aborta si no (si no, user-470.slice.d no se aplica)
+      - antes de aplicar sysusers comprueba que jalcala existe (si no, sysusers crearía un jalcala de sistema)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
@@ -714,7 +726,9 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-015
-      adicional: []
+      adicional:
+      - el crate ipc ofrece una conexión de cliente que lee con SO_PEERCRED el uid del servidor y corta antes de enviar si
+        no es el esperado (ADR-0002 1.2.0, THR-027)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
@@ -846,7 +860,8 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-010
-      adicional: []
+      adicional:
+      - Vör se conecta a estado.sock con la conexión de ipc que exige el uid de vanaheim (THR-027)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
@@ -1881,7 +1896,8 @@ issues:
     plan_rollback: obligatorio en el PR
     definicion_de_hecho:
       hereda: US-020
-      adicional: []
+      adicional:
+      - acciones se conecta a energia.sock con la conexión de ipc que exige el uid de vanaheim-energia (THR-027)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
@@ -2213,7 +2229,9 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-020
-      adicional: []
+      adicional:
+      - Vör se conecta a acciones.sock con la conexión de ipc que exige el uid de vanaheim-acciones antes de enviar un PIN
+        o una orden (THR-027)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
