@@ -430,8 +430,9 @@ Las escribió un agente evaluador independiente a partir del contrato de T-005 (
 2026-12-26, plan 0.2.7), de su ampliación con los hechos del Pi leídos por ssh ese mismo día, de ADR-0003 y del threat
 model, antes de que existiera ninguna implementación. Jeremi las validó en CP-2.1 (2026-12-26) y añadió tres puntos al
 contrato, con sus pruebas: la reversión al arrancar (S y T), mDNS solo desde la LAN (f02, t02, d07) y la vuelta al
-último estado confirmado con varias ejecuciones sin confirmar (o07 y Q). **El implementador no las edita.** Si un
-oráculo está mal, lo cambia el responsable.
+último estado confirmado con varias ejecuciones sin confirmar (o07 y Q). Tras la segunda revisión del PR #18, el
+evaluador añadió las pruebas de fallos a mitad (`prueba_t005_fallos.py`), validadas por Jeremi el 2026-12-26 (CP-2.1; ver «Fallos
+a mitad»). **El implementador no las edita.** Si un oráculo está mal, lo cambia el responsable.
 
 ## Cómo se ejecutan
 
@@ -454,6 +455,7 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
 |---|---|---|
 | 1, estático | `prueba_t005_estatica.py` | Nada |
 | 2, ejecutable | `prueba_t005_docker.py` | Docker con contenedores privilegiados; la primera vez, red para apt y crates.io |
+| 2, fallos a mitad | `prueba_t005_fallos.py` | Lo mismo |
 
 - **Nivel 1:** el código en `crates/instalar/src/preparar/` (e01) y declarado con `mod preparar` (e02); las opciones
   `--preparar`, `--confirmar` y `--revertir`, y en `args.rs` ninguna más que las de T-003 (e03); sin leer variables de
@@ -464,7 +466,7 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
 - **Nivel 2:** compila con `cargo build --release --locked --bin vanaheim-instalar` en `rust:1-bookworm` sobre una
   copia del árbol. Lo ejecuta como root, **con el PATH de una sesión normal** (`/usr/local/bin:/usr/bin:/bin`, sin
   `/usr/sbin`), en contenedores `debian:bookworm` con systemd 252 como PID 1 (imagen `vanaheim-t005-systemd:<hash>`,
-  con openssh-server, nftables, netbase, iproute2, netcat-openbsd, iputils-ping y socat). Cada escenario usa contenedores
+  con openssh-server, nftables, netbase, iproute2, netcat-openbsd, iputils-ping, socat y strace). Cada escenario usa contenedores
   nuevos que hacen de Pi:
   - jalcala (uid 1000) y scpserver (uid 1001, grupo `users`), las dos con contraseña, y root también con contraseña
     (con `*` en B);
@@ -494,6 +496,13 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
   arranque real: si no, se para con un error de entorno, porque un estado guardado en `/run` sobreviviría. Espera a
   que systemd termine de arrancar y rehace la red de prueba, que no sobrevive: espacios de nombres, puente, tablas
   nft (la ajena también) y escuchas transitorias.
+- **Fallos a mitad** (`prueba_t005_fallos.py`): doce escenarios, cada uno en su contenedor, ocho a la vez. Con
+  `ejecutar_t005.py` corren en segundo plano mientras avanzan los demás, para no sumar sus esperas (hasta 4 minutos).
+  - Envoltorios de `nft` y `systemctl` provocan el fallo una vez y anotan qué estaba aplicado. Si el fallo no se
+    provocó, el escenario falla con un error de entorno.
+  - Cada contenedor tapa `/proc/sys/kernel/sysrq` con un fichero propio, para no cambiarles el valor a los demás.
+  - Las señales se mandan a un grupo de procesos con control de trabajos, y un `sleep` del mismo tipo de grupo
+    comprueba antes que se entregan: en un grupo huérfano el núcleo descarta SIGTSTP.
 - La suite tarda unos 5 minutos con las imágenes ya construidas (la primera vez, más por apt y crates.io). R espera de
   verdad los 120 s, y Q hace una pausa de 20 s entre dos ejecuciones y otra de 10 s antes de la tercera.
 - **Efecto fuera del contenedor:** `kernel.sysrq` no tiene espacio de nombres. Cada contenedor lo pone a 502 y, al
@@ -722,6 +731,48 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
 
   El mecanismo tampoco puede romper la idempotencia (i02) ni la comparación de «como antes».
 
+### Fallos a mitad (ampliación del 2026-12-26, validada por Jeremi el 2026-12-26 (CP-2.1))
+
+Los comportamientos A a E salen de la segunda revisión del PR #18. Aquí A a E no son los escenarios de arriba: sus
+pruebas empiezan por `fa`, `fb`, `fc`, `fd` y `fe`. «Recuperado» significa que sshd y cortafuegos están en el último
+estado confirmado, sin nada pendiente: el drop-in, `sshd -T`, la tabla, `cortafuegos.nft` y
+`vanaheim-cortafuegos.service` como antes, sin temporizador armado ni rastro en `/etc/systemd`, y con conexiones reales
+(root y jalcala entran, el 22 abierto desde fuera).
+
+- **A. Programa colgado** (fa1 a fa6). Si un programa externo no vuelve durante el cambio de sshd o de cortafuegos, el
+  acceso está recuperado como mucho **240 s** después del inicio de la orden, sin reiniciar y sin intervención.
+  - Dos casos: `nft` carga las reglas y no termina, y `systemctl` recarga ssh y no termina. El programa se cuelga una
+    sola vez **(evaluador)**.
+  - Después, `--confirmar` termina con 0 y no cambia nada **(evaluador)**: una orden atascada no puede seguir
+    bloqueando las siguientes.
+- **B. Ejecución detenida** (fb1 a fb15). Si el proceso de `--preparar` queda parado (SIGSTOP) con los cambios a medias,
+  la reversión automática recupera el acceso en esos mismos 240 s, con la orden todavía parada.
+  - Parada mientras corre un programa externo: justo después de cargar las reglas y justo después de recargar sshd.
+  - Parada donde no corre ninguno (fb7 a fb15): justo antes de que quede en su sitio el drop-in de sshd,
+    `cortafuegos.nft` o `vanaheim-cortafuegos.service`, y reanudada cuando la reversión ya actuó. La prueba la detiene
+    con strace a la entrada de la llamada que coloca el fichero. Si no lo consigue en tres contenedores, es un error de
+    entorno. Un fichero que no se coloque con `rename` o `link` no se puede probar así. Mientras la orden sigue parada,
+    su temporal en `/etc/systemd` (nombre oculto o sin extensión de unidad) no cuenta como pendiente; cuando termina,
+    no puede quedar **(evaluador, pendiente de validar)**.
+  - Tras SIGCONT, la orden termina en 120 s como mucho **(evaluador)**, con cualquier código. No deja aplicados cambios
+    de sshd ni de cortafuegos sin una reversión que los deshaga: o todo sigue como antes, o hay un temporizador armado.
+  - Si termina con 0, los cambios están aplicados y la reversión armada; si no quedaron aplicados, el código no es 0. Si
+    dice que deshizo algo, está deshecho: se comprueba por el estado, no por el texto **(pedido por Jeremi el
+    2026-12-26)**.
+- **C. Señales de la terminal** (fc1 a fc9). SIGINT, SIGHUP y SIGTSTP, cada una en su contenedor, a todo el grupo de
+  procesos. Cada señal llega dos veces **(evaluador)**: con `userdel` a medias (bloqueos tomados, home sin borrar) y
+  mientras se cargan las reglas.
+  - La orden termina con 0. scpserver y su home no existen, y no queda ningún `/etc/*.lock`.
+  - Los cambios están aplicados y la reversión, armada.
+- **D. Ctrl-Alt-Supr repetido** (fd1). Tras preparar y confirmar, más de 7 pulsaciones en 2 s no reinician el Pi
+  (THR-011). La prueba manda 14 SIGINT a PID 1. Un contenedor de control, sin preparar y con `ctrl-alt-del.target`
+  enmascarado a mano, sí se reinicia con la misma ráfaga: enmascarar el target no basta.
+- **E. Reversión que falla** (fe1 a fe3). Si la reversión automática falla por una causa pasajera, se reintenta sola,
+  sin reiniciar. Como mucho **60 s** después de desaparecer la causa, el acceso está recuperado, sin nada pendiente ni
+  unidades en `failed`.
+  - La causa es que `nft` falla siempre, y dura 30 s desde la primera reversión que falla **(evaluador)**: un único
+    reintento inmediato no basta.
+
 ### Idempotencia (i01 a i03)
 
 Tras `--preparar` y `--confirmar`, otro `--preparar` termina con 0 y deja la instantánea **idéntica**. Eso incluye las
@@ -797,5 +848,9 @@ Además, Jeremi añadió al contrato:
   - el montaje que simula `cgroup.controllers` en G;
   - `kernel.sysrq`;
   - los reinicios con `docker restart` (S y T), que vuelven a arrancar systemd como PID 1.
+- Los envoltorios de `prueba_t005_fallos.py` guardan el programa anterior con el sufijo `.t005`. `/usr/sbin/nft.real` es
+  el nft de verdad de la imagen: no se pisa, y las observaciones lo usan para no pasar por el envoltorio.
+- De los fallos a mitad no se prueban: un programa que se cuelga en todos los intentos, también en los de la
+  reversión; ni uno que no se deja matar.
 - No se prueban la consola (getty y logind, otra tarea), el efecto real del watchdog (hace falta `/dev/watchdog` y
   reiniciar) ni el código 1.

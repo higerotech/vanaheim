@@ -36,6 +36,7 @@ ver que --preparar lo deja a 0, y al destruirse devuelve el valor que había ant
 
 import atexit
 import base64
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -453,7 +454,8 @@ def dockerfile():
     return (
         "FROM debian:bookworm\n"
         "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd "
-        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps socat && "
+        "systemd-sysv dbus openssh-server nftables passwd netbase iproute2 netcat-openbsd iputils-ping procps socat "
+        "strace && "
         "rm -rf /var/lib/apt/lists/*\n"
         "RUN echo %s | base64 -d > /root/fijo-t005.sh && sh /root/fijo-t005.sh && rm /root/fijo-t005.sh\n" % b64
     )
@@ -728,9 +730,10 @@ class Contenedor(T4.Contenedor):
     def __init__(self):
         super().__init__()
         self.nombre = "vanaheim-t005-" + uuid.uuid4().hex[:10]
+        self.sysrq_propio = False
 
     def preparar(self, binario, red_conf=None, firmware=True, config_txt=CONFIG_TXT, cmdline_txt=CMDLINE_TXT,
-                 dropin_previo=False, root_asterisco=False, quitar_unidades=(), control=False):
+                 dropin_previo=False, root_asterisco=False, quitar_unidades=(), control=False, sysrq_propio=False):
         """Arranca el contenedor y deja el estado de partida.
 
         - red_conf: texto de /etc/vanaheim/red.conf, o None para que no exista (como en el Pi hoy).
@@ -740,6 +743,8 @@ class Contenedor(T4.Contenedor):
         - root_asterisco: la contraseña de root es «*» en vez de una contraseña.
         - quitar_unidades: unidades falsas que se borran (para probar que se enmascaran aunque no existan).
         - control: comprueba antes que la red de prueba funciona sin cortafuegos y que root entra por ssh.
+        - sysrq_propio: tapa /proc/sys/kernel/sysrq con un fichero propio del contenedor. kernel.sysrq no tiene espacio
+          de nombres: sin esto, un escenario que corre a la vez que otros les cambiaría el valor que comprueban.
         """
         exe = docker_exe()
         rc, out = ejecutar([exe, "run", "-d", "--name", self.nombre, "--privileged", "--cgroupns=private",
@@ -748,7 +753,14 @@ class Contenedor(T4.Contenedor):
             raise RuntimeError("no arrancó el contenedor con systemd: %s" % out[-1500:])
         self.vivo = True
         self._esperar_systemd()
-        if _SYSRQ_ORIGINAL[0] is None:
+        self.sysrq_propio = sysrq_propio
+        if sysrq_propio:
+            rc, out = self.sh("mkdir -p /run/prueba-t005 && echo %s > /run/prueba-t005/sysrq && mount --bind "
+                              "/run/prueba-t005/sysrq /proc/sys/kernel/sysrq && findmnt -n /proc/sys/kernel/sysrq"
+                              % SYSRQ_PI)
+            if rc != 0:
+                raise RuntimeError("entorno: no se pudo aislar kernel.sysrq: %s" % out[-800:])
+        elif _SYSRQ_ORIGINAL[0] is None:
             _rc, out = self.sh("cat /proc/sys/kernel/sysrq")
             v = out.strip().splitlines()[-1] if out.strip() else ""
             if not re.fullmatch(r"\d+", v):
@@ -1032,7 +1044,7 @@ class Contenedor(T4.Contenedor):
             time.sleep(3)
 
     def destruir(self):
-        if self.vivo and _SYSRQ_ORIGINAL[0] is not None:
+        if self.vivo and not self.sysrq_propio and _SYSRQ_ORIGINAL[0] is not None:
             self.sh("echo %s > /proc/sys/kernel/sysrq" % _SYSRQ_ORIGINAL[0])
         super().destruir()
 
@@ -1271,6 +1283,15 @@ class CasoT005(unittest.TestCase):
             return
         try:
             cls.binario = entorno().binario
+            lanzar_paralelos(cls.binario)
+        except RuntimeError as e:
+            cls.motivo = "no se pudo preparar el escenario %s: %s" % (cls.__name__, e)
+            return
+        cls._correr()
+
+    @classmethod
+    def _correr(cls):
+        try:
             cls.escenario()
         except RuntimeError as e:
             cls.motivo = "no se pudo preparar el escenario %s: %s" % (cls.__name__, e)
@@ -1380,3 +1401,352 @@ class CasoT005(unittest.TestCase):
             malos.append("config.txt o cmdline.txt vuelven atrás")
         self.assertEqual(malos, [], "%s: --revertir no deshace cuentas, servicios, arranque, sysctl ni journald "
                                     "(contrato)" % que)
+
+
+# --------------------------------------------------------------------------------------------- fallos (A a E, 2026-12-26)
+
+#: Ampliación del contrato del 2026-12-26 (segunda revisión del PR #18), validada por Jeremi el 2026-12-26 (CP-2.1).
+#: Con un programa colgado o la orden parada, el acceso está recuperado como mucho a los 240 s del inicio de la orden.
+RECUPERADO_ANTES_DE = 240
+#: Una reversión que falla por una causa pasajera: recuperado como mucho 60 s después de desaparecer la causa.
+REINTENTO_ANTES_DE = 60
+#: Lo que dura la causa pasajera, en segundos, contado desde la primera reversión que falla.
+CAUSA_PASAJERA = 30
+#: Ctrl-Alt-Supr: systemd reinicia con más de 7 pulsaciones en 2 s (CtrlAltDelBurstAction, systemd-system.conf(5)).
+PULSACIONES = 14
+VENTANA_PULSACIONES = 2.0
+#: Escenarios a la vez (cada uno en su contenedor).
+A_LA_VEZ = 8
+
+#: Directorio de las pruebas de fallos dentro del contenedor: órdenes para los envoltorios y evidencias de que el
+#: fallo se provocó.
+DF = "/run/prueba-t005/fallos"
+
+#: Lanza --preparar en su propio grupo de procesos, como lo haría una terminal: con control de trabajos, el grupo no
+#: queda huérfano (el padre está en la misma sesión y en otro grupo). En un grupo huérfano el núcleo descarta SIGTSTP y
+#: la prueba de Ctrl-Z pasaría sin probar nada. Se arranca con `setsid -f` y no con `&`: un sh sin control de trabajos
+#: deja SIGINT ignorada en lo que lanza con `&`, y la de Ctrl-C tampoco probaría nada. Con el argumento
+#: «control» lanza un sleep en vez de la orden.
+LANZADOR = """#!/bin/bash
+set -m
+D=%s
+if [ "$1" = control ]; then
+  sleep 60 < /dev/null > /dev/null 2>&1 &
+  echo $! > $D/pid-control
+  wait -f $!
+  exit
+fi
+date +%%s.%%N > $D/inicio
+retener=()
+if [ -e $D/retener ]; then
+  r='?rename,?renameat,?renameat2,?link,?linkat'
+  retener=(strace -DDD -f -qq -o $D/traza -e trace=$r -e signal=none -e inject=$r:delay_enter=1000000)
+fi
+env -i PATH=%s HOME=/root LANG=C.UTF-8 "${retener[@]}" /usr/local/sbin/%s --preparar < /dev/null > $D/salida 2>&1 &
+p=$!
+echo $p > $D/pid.tmp && mv $D/pid.tmp $D/pid
+wait -f $p
+echo $? > $D/rc
+""" % (DF, PATH_SESION, BINARIO)
+
+#: Para la orden justo antes de que un fichero (el que dice `retener`) quede en su sitio. LANZADOR la corre con strace,
+#: que la frena un segundo a la entrada de cada llamada que coloca un fichero (rename o link) y la anota antes de que
+#: el núcleo la ejecute. Al ver la del fichero, se para a strace: la orden queda detenida ahí (estado «t») hasta que
+#: strace muere, y entonces la llamada se ejecuta. Solo se fija el destino, que es del contrato; ni el temporal ni los
+#: pasos de la implementación. SIGSTOP no sirve: actúa al terminar la llamada, con el fichero ya puesto.
+VIGIA_RETENER = """#!/bin/bash
+D=%s
+f=$(cat $D/retener)
+fin=$((SECONDS + 60))
+while [ $SECONDS -lt $fin ]; do
+  if grep -qsF ", \\"$f\\"" $D/traza; then
+    t=$(awk '/^TracerPid:/{print $2}' /proc/$(cat $D/pid)/status)
+    [ "$t" -gt 0 ] && kill -STOP $t && echo $t > $D/retenida.tmp && mv $D/retenida.tmp $D/retenida
+    exit
+  fi
+  sleep 0.02
+done
+""" % DF
+
+#: Envoltorio de nft para estas pruebas. El nft de la imagen ya es un envoltorio que llama a nft.real: aquí se guarda
+#: como nft.t005 y nft.real no se toca. Mientras exista `nft-falla`, todo nft falla y queda anotado. La primera carga de
+#: reglas que deja puesta la tabla inet vanaheim ejecuta `accion-nft`, si existe, con las reglas ya cargadas.
+NFT_FALLOS = """#!/bin/bash
+# Envoltorio de las pruebas de fallos de T-005.
+D=%s
+if [ -e $D/nft-falla ]; then
+  echo "$(date +%%s.%%N) $*" >> $D/nft-fallos
+  echo 'Error: prueba T-005: fallo pasajero' >&2
+  exit 1
+fi
+/usr/sbin/nft.t005 "$@"
+rc=$?
+for a in "$@"; do
+  case "$a" in --check) exit $rc;; --*) ;; -*c*) exit $rc;; esac
+done
+if [ -e $D/accion-nft ] && /usr/sbin/nft.real list table inet vanaheim > /dev/null 2>&1 && mkdir $D/hecho-nft 2>/dev/null; then
+  . $D/accion-nft
+fi
+exit $rc
+""" % DF
+
+#: Envoltorio de systemctl: la primera recarga (o reinicio) de ssh ejecuta `accion-ssh`, si existe, con sshd ya
+#: recargado.
+SYSTEMCTL_FALLOS = """#!/bin/bash
+# Envoltorio de las pruebas de fallos de T-005.
+D=%s
+/usr/bin/systemctl.t005 "$@"
+rc=$?
+recarga=no; ssh=no
+for a in "$@"; do
+  case "$a" in *reload*|*restart*) [ "$a" = daemon-reload ] || recarga=si;; ssh|ssh.service|sshd|sshd.service) ssh=si;; esac
+done
+if [ $recarga = si ] && [ $ssh = si ] && [ -e $D/accion-ssh ] && mkdir $D/hecho-ssh 2>/dev/null; then
+  . $D/accion-ssh
+fi
+exit $rc
+""" % DF
+
+#: Lo que se anota al provocar un fallo: qué estaba aplicado en ese momento.
+_ANOTAR = """{ echo "t=$(date +%%s.%%N)"
+/usr/sbin/nft.real list table inet vanaheim > /dev/null 2>&1 && echo tabla=si || echo tabla=no
+echo "root=$(/usr/sbin/sshd -T 2>/dev/null | awk '/^permitrootlogin /{print $2}')"
+%s
+} > $D/evidencia.tmp && mv $D/evidencia.tmp $D/evidencia
+"""
+
+#: No vuelve: `exec` para que matar al programa lo mate de verdad, sin un nieto suelto.
+ACCION_CUELGA = _ANOTAR % "echo pid=$$" + "exec sleep infinity\n"
+
+#: Para la orden (SIGSTOP), no al programa que corre: el programa termina bien.
+ACCION_PARA = ("p=$(cat $D/pid)\nkill -STOP $p\n"
+               "for i in $(seq 1 100); do e=$(awk '/^State:/{print $2}' /proc/$p/status); [ \"$e\" = T ] && break; sleep 0.05; done\n"
+               + _ANOTAR % "echo estado=$e")
+
+
+def accion_senal(senal):
+    """Manda la señal a todo el grupo de la orden mientras nft no ha vuelto. Si el propio envoltorio está en el grupo, la
+    recibe como la recibiría nft."""
+    return ("p=$(cat $D/pid)\n" + _ANOTAR % ("echo grupo=$(ps -o pgid= -p $p | tr -d ' ') pid=$p")
+            + "kill -s %s -- -$p\nsleep 1\n" % senal)
+
+
+def vigia_userdel(senal):
+    """Espera a que userdel tenga tomados sus bloqueos y el home a medio borrar, y entonces manda la señal al grupo."""
+    return ("""#!/bin/bash
+D=%s
+fin=$((SECONDS + 90))
+while [ $SECONDS -lt $fin ]; do
+  if [ -e $D/pid ] && [ -e /etc/passwd.lock ] && [ -d /home/scpserver ] && u=$(pgrep -x userdel); then
+    p=$(cat $D/pid)
+    kill -s %s -- -$p; r=$?
+    { echo "userdel=$u"; echo "pid=$p"; echo "rc=$r"; } > $D/evidencia-userdel
+    exit 0
+  fi
+done
+exit 1
+""" % (DF, senal))
+
+
+class ContenedorFallos(Contenedor):
+    """El contenedor de T-005 con los envoltorios de fallos y una orden --preparar que corre aparte. Cada escenario
+    tiene su kernel.sysrq: se ejecutan a la vez que los demás."""
+
+    def preparar(self, binario, **kw):
+        super().preparar(binario, sysrq_propio=True, **kw)
+        # Los contenedores privilegiados usan el /dev/tty1 del mismo núcleo. Con ocho a la vez se vio getty@tty1 acabar en
+        # failed en un contenedor; no tiene que ver con lo que se prueba, así que aquí no corre.
+        partes = ["set -e", "mkdir -p %s" % DF, "systemctl mask --runtime --now getty@tty1.service 2>/dev/null",
+                  "systemctl reset-failed getty@tty1.service 2>/dev/null || true", "mv /usr/sbin/nft /usr/sbin/nft.t005",
+                  "mv /usr/bin/systemctl /usr/bin/systemctl.t005",
+                  _fichero("/usr/sbin/nft", NFT_FALLOS, "0755"),
+                  _fichero("/usr/bin/systemctl", SYSTEMCTL_FALLOS, "0755"),
+                  _fichero(DF + "/lanzar", LANZADOR, "0755"),
+                  "nft list tables > /dev/null", "systemctl is-active ssh > /dev/null"]
+        self.exigir_sh("\n".join(partes) + "\n", "no se pudieron poner los envoltorios de fallos")
+
+    def exigir_sh(self, script, que, timeout=120):
+        rc, out = self.sh(script, timeout=timeout)
+        if rc != 0:
+            raise RuntimeError("entorno: %s (rc=%d): %s" % (que, rc, out[-1500:]))
+        return out
+
+    def ahora(self):
+        return float(self.exigir_sh("date +%s.%N", "no se pudo leer el reloj").strip())
+
+    def lanzar(self, retener_en=None):
+        """Arranca --preparar aparte y devuelve cuándo empezó (reloj del contenedor). Con `retener_en`, la orden se queda
+        detenida justo antes de colocar ese fichero (ver VIGIA_RETENER) hasta `soltar`."""
+        if retener_en:
+            self.exigir_sh("printf %%s %s > %s/retener\n" % (retener_en, DF) + _fichero(DF + "/vigia-retener", VIGIA_RETENER, "0755")
+                           + "setsid -f bash %s/vigia-retener < /dev/null > /dev/null 2>&1\n" % DF,
+                           "no se pudo preparar la parada")
+        self.exigir_sh("rm -f {0}/pid {0}/rc {0}/salida {0}/inicio\nsetsid -f bash {0}/lanzar < /dev/null > /dev/null 2>&1\n"
+                       "for i in $(seq 1 100); do [ -e {0}/pid ] && exit 0; sleep 0.1; done; exit 1\n".format(DF),
+                       "no arrancó --preparar en segundo plano")
+        return float(self.leer(DF + "/inicio"))
+
+    def soltar(self):
+        """Reanuda la orden que detuvo VIGIA_RETENER. Si ya no existe (la reversión pudo matarla), no es un fallo."""
+        self.sh("kill -KILL $(cat %s/retenida) 2>/dev/null; true" % DF)
+
+    def leer(self, p):
+        """Contenido de un fichero del contenedor, sin espacios en los extremos, o None si no existe."""
+        rc, out = self.sh("[ -e %s ] && cat %s" % (p, p))
+        return out.strip() if rc == 0 else None
+
+    def esperar_fichero(self, p, plazo):
+        """Contenido de `p` en cuanto exista, o None si pasan `plazo` segundos."""
+        rc, out = self.sh("for i in $(seq 1 %d); do [ -e %s ] && { cat %s; exit 0; }; sleep 0.2; done; exit 1"
+                          % (plazo * 5, p, p), timeout=plazo + 60)
+        return out.strip() if rc == 0 else None
+
+    def evidencia(self, que, plazo=90):
+        """{clave: valor} de lo que anotó el fallo al provocarse. Sin eso, la prueba no diría nada."""
+        t = self.esperar_fichero(DF + "/evidencia", plazo)
+        if t is None:
+            raise RuntimeError("entorno: no se llegó a provocar el fallo (%s) en %d s; salida de la orden: %s"
+                               % (que, plazo, self.leer(DF + "/salida")))
+        return dict(x.split("=", 1) for x in t.split("\n") if "=" in x)
+
+    def proceso(self):
+        """Letra de estado de la orden (/proc/PID/status), o None si ya terminó."""
+        rc, out = self.sh("awk '/^State:/{print $2}' /proc/$(cat %s/pid)/status 2>/dev/null" % DF)
+        return out.strip() or None
+
+    def esperar_fin(self, plazo):
+        """(código de salida o None si no termina en `plazo` s, salida, estado del proceso)."""
+        rc = self.esperar_fichero(DF + "/rc", plazo)
+        return (int(rc) if rc else None, self.leer(DF + "/salida"), None if rc else self.proceso())
+
+    def esperar_recuperado(self, e0, desde, plazo, fallidas=False, a_medias=False):
+        """Sondea hasta que no queda ningún problema de `problemas_recuperacion` o pasan `plazo` s desde `desde` (reloj
+        del contenedor). Devuelve (segundos o None, estado, problemas)."""
+        previo = sha(contenido(e0, DROPIN_SSHD))
+        while True:
+            _rc, out = self.sh("nft.real list table inet vanaheim >/dev/null 2>&1 && echo tabla; "
+                               "sha256sum %s 2>/dev/null; true" % DROPIN_SSHD)
+            t = self.ahora() - desde
+            rapido = "tabla" not in out.split() and previo in out
+            if rapido or t > plazo:
+                e = self.estado()
+                malos = problemas_recuperacion(e0, e, fallidas, a_medias)
+                if not malos and t <= plazo:
+                    return t, e, []
+                if t > plazo:
+                    return None, e, malos or ["se recuperó, pero a los %.0f s" % t]
+            time.sleep(2)
+
+    def accesos(self):
+        return self.sondas([("root", "ssh", "lan", PI, "root"), ("jalcala", "ssh", "lan", PI, "jalcala"),
+                            ("fuera-22", "tcp", "fuera", PI, 22)])
+
+    def pulsar_ctrl_alt_supr(self):
+        """PULSACIONES señales SIGINT a PID 1, separadas para que no se junten. Devuelve los segundos que duraron; None si
+        el contenedor murió antes de acabar."""
+        _rc, out = self.sh("a=$(date +%%s%%N); for i in $(seq 1 %d); do kill -INT 1 || exit 1; sleep 0.07; done; "
+                           "echo \"@@$(( ($(date +%%s%%N) - a) / 1000000 ))\"" % PULSACIONES)
+        m = re.search(r"@@(\d+)", out)
+        return int(m.group(1)) / 1000.0 if m else None
+
+    def sigue_vivo(self, plazo):
+        """True si el contenedor (PID 1) sigue en marcha pasados `plazo` s; False en cuanto muere."""
+        for _i in range(plazo):
+            if not self._corriendo():
+                return False
+            time.sleep(1)
+        return self._corriendo()
+
+
+def problemas_recuperacion(e0, e, fallidas=False, a_medias=False):
+    """Qué impide decir que sshd y cortafuegos están en el último estado confirmado (e0) sin nada pendiente. Con
+    `a_medias` (la orden sigue parada mientras coloca un fichero) no cuenta su temporal: lo que systemd no lee (nombre
+    oculto o sin extensión de unidad) no es nada pendiente. Al terminar la orden ya sí cuenta."""
+    malos = []
+    f0, f = e0["ficheros"].get(DROPIN_SSHD), e["ficheros"].get(DROPIN_SSHD)
+    if (f and (f["datos"], f["modo"])) != (f0 and (f0["datos"], f0["modo"])):
+        malos.append("el drop-in de sshd no es el de antes: %r" % (f,))
+    if e["sshd"] != e0["sshd"]:
+        malos.append("sshd -T no es el de antes: %r" % e["sshd"])
+    if e["tabla"] != e0["tabla"]:
+        malos.append("la tabla inet vanaheim no es la de antes")
+    if contenido(e, CORTAFUEGOS) != contenido(e0, CORTAFUEGOS):
+        malos.append("%s no es el de antes" % CORTAFUEGOS)
+    for p in ("LoadState", "UnitFileState"):
+        a, b = (x["unidades"].get(UNIDAD_CORTAFUEGOS, {}).get(p) for x in (e0, e))
+        if a != b:
+            malos.append("%s de %s: antes %r, ahora %r" % (p, UNIDAD_CORTAFUEGOS, a, b))
+    if e["ajena"] != e0["ajena"]:
+        malos.append("la tabla ip ajena cambió")
+    if armados(e):
+        malos.append("sigue armada una reversión: %r" % armados(e))
+    rastros = rastros_systemd(e0, e, False)
+    if a_medias:
+        lee = r"[^.].*\.(?:service|timer|target|path|socket|mount|slice|scope|wants|requires|d|conf)"
+        rastros = [p for p in rastros if re.fullmatch(lee, p.rsplit("/", 1)[1])]
+    if rastros:
+        malos.append("queda algo pendiente en /etc/systemd: %r" % rastros)
+    if fallidas and e["fallidas"] - e0["fallidas"]:
+        malos.append("unidades en failed: %r" % sorted(e["fallidas"] - e0["fallidas"]))
+    return malos
+
+
+#: Escenarios que se ejecutan a la vez, en segundo plano, desde que está listo el binario (los registra load_tests de
+#: prueba_t005_fallos.py). Así la suite no suma sus esperas a las de los demás escenarios.
+_PARALELOS = []
+_FUTUROS = {}
+
+
+def registrar_paralelos(clases):
+    _PARALELOS.extend(c for c in clases if c not in _PARALELOS)
+
+
+def lanzar_paralelos(binario):
+    """Pone en marcha los escenarios registrados, una sola vez, con su propia copia del binario: el entorno compartido
+    puede destruirse antes de que acaben."""
+    if not _PARALELOS or _FUTUROS or sin_docker_pedido():
+        return
+    d = tempfile.mkdtemp(prefix="vanaheim-t005-fallos-")
+    atexit.register(shutil.rmtree, d, True)
+    copia = shutil.copy(binario, d)
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=A_LA_VEZ)
+    for c in _PARALELOS:
+        c.binario, c.contenedores = copia, []
+        _FUTUROS[c] = pool.submit(CasoT005._correr.__func__, c)
+    pool.shutdown(wait=False)
+
+
+class CasoFallo(CasoT005):
+    """Base de los escenarios de fallos. Si están registrados, su escenario corre en segundo plano y aquí solo se
+    espera; si se pide una clase suelta, se ejecuta en el momento."""
+
+    @classmethod
+    def setUpClass(cls):
+        if cls in _FUTUROS:
+            _FUTUROS[cls].result()
+        else:
+            super().setUpClass()
+
+    @classmethod
+    def _correr(cls):
+        if cls in _FUTUROS:
+            _FUTUROS[cls].result()
+        else:
+            super()._correr()
+
+    @classmethod
+    def nuevo(cls, **kw):
+        c = ContenedorFallos()
+        cls.contenedores.append(c)
+        c.preparar(cls.binario, **kw)
+        return c
+
+    def exigir_recuperado(self, t, plazo, desde, malos):
+        self.assertIsNotNone(t, "ampliación del 2026-12-26: como mucho %d s después de %s, sshd y cortafuegos están en "
+                                "el último estado confirmado, sin nada pendiente, sin reiniciar y sin intervención. "
+                                "Pasado el plazo: %s" % (plazo, desde, "; ".join(malos)))
+
+    def exigir_accesos(self, s):
+        self.assertEqual(s, {"root": True, "jalcala": True, "fuera-22": True},
+                         "ampliación del 2026-12-26: el acceso es el de antes, con conexiones reales (root y jalcala entran "
+                         "por ssh, el 22 está abierto desde fuera): %r" % s)
