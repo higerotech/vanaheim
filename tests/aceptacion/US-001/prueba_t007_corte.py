@@ -2,14 +2,15 @@
 
 Jeremi decidió en CP-2.1 (2026-12-26) que SIGKILL y el corte de corriente entran en el contrato: repetir la misma orden
 completa lo que falte. Los puntos de corte los explica Contenedor.cortar (apoyo_t007): temporal, directorio,
-enlaces, arranque, salud y vuelta. Con «corriente», después del SIGKILL cae todo el sistema y arranca con el mismo
-disco y /run vacío.
+enlaces, arranque, salud, vuelta, rearranque y rearrancado. Con «corriente», después del SIGKILL cae todo el sistema y
+arranca con el mismo disco y /run vacío.
 
 - H1 a H5: la primera instalación.
-- J1 a J6: N -> N+1, con las decisiones de Jeremi sobre sus unidades.
+- J1 a J6: N -> N+1, con las decisiones de Jeremi sobre sus unidades; J7: Jeremi para una entre el corte y la repetición.
 - K1 a K3: tras el corte se ordena otra cosa: una versión superior, --volver, o --volver sin versión anterior.
-- L1 a L5: N+1 no queda sana al repetir la orden: vuelta atrás al último estado completo.
+- L1 a L6: N+1 no queda sana al repetir la orden: vuelta atrás al último estado completo.
 - V1 y V2: el corte es durante --volver.
+- R1 a R5: tras cortar N -> N+1, se ordena otra vez N, la última versión completa.
 """
 
 import unittest
@@ -270,6 +271,30 @@ class J6_CorrienteSinArrancar(_Actualizar):
         self.comprobar_repetida()
 
 
+class J7_JeremiParaUnaDespues(_Corte):
+    """Entre el corte y la repetición, Jeremi para acciones, que no cambia de N a N+1: el instalador no tenía por qué
+    haberla parado, así que está parada porque él quiso."""
+
+    DURA, PUNTO = 40, "arranque"
+
+    @classmethod
+    def escenario(cls, c):
+        cls.partir_de_n(c)
+        cls.cortar(c, "n1")
+        c.exigir_sh("systemctl stop %s" % ACCIONES, "no se pudo parar " + ACCIONES)
+        cls.e0 = c.estado()
+        cls.r = c.instalar("n1")
+        cls.e, cls.enl = c.estado(), c.enlaces()
+
+    def test_j71_no_la_vuelve_a_arrancar(self):
+        que = "contrato T-007: Jeremi la paró tras el corte"
+        self.exigir_rc(self.r, A.RC_OK, que)
+        self.exigir_enlaces(self.enl, N1, N, que)
+        self.exigir_en_marcha(self.e, (VANAHEIMD, URD), N1, que + "; las demás se completan")
+        self.exigir_no_arrancada(self.e0, self.e, (ACCIONES,), que)
+        self.exigir_habilitada(self.e, (ACCIONES,), "enabled", que)
+
+
 # --------------------------------------------------------------------------------------------- después, otra orden
 
 
@@ -470,6 +495,137 @@ class L5_CortadaDuranteLaSalud(_Fallida):
 
     def test_l52_despues_n_no_cambia_nada(self):
         self.comprobar_repetida()
+
+
+class L6_CortadaAlRearrancar(_Fallida):
+    """Volvía sola a N, con los enlaces ya cambiados, y no llegó a rearrancar las unidades."""
+
+    PUNTOS = ("rearranque",)
+
+    def test_l61_vuelve_a_n(self):
+        self.comprobar_vuelta()
+
+    def test_l62_despues_n_no_cambia_nada(self):
+        self.comprobar_repetida()
+
+
+# --------------------------------------------------------------------------------------------- después, N otra vez
+
+
+class _OrdenarN(_Corte):
+    """N -> N+1 cortada y se ordena N, que es la última versión completa."""
+
+    DURA, PAQUETE = 55, "n1-nueva"
+
+    @classmethod
+    def escenario(cls, c):
+        cls.e0 = cls.partir_de_n(c)
+        cls.vor0, cls.datos0, cls.fich0 = c.slice_vor(), c.datos(), c.ficheros_de_unidades()
+        cls.cortar(c, cls.PAQUETE)
+        cls.cortada = c.estado()
+        cls.r = c.instalar("n")
+        cls.e, cls.enl, cls.entradas = c.estado(), c.enlaces(), c.entradas_base()
+        cls.vor, cls.datos1, cls.fich = c.slice_vor(), c.datos(), c.ficheros_de_unidades()
+        cls.i0 = c.instantanea()
+        cls.r2 = c.instalar("n")
+        cls.i1 = c.instantanea()
+
+    def comprobar_n(self, unidades=A.OBSERVADAS, paradas=(A.PARADA, A.APAGADA, A.RETIRADA)):
+        que = "contrato T-007: N -> N+1 cortada (%s) y se ordena N" % self.PUNTO
+        self.exigir_rc(self.r, A.RC_OK, que)
+        self.exigir_enlaces(self.enl, N, None, que)
+        self.assertEqual(self.entradas, sorted([N, "actual"]), que + ": en %s no queda nada más" % A.BASE)
+        self.exigir_como(self.e0, self.e, unidades, que)
+        self.exigir_no_arrancada(self.e0, self.e, paradas, que)
+        self.exigir_quitada(self.e, self.fich, (URD,), que)
+        self.assertEqual(self.vor, self.vor0, que + ": el drop-in de %s también vuelve" % A.SLICE)
+        self.exigir_igual(self.datos0, self.datos1, que + ": datos y configuración")
+
+    def comprobar_repetida(self):
+        self.exigir_rc(self.r, A.RC_OK, "N -> N+1 cortada y se ordena N")
+        self.exigir_en_marcha(self.e, (VANAHEIMD, GNA), N, "N -> N+1 cortada y se ordena N")
+        self.exigir_rc(self.r2, A.RC_OK, "ya completa, N otra vez")
+        self.exigir_igual(self.i0, self.i1, "ya completa, N otra vez")
+
+
+class R1_AlRearrancar(_OrdenarN):
+    """Volvía sola a N: `actual` ya es N, pero los servicios siguen parados o corriendo N+1."""
+
+    PUNTO = "rearranque"
+
+    def test_r11_queda_como_n(self):
+        self.comprobar_n()
+
+    def test_r12_completa_y_repetida_no_cambia_nada(self):
+        self.comprobar_repetida()
+
+
+class R2_TrasRearrancar(_OrdenarN):
+    PUNTO = "rearrancado"
+
+    def test_r21_queda_como_n(self):
+        self.comprobar_n()
+
+    def test_r22_completa_y_repetida_no_cambia_nada(self):
+        self.comprobar_repetida()
+
+
+class R3_DuranteLaSalud(_OrdenarN):
+    """N+1 estaba en marcha y sin comprobar; `actual` es N+1."""
+
+    PUNTO, PAQUETE = "salud", "n1"
+
+    def test_r31_queda_como_n(self):
+        # RETIRADA y FUERA se fueron con N+1: pueden volver como estaban o como nuevas (como en k21).
+        self.comprobar_n([u for u in A.OBSERVADAS if u not in (A.RETIRADA, A.FUERA)], (A.PARADA, A.APAGADA))
+
+    def test_r32_completa_y_repetida_no_cambia_nada(self):
+        self.comprobar_repetida()
+
+
+class R4_NoQuedaSana(_Corte):
+    """Lo mismo que R3, pero vanaheimd ya no queda sano tampoco con N: un drop-in de Jeremi lo hace morir al segundo."""
+
+    DURA, PUNTO = 60, "salud"
+
+    @classmethod
+    def escenario(cls, c):
+        cls.partir_de_n(c)
+        cls.cortar(c, "n1")
+        c.exigir_sh("printf '[Service]\\nEnvironment=PRUEBA_T007_MUERE=si\\n' > "
+                    "/etc/systemd/system/vanaheimd.service.d/95-muere.conf && systemctl daemon-reload",
+                    "no se pudo dejar el drop-in que hace morir a vanaheimd")
+        cls.r = c.instalar("n")
+
+    def test_r41_codigo_6(self):
+        que = "contrato T-007: N -> N+1 cortada, se ordena N y N no queda sana"
+        self.exigir_rc(self.r, A.RC_SALUD, que)
+        self.exigir_palabra(self.r, "salud", que)
+
+
+class R5_ConTemporales(_Corte):
+    """El corte llega al extraer N+1: hay restos en /opt/vanaheim y ningún servicio ha cambiado."""
+
+    DURA, PUNTO = 35, "temporal"
+
+    @classmethod
+    def escenario(cls, c):
+        cls.e0 = cls.partir_de_n(c)
+        cls.fich0, cls.datos0 = c.ficheros_de_unidades(), c.datos()
+        cls.cortar(c, "n1")
+        cls.r = c.instalar("n")
+        cls.e, cls.enl, cls.entradas = c.estado(), c.enlaces(), c.entradas_base()
+        cls.fich, cls.datos1 = c.ficheros_de_unidades(), c.datos()
+
+    def test_r51_limpia_y_no_toca_los_servicios(self):
+        que = "contrato T-007: N -> N+1 cortada al extraer y se ordena N"
+        self.exigir_rc(self.r, A.RC_OK, que)
+        self.exigir_enlaces(self.enl, N, None, que)
+        self.assertEqual(self.entradas, sorted([N, "actual"]), que + ": en %s no quedan temporales" % A.BASE)
+        self.exigir_intacta(self.e0, self.e, A.OBSERVADAS, que)
+        self.exigir_como(self.e0, self.e, A.OBSERVADAS, que)
+        self.assertEqual(self.fich, self.fich0, que + ": los ficheros de unidades")
+        self.exigir_igual(self.datos0, self.datos1, que + ": datos y configuración")
 
 
 # --------------------------------------------------------------------------------------------- corte durante --volver

@@ -912,13 +912,14 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 | 1, estático | `prueba_t007_estatica.py` | Nada |
 | 2, ejecutable | `prueba_t007_docker.py` | Docker con cgroup v2, el controlador `memory` y contenedores privilegiados; la primera vez, red |
 | 2, la orden muere a mitad | `prueba_t007_corte.py` | Lo mismo |
+| 2, lo que no puso el instalador | `prueba_t007_ajenas.py` | Lo mismo |
 
 - **Paquetes:** llevan el `deploy/` real del repositorio y **binarios falsos**, porque los servicios todavía no
   existen. Cada binario falso se queda en marcha y anota, desde dentro de su unidad real, su versión y si puede listar
   el `.ssh` de acciones y crear ficheros en `/run/vanaheim`. Las unidades `vanaheim-t007-*` cubren los casos que los
   cinco servicios no cubren. Su texto es el de `vanaheim-gna.service` con otro `ExecStart`.
 - **Contenedores:** cada escenario tiene el suyo (la imagen de T-003, systemd 252 como PID 1), hasta ocho a la vez. La
-  suite tarda unos dos minutos y medio con las imágenes ya construidas.
+  suite tarda unos tres minutos con las imágenes ya construidas.
 - **Cortes:** se manda SIGKILL al instalador en un punto que se reconoce desde fuera. Con «corriente», después cae todo
   (`docker restart -t 0`) y arranca con el mismo disco y `/run` vacío. Los puntos:
 
@@ -930,6 +931,8 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 | `arranque` | El instalador va a arrancar o reiniciar la primera unidad, que no llega a hacerlo |
 | `salud` | `vanaheimd` acaba de arrancar con el binario nuevo |
 | `vuelta` | Volvía sola a N y `actual` acaba de cambiar |
+| `rearranque` | Volvía sola a N, `actual` ya es N y va a rearrancar las unidades, que no llegan a hacerlo |
+| `rearrancado` | Lo mismo, justo después de que `systemctl` las rearranque |
 
 - **Sin ganchos:** la falta de `memory` se simula tapando `/sys/fs/cgroup/cgroup.controllers` con otro fichero. Que vor
   no quede en el 470, con un grupo ajeno que ya tiene el GID 470: `systemd-sysusers` termina con 0 y le da otro UID.
@@ -966,8 +969,10 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 - **M, unidades enmascaradas:** m01 y m02. **G, señales a mitad:** g01. **F, sysusers o tmpfiles fallan:** f01 a f03.
 - **E, código 8:** sin `memory` (e01, e02), sin jalcala (e03), primero la firma (e04), vor con otro UID (e05), el 470
   de otra cuenta (e06), vor que no queda en el 470 (e07).
-- **La orden muere a mitad:** la primera instalación (h11 a h52), N -> N+1 (j11 a j63), otra orden después (k11 a k31),
-  una versión que no queda sana (l11 a l52) y `--volver` (v11 a v22).
+- **La orden muere a mitad:** la primera instalación (h11 a h52), N -> N+1 (j11 a j71), otra orden después (k11 a k31),
+  una versión que no queda sana (l11 a l62), N otra vez (r11 a r51) y `--volver` (v11 a v22).
+- **Lo que no puso el instalador:** unidades a mano con el nombre de una del paquete (o11 a o31), un
+  drop-in a mano que crea una dependencia (o41, o42) y rutas ocupadas (q11 a q22).
 - **Estáticas:** el código llama a `systemd-sysusers` y `systemd-tmpfiles` (k01), no borra cuentas (k02)
   y usa rutas absolutas (k03); `deploy/` es el que supone la suite (d01) y los paquetes cambian lo que
   dice la tabla (d02).
@@ -1055,6 +1060,33 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 - Los datos de `/var/lib/*`, `/etc/vanaheim` y los drop-ins locales (`<unidad>.d/`), también el de una unidad que se
   quita y el de `user-470.slice.d/` (a09, b10, b17, s15, p03, z03).
 
+### Lo que no puso el instalador
+
+Ampliación del 2026-12-26, tras la segunda revisión. Lo marcado **(evaluador, pendiente de validar)** lo valida Jeremi
+en CP-2.1.
+
+- **Una unidad instalada a mano** en `/etc/systemd/system`, que se llama como una del paquete y cuyo `ExecStart` no usa
+  `/opt/vanaheim`, es de Jeremi. Ni al instalar ni con `--volver` se reinicia, se quita, cambia su fichero ni cambia si
+  está habilitada, y no cuenta para la salud, aunque sea una `Type=oneshot` que nunca llega a `running` (o11, o21, o23)
+  **(evaluador, pendiente de validar)**.
+- **Si esa unidad está justo donde el instalador dejaría la suya**, vale el punto siguiente: código 1. Si el instalador
+  usa otro directorio de menos prioridad, la de Jeremi tapa la del paquete: la orden instala lo demás y termina con 0
+  (o12, o22) **(evaluador, pendiente de validar)**.
+- **Las unidades del paquete que no se instalan** (sin su binario, o de fuera de `/opt/vanaheim`) no ocupan ninguna
+  ruta: con una a mano que se llame igual, código 0 (o31) **(evaluador, pendiente de validar)**.
+- **Ruta ocupada:** código 1 si un fichero que no puso el instalador está donde iría uno del paquete, sea una unidad
+  (q11, q21) o el drop-in de `user-470.slice` (q12), o si la unidad del paquete taparía a otra instalada a mano en
+  `/usr/lib/systemd/system` (q13, q21). La salida nombra el fichero con su ruta y, si hay varios, todos (q15). No
+  cambia nada, igual que con el código 8: ni ficheros, ni enlaces, ni cuentas, ni servicios, y el fichero sigue
+  intacto. Quitado el fichero, la misma orden instala (q14, q22) **(evaluador, pendiente de validar)**.
+- **Un drop-in a mano que crea una dependencia:** una unidad que no cambia entre N y N+1 tiene un `Requires=` hacia
+  otra que N+1 ya no trae, y systemd la para cuando el instalador retira la otra. Si N+1 no queda sana, código 6 y todo
+  como en N, también esa unidad en marcha, sin que haya habido ningún corte. El drop-in no se toca (o41, o42)
+  **(evaluador, pendiente de validar)**.
+- **Sin fijar, y sin prueba:** un fichero ajeno idéntico al del paquete; qué pasa con esa dependencia si N+1 queda
+  sana; el orden entre este código 1 y el 8; una unidad del paquete ya instalada que Jeremi editó a mano; y un fichero
+  ajeno donde irían el sysusers.d o el tmpfiles.d.
+
 ### Una orden interrumpida
 
 - SIGHUP (se corta la sesión ssh), SIGTERM y SIGINT, desde que la versión nueva está en `/opt/vanaheim`, no la
@@ -1064,7 +1096,8 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 ### La orden muere a mitad (SIGKILL o corte de corriente)
 
 Decidido por Jeremi en CP-2.1 (2026-12-26). Lo marcado **(evaluador)** es la concreción del evaluador, que
-Jeremi validó entera ese mismo día (CP-2.1).
+Jeremi validó entera ese mismo día (CP-2.1). Lo añadido después, tras la segunda revisión, lleva su propia marca si está
+pendiente.
 
 - **Marca:** el instalador deja una marca persistente antes de empezar a cambiar cosas y la quita al terminar, bien o
   tras una vuelta atrás completa. Dónde está y qué formato tiene es libre, con dos límites que salen de lo demás:
@@ -1085,20 +1118,33 @@ Jeremi validó entera ese mismo día (CP-2.1).
 - **Si al repetirla la versión no queda sana:** código 6 y vuelta atrás al último estado completo, N, con cada unidad
   como estaba, también las que ya se habían quitado (l11); tras dos cortes seguidos (l21) y si el corte llegó durante la
   propia vuelta atrás (l31). En la primera instalación no queda nada (l41). Un corte durante la salud tampoco la da por
-  buena: al repetir la orden se comprueba (l51). Después, instalar N otra vez no cambia nada (l12, l22, l32, l52)
+  buena: al repetir la orden se comprueba (l51). Y si ya volvía a N pero no llegó a rearrancar los servicios, tampoco se
+  quedan parados ni corriendo N+1 (l61). Después, instalar N otra vez no cambia nada (l12, l22, l32, l52, l62)
   **(evaluador)**.
+- **Ordenar N, la última versión completa,** en vez de repetir N+1: se acepta sin `--forzar-version`, aunque `actual`
+  sea ya N+1, y no puede contestar «ya es la actual» mientras falte algo. Al terminar con 0 todo queda como en N: lo
+  que corría, en marcha con el binario y la definición de N, lo parado, parado, y en `/opt/vanaheim` solo N. Vale si el
+  corte llegó durante la vuelta atrás sola, justo antes o justo después de rearrancar los servicios (r11, r21), y
+  durante la salud (r31; ahí las unidades que N+1 quitaba pueden volver como nuevas, como en k21). Repetida, no cambia
+  nada (r12, r22, r32).
+- **Si al ordenar N no queda sana:** código 6 con `salud` (r41). Cómo queda lo demás no se fija.
+- **Un corte al extraer N+1,** con restos en `/opt/vanaheim` y nada más cambiado, y se ordena N: código 0, no queda
+  ningún temporal y los servicios no se tocan (r51) **(evaluador, pendiente de validar)**.
+- **Lo que Jeremi para entre el corte y la repetición** no vuelve a arrancar si es una unidad que no cambia entre N y
+  N+1: el instalador no la para nunca, así que la paró él (j71). Solo vale para la orden que recoge un corte. De una
+  unidad que sí cambia no se puede saber, y no se fija **(evaluador, pendiente de validar)**.
 - **Otra versión superior** en vez de repetir: se instala y queda completa. `anterior` puede ser N o N+1, porque vale
   tanto partir del último estado completo como completar antes N+1; `--volver` tiene que funcionar desde ahí (k11, k12)
   **(evaluador)**.
-- **`--volver` tras cortar N -> N+1** con los enlaces ya cambiados: código 0 y el último estado completo, N. Las unidades
-  que N+1 quitaba pueden volver como estaban o como nuevas, igual que en un `--volver` normal, y `anterior` es libre
-  (k21). Tras cortar la primera instalación no hay a dónde volver: código 7, y repetir la instalación la completa (k31)
-  **(evaluador)**.
+- **`--volver` tras cortar N -> N+1** con los enlaces ya cambiados: código 0 y el último estado completo, N. Las
+  unidades que N+1 quitaba pueden volver como estaban o como nuevas, igual que en un `--volver` normal, y `anterior` es
+  libre (k21). Tras cortar la primera instalación no hay a dónde volver: código 7, y repetir la instalación la completa
+  (k31) **(evaluador)**.
 - **Un corte durante `--volver`:** repetir `--volver` termina de volver a N; no salta otra vez a N+1 (v11, v21). Cuando
   ha terminado, el siguiente es otra orden y va a N+1 (v12, v22) **(evaluador)**.
 - **Sin fijar, y sin prueba:**
   - `--volver` tras un corte anterior al cambio de enlaces: vale N o la versión de `anterior`;
-  - ordenar N, u otra inferior, tras cortar N -> N+1;
+  - ordenar una versión inferior a N tras cortar N -> N+1;
   - instalar otra versión tras cortar un `--volver`;
   - repetir una orden cortada con una versión que ya era la de `anterior` y que no queda sana;
   - la marca si `--volver` termina con 6;

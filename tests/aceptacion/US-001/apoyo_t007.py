@@ -28,6 +28,7 @@ import re
 import shlex
 import shutil
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -281,8 +282,11 @@ MENSAJE_ARRANCADA = "39f53479d3a045ac8e11786248231fbf"
 
 DIR_CORTE = "/root/prueba-t007-corte"
 SYSTEMCTL_REAL = "/usr/local/lib/prueba-t007-systemctl"
-#: Hace de systemctl mientras se espera el punto «arranque»: en vez de arrancar la primera unidad, mata al instalador.
+#: Hace de systemctl mientras se espera un punto en el que el instalador arranca unidades: en vez de arrancarlas, o justo
+#: después de arrancarlas (rearrancado), mata al instalador. En los de la vuelta atrás solo cuenta un arranque con
+#: `actual` ya de vuelta, después de otro con `actual` en la versión nueva.
 SYSTEMCTL_QUE_CORTA = """#!/bin/sh
+D=%(d)s
 arranca=; ahora=; habilita=
 for a in "$@"; do case "$a" in
   start|restart|try-restart|reload-or-restart|try-reload-or-restart) arranca=1;;
@@ -290,10 +294,21 @@ for a in "$@"; do case "$a" in
   --now) ahora=1;;
 esac; done
 if [ -n "$arranca" ] || { [ -n "$ahora" ] && [ -n "$habilita" ]; }; then
-  kill -9 "$(cat %s/pid)"; : > %s/cortado; exit 1
+  corta=1
+  case "$(cat $D/punto)" in rearran*)
+    if [ "$(basename "$(readlink %(actual)s)")" = "$(cat $D/version)" ]; then : > $D/ida; corta=
+    elif [ ! -e $D/ida ]; then corta=; fi;;
+  esac
+  if [ -n "$corta" ]; then
+    if [ "$(cat $D/punto)" = rearrancado ]; then %(real)s "$@"; fi
+    kill -9 "$(cat $D/pid)"; : > $D/cortado; exit 1
+  fi
 fi
-exec %s "$@"
-""" % (DIR_CORTE, DIR_CORTE, SYSTEMCTL_REAL)
+exec %(real)s "$@"
+""" % {"d": DIR_CORTE, "actual": ACTUAL, "real": SYSTEMCTL_REAL}
+
+#: Puntos de corte que se reconocen por una orden de arranque a systemctl.
+PUNTOS_SYSTEMCTL = ("arranque", "rearranque", "rearrancado")
 
 
 class Contenedor(T3.Contenedor):
@@ -414,14 +429,16 @@ class Contenedor(T3.Contenedor):
         - enlaces: `actual` acaba de pasar a <version>;
         - arranque: el instalador va a arrancar o reiniciar la primera unidad, que no llega a arrancar;
         - salud: vanaheimd acaba de arrancar con el binario de <version>;
-        - vuelta: `actual` pasó a <version> y acaba de volver atrás.
+        - vuelta: `actual` pasó a <version> y acaba de volver atrás;
+        - rearranque: en esa vuelta atrás, el instalador va a rearrancar las unidades, que no llegan a hacerlo;
+        - rearrancado: lo mismo, justo después de que systemctl las rearranque.
 
-        En todos menos arranque y salud, strace alarga cada cambio de nombre, para llegar a tiempo de cortar ahí."""
-        if punto not in ("temporal", "directorio", "enlaces", "arranque", "salud", "vuelta"):
+        En temporal, directorio, enlaces y vuelta, strace alarga cada cambio de nombre, para llegar a tiempo de cortar ahí."""
+        if punto not in ("temporal", "directorio", "enlaces", "salud", "vuelta") + PUNTOS_SYSTEMCTL:
             raise ValueError(punto)
         orden = "sh -c 'echo $$ > %s/pid; exec /usr/local/sbin/%s \"$@\"' x %s" % (
             DIR_CORTE, T3.BINARIO, " ".join(shlex.quote(a) for a in args))
-        if punto not in ("arranque", "salud"):
+        if punto != "salud" and punto not in PUNTOS_SYSTEMCTL:
             ll = "?rename,?renameat,?renameat2"
             orden = "strace -f -qq -o /dev/null -e trace=%s -e inject=%s:delay_enter=%d:delay_exit=300000 %s" % (
                 ll, ll, 300000 if punto == "temporal" else 1, orden)
@@ -430,13 +447,13 @@ class Contenedor(T3.Contenedor):
             "temporal": "[ \"$(ls -A %s 2>/dev/null)\" != \"$habia\" ]" % BASE,
             "directorio": "[ -d %s/%s ]" % (BASE, version),
             "enlaces": es,
-            "arranque": "[ -e $D/cortado ]",
             "salud": "tr '\\0' '\\n' 2>/dev/null < /proc/$(systemctl show -p MainPID --value vanaheimd)/environ | "
                      "grep -qx 'PRUEBA_T007_CORRE=vanaheimd %s' && sleep 0.3" % version,
             "vuelta": "{ if %s; then ida=1; fi; [ -n \"$ida\" ] && ! %s; }" % (es, es),
-        }[punto]
+        }.get(punto, "[ -e $D/cortado ]")
         guion = "D=%s; rm -rf $D; mkdir -p $D; ida=; habia=$(ls -A %s 2>/dev/null)\n" % (DIR_CORTE, BASE)
-        if punto == "arranque":
+        if punto in PUNTOS_SYSTEMCTL:
+            guion += "echo %s > $D/punto; echo %s > $D/version\n" % (punto, version)
             guion += "mv /usr/bin/systemctl %s && printf '%%s' %s > /usr/bin/systemctl && chmod 0755 " \
                      "/usr/bin/systemctl || exit 9\n" % (SYSTEMCTL_REAL, shlex.quote(SYSTEMCTL_QUE_CORTA))
         guion += (
@@ -445,7 +462,7 @@ class Contenedor(T3.Contenedor):
             "while [ ! -e $D/rc ] && [ $(date +%%s) -lt $fin ]; do\n"
             "  if %s; then break; fi; sleep 0.01\ndone\n"
             "kill -9 $(cat $D/pid) 2>/dev/null; wait\n" % (orden, espera))
-        if punto == "arranque":
+        if punto in PUNTOS_SYSTEMCTL:
             guion += "mv -f %s /usr/bin/systemctl\n" % SYSTEMCTL_REAL
         guion += "echo \"@@rc=$(cat $D/rc)\"; echo @@salida; cat $D/salida\n"
         out = self.exigir_sh(guion, "no se pudo cortar la orden", timeout=300)
@@ -456,7 +473,7 @@ class Contenedor(T3.Contenedor):
         if r.rc != 137:
             raise NoCumple("había que cortar la orden en el punto «%s», pero terminó antes por su cuenta: %r" % (punto, r))
         actual = self.leer_enlace(ACTUAL)
-        if punto != "arranque" and destino_es(actual, version) != (punto in ("enlaces", "salud")):
+        if punto not in PUNTOS_SYSTEMCTL and destino_es(actual, version) != (punto in ("enlaces", "salud")):
             raise RuntimeError("entorno: el corte en el punto «%s» llegó tarde: actual -> %s" % (punto, actual))
         if corriente:
             self.reiniciar()
@@ -585,6 +602,35 @@ class NoCumple(Exception):
     """El instalador no dejó el estado del que parte el resto del escenario: falta comportamiento, no entorno."""
 
 
+_CERROJO_RUTAS = threading.Lock()
+_RUTAS = {}
+
+
+def rutas_del_instalador():
+    """{"unidad": dónde deja el instalador urd.service, "slice": dónde deja el drop-in de user-470.slice}. La ruta la elige
+    quien implementa: se averigua una vez, instalando en un contenedor aparte y preguntando a systemd."""
+    with _CERROJO_RUTAS:
+        if not _RUTAS:
+            c = Contenedor()
+            try:
+                c.preparar(_ENTORNO.binario, _ENTORNO.paquetes)
+                r = c.instalar("completa")
+                unidad = c.systemctl_show("urd.service", "FragmentPath").get("FragmentPath", "")
+                dropins = [p for p in c.systemctl_show(SLICE, "DropInPaths").get("DropInPaths", "").split()
+                           if "/%s.d/" % SLICE in p and not p.endswith("/90-local.conf")]
+                _RUTAS["error"] = None
+                if r.rc != RC_OK or not unidad or len(dropins) != 1:
+                    _RUTAS["error"] = ("la primera instalación tiene que terminar con 0 e instalar urd.service y el "
+                                       "drop-in de %s; quedan %r y %r: %r" % (SLICE, unidad, dropins, r))
+                else:
+                    _RUTAS.update(unidad=unidad, slice=dropins[0])
+            finally:
+                c.destruir()
+        if _RUTAS["error"]:
+            raise NoCumple(_RUTAS["error"])
+        return _RUTAS
+
+
 class CasoT007(unittest.TestCase):
     """Base del nivel 2: cada clase es un escenario que corre UNA vez, en su propio contenedor, y sus pruebas
     comprueban aspectos distintos de lo observado. Los escenarios corren a la vez, hasta A_LA_VEZ.
@@ -629,6 +675,7 @@ class CasoT007(unittest.TestCase):
     def _correr(cls):
         c = cls.c = Contenedor()
         try:
+            cls.antes()
             c.preparar(_ENTORNO.binario, _ENTORNO.paquetes, jalcala=cls.JALCALA)
             cls.escenario(c)
         except NoCumple as e:
@@ -637,6 +684,10 @@ class CasoT007(unittest.TestCase):
             cls.motivo = "no se pudo ejecutar el escenario %s: %s" % (cls.__name__, e)
         finally:
             c.destruir()
+
+    @classmethod
+    def antes(cls):
+        """Gancho: lo que haga falta averiguar antes de crear el contenedor del escenario."""
 
     @classmethod
     def escenario(cls, c):
