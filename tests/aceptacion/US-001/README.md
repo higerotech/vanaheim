@@ -138,3 +138,93 @@ python -m unittest discover -s tests/aceptacion/US-001 -t tests/aceptacion/US-00
   el origen de cada valor.
 - La compilación cruzada con cargo-zigbuild y gitleaks no se ejecutan aquí: se comprueba que el CI los lanza bien y
   el propio CI los ejecuta.
+
+---
+
+# Pruebas de aceptación protegidas de T-002 (HIG-272)
+
+Release firmada: `.github/workflows/release.yml`, `deploy/minisign.pub` y el runbook `docs/05-deployment/release.md`.
+Cubren **AC-001** (artefacto aarch64 con su SHA-256 en cada push a `main`), **RNF-105**, **THR-008** (firma minisign
+desde el environment `release`) y **THR-016** (cadena de suministro de `release.yml`).
+
+Las escribió un agente evaluador independiente a partir de la reformulación X1 de T-002 (confirmada por Jeremi el
+2026-12-26), ADR-0001, vanaheim.yaml y threat-model.md, antes de que existiera ninguna implementación. **El
+implementador no las edita.** Si un oráculo está mal, lo cambia el responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior y `pyyaml`:
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t002.py -v
+```
+
+Los ficheros se llaman `prueba_t002_*.py`, no `test_*.py`, para que `ejecutar_t004.py` no los recoja.
+`apoyo_t002.py` (oráculo, evaluador de expresiones y modelo del workflow) y `ensayo_t002.py` (ensayo en Docker) son
+módulos de apoyo. Reutilizan los lectores genéricos de `apoyo_t001.py`.
+
+Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEIM_DOCKER`, `VANAHEIM_IMAGEN_RUST`).
+Aquí `VANAHEIM_RAIZ` no necesita ser un repositorio git.
+
+## Niveles
+
+| Nivel | Fichero | Necesita |
+|---|---|---|
+| 1, estático | `prueba_t002_estatica.py` | Nada |
+| 2, ensayo | `prueba_t002_docker.py` | Docker; la primera vez, red para apt y PyPI |
+
+- **Nivel 1:** qué corre en cada evento se decide evaluando los `if:` y los `needs` del workflow en tres contextos
+  simulados (push a `main`, push del tag `vX.Y.Z` con la versión de `Cargo.toml`, `pull_request` a `develop` y a
+  `main`). Si una condición no se puede evaluar sin ejecutar el workflow, la prueba que lo necesita falla y lo dice.
+  Comprueba disparadores (t01), permisos (p01, p02), cadena de suministro (s01 a s07), el secreto (k01 a k04), la
+  firma (f01 a f03), la comprobación del tag (v01), la compilación y GLIBC (c01, c02), el empaquetado y los
+  artefactos de `main` (e01 a e05), la publicación (g01 a g03), el ensayo de los PR (r01 a r03), el formato de la clave
+  pública (m01), el runbook (d01 a d06) y que no haya datos reales ni claves secretas en el árbol (x01, x02).
+- **Nivel 2:** ensaya `release.yml` de verdad, sin GitHub (`ensayo_t002.py`). Cada trabajo corre en un contenedor
+  nuevo; los artefactos se pasan por un almacén emulado; `actions/checkout` copia el árbol. Se imitan `cargo
+  zigbuild` (deja la salida de una compilación con binarios ELF falsos pero reales: aarch64 con GLIBC 2.36 o 2.38 y
+  x86_64 estático, compilados con zig), `rustup`, `pip`, `apt-get`, `sudo` y `gh` (que solo copia los assets). Todo
+  lo demás es real: `tar`, `sha256sum`, `readelf`, `curl` y minisign (el que instale el workflow). El secreto del
+  tag es una clave **efímera** que genera la prueba y solo llega a los trabajos con environment `release`; su clave
+  pública sustituye a `deploy/minisign.pub` en la copia del ensayo, nunca en el repo. La clave real nunca hace falta
+  y no se publica nada. Pruebas n01 a n07 y n09 (ver el docstring del fichero) y n08, que pide a minisign que lea el
+  `deploy/minisign.pub` real.
+
+## Añadidas en CP-2.1 (Jeremi, 2026-12-26)
+
+Jeremi validó las 45 pruebas y las decisiones de abajo tal cual, y pidió convertir en pruebas tres sugerencias del
+evaluador:
+
+- **g02:** en el tag, antes de `gh release create`, en el trabajo que publica o en uno del que dependa por `needs`,
+  `minisign -V -m SHA256SUMS -p deploy/minisign.pub`. En el nivel 2, n04 y n05 exigen que esa verificación se haga
+  con éxito, y **n09** que un secreto que no corresponde a `deploy/minisign.pub` haga fallar el run sin publicar
+  nada.
+- **g03:** `gh release create` lleva `--verify-tag`.
+- **s07:** cada `actions/checkout` de `release.yml` lleva `persist-credentials: false`.
+
+## Decisiones del evaluador donde X1 no llega (validadas en CP-2.1, Jeremi, 2026-12-26)
+
+- La única escritura admitida es `contents: write`, y solo en el trabajo que publica (p02).
+- `release.yml` solo lee `MINISIGN_SECRET_KEY` y `GITHUB_TOKEN`, siempre como valor completo de un `env:` (o de
+  `with:` para el token), nunca interpolado en un `run:` (k01).
+- La clave secreta se pasa a minisign por sustitución de proceso o desde `$RUNNER_TEMP`, nunca desde el espacio de
+  trabajo (k04).
+- En un tag no se genera ninguna clave y solo firma el trabajo del environment (f02). En `main` no se firma nada
+  (f03).
+- `cargo zigbuild` va con `--locked` y `--release` (c01). La toolchain es la de `rust-version`, como en `ci.yml` (s05).
+- Los `apt-get install` llevan `=versión`; npm, gem, pipx y similares no se admiten (s04).
+- `SHA256SUMS` lleva nombres sin directorio, para que `sha256sum -c` funcione en la carpeta de descarga (e03, n01).
+- `gh release create` nombra los assets; nada de `*` ni `dir/*` (g01).
+- La comprobación de GLIBC mira la salida de cargo-zigbuild, `target/aarch64-unknown-linux-gnu/release/`, y cubre
+  cada ejecutable que haya allí (n03). Los binarios que entran en el paquete aarch64 son los ejecutables de esa
+  carpeta (n02). `vanaheim-orden` existe si existe `target/x86_64-unknown-linux-musl/release/vanaheim-orden` (n02,
+  n05).
+- Propuesta: el trabajo de `pull_request` ejecuta el nivel estático de esta suite (r03), porque `ci.yml` está fuera
+  del alcance de T-002.
+
+## Para mantener
+
+- minisign 2 genera por defecto claves SLH-DSA y firmas `.minisig2`. La clave de Vanaheim es Ed25519: con minisign 2
+  hay que pasar `-E` al crear la clave (n07 lo comprueba en la clave efímera del ensayo; m01, en la real).
+- El ensayo no sustituye al primer run real en GitHub: no emula el environment ni sus reglas, ni la API de
+  releases, ni acciones distintas de checkout, upload-artifact y download-artifact.

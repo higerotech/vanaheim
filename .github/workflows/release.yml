@@ -1,0 +1,213 @@
+# Release de Vanaheim (T-002, HIG-272; ADR-0001, AC-001, THR-008, THR-016).
+#
+# - push a main: compila, empaqueta y deja los paquetes con su SHA256SUMS como artefacto del workflow, sin firma.
+# - tag vX.Y.Z: además, comprueba que el tag es la versión de Cargo.toml, firma SHA256SUMS con la clave del
+#   environment release (solo en tags v*), verifica la firma contra deploy/minisign.pub y publica la release con gh.
+# - pull_request: ensayo completo de la firma con una clave efímera generada en el propio run; no publica nada.
+#
+# El secreto MINISIGN_SECRET_KEY solo existe en el trabajo firmar, que no tiene permiso de escritura. El trabajo
+# publicar tiene contents: write y no ve el secreto. Cómo crear, verificar y rotar la clave:
+# docs/05-deployment/release.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # La misma toolchain que ci.yml y que rust-version en Cargo.toml.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compilar:
+    name: "Compilar y empaquetar"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versión de Cargo.toml
+        run: |
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: El tag coincide con la versión de Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [ "${GITHUB_REF_NAME}" != "v${CARGO_VERSION}" ]; then
+            echo "::error::el tag ${GITHUB_REF_NAME} no es la versión de Cargo.toml (v${CARGO_VERSION})"
+            exit 1
+          fi
+      - name: Toolchain de Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-gnu,x86_64-unknown-linux-musl
+      - name: Instalar cargo-zigbuild y zig (wheels de PyPI, hash verificado)
+        run: |
+          set -eu
+          cat > /tmp/zig-requisitos.txt <<'FIN'
+          cargo-zigbuild==0.25.1 --hash=sha256:629980ec64a07528b21e0493efe88780fe7faec40a473e25fcbfcff65261b76d
+          ziglang==0.17.1 --hash=sha256:ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54
+          FIN
+          python -m pip install --user --quiet --require-hashes --only-binary=:all: --no-deps -r /tmp/zig-requisitos.txt
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Compilar
+        run: |
+          cargo zigbuild --workspace --locked --release --target aarch64-unknown-linux-gnu.2.36
+          cargo zigbuild --workspace --locked --release --target x86_64-unknown-linux-musl
+      - name: Ningún binario aarch64 pide GLIBC posterior a 2.36 (Debian 12)
+        run: |
+          maxima=2.36
+          fallos=0
+          for f in $(find target/aarch64-unknown-linux-gnu/release -maxdepth 1 -type f -perm -u+x); do
+            for v in $(readelf -V --wide "$f" | sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -u); do
+              if [ "$(printf '%s\n' "$maxima" "$v" | sort -V | tail -n 1)" != "$maxima" ]; then
+                echo "::error::$f pide GLIBC_$v; el Pi tiene GLIBC $maxima"
+                fallos=1
+              fi
+            done
+          done
+          [ "$fallos" -eq 0 ]
+      - name: Empaquetar
+        run: |
+          set -eu
+          mkdir -p dist
+          fecha=$(git log -1 --format=%ct)
+          etapa="$RUNNER_TEMP/paquete-aarch64"
+          mkdir -p "$etapa/bin" "$etapa/deploy"
+          cp -R deploy/systemd deploy/sysusers.d deploy/tmpfiles.d "$etapa/deploy/"
+          find target/aarch64-unknown-linux-gnu/release -maxdepth 1 -type f -perm -u+x -exec cp -p -t "$etapa/bin/" {} +
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${fecha}" -C "$etapa" -cf - bin deploy | gzip -n > "dist/vanaheim-${VERSION}-aarch64.tar.gz"
+          orden=target/x86_64-unknown-linux-musl/release/vanaheim-orden
+          if [ -f "$orden" ]; then
+            tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${fecha}" -C "$(dirname "$orden")" -cf - vanaheim-orden | gzip -n > "dist/vanaheim-orden-${VERSION}-x86_64.tar.gz"
+          fi
+      - name: SHA256SUMS
+        run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - name: Subir los paquetes como artefacto
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vanaheim-dist
+          path: dist/
+          if-no-files-found: error
+
+  firmar:
+    name: "Firmar SHA256SUMS (environment release)"
+    needs: compilar
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bajar los paquetes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanaheim-dist
+          path: dist
+      - name: Instalar minisign (paquete de Ubuntu, versión fijada)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends minisign=0.11-1
+      - name: Firmar
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          cd dist
+          minisign -S -s <(printf '%s\n' "$MINISIGN_SECRET_KEY") -m SHA256SUMS -t "vanaheim ${GITHUB_REF_NAME}" > /dev/null
+      - name: Verificar la firma con la clave pública del repo
+        run: |
+          cd dist
+          minisign -V -m SHA256SUMS -p "$GITHUB_WORKSPACE/deploy/minisign.pub"
+          sha256sum -c SHA256SUMS
+      - name: Subir la firma
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vanaheim-firma
+          path: dist/SHA256SUMS.minisig
+          if-no-files-found: error
+
+  publicar:
+    name: "Publicar la release"
+    needs: [compilar, firmar]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Bajar los paquetes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanaheim-dist
+          path: dist
+      - name: Bajar la firma
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanaheim-firma
+          path: dist
+      - name: Publicar con gh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          VERSION="${GITHUB_REF_NAME#v}"
+          activos=("vanaheim-${VERSION}-aarch64.tar.gz" SHA256SUMS SHA256SUMS.minisig)
+          if [ -f "vanaheim-orden-${VERSION}-x86_64.tar.gz" ]; then
+            activos+=("vanaheim-orden-${VERSION}-x86_64.tar.gz")
+          fi
+          gh release create "$GITHUB_REF_NAME" "${activos[@]}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "Vanaheim ${VERSION}" --notes "Firmada con minisign. Cómo verificarla: docs/05-deployment/release.md."
+
+  ensayo:
+    name: "Ensayo de la firma con una clave efímera"
+    needs: compilar
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar pyyaml (wheel de PyPI, hash verificado)
+        run: |
+          set -eu
+          cat > /tmp/py-requisitos.txt <<'FIN'
+          pyyaml==6.0.2 --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476
+          FIN
+          python -m pip install --user --quiet --require-hashes --only-binary=:all: --no-deps -r /tmp/py-requisitos.txt
+      - name: Suite protegida de T-002 (nivel estático)
+        env:
+          VANAHEIM_SIN_DOCKER: "1"
+        run: python3 tests/aceptacion/US-001/ejecutar_t002.py -v
+      - name: Bajar los paquetes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanaheim-dist
+          path: dist
+      - name: Instalar minisign (paquete de Ubuntu, versión fijada)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends minisign=0.11-1
+      - name: Generar la clave efímera, firmar y verificar
+        run: |
+          minisign -G -W -p "$RUNNER_TEMP/efimera.pub" -s "$RUNNER_TEMP/efimera.key" > /dev/null
+          cd dist
+          minisign -S -s "$RUNNER_TEMP/efimera.key" -m SHA256SUMS -t "vanaheim ensayo" > /dev/null
+          minisign -V -p "$RUNNER_TEMP/efimera.pub" -m SHA256SUMS
+          sha256sum -c SHA256SUMS
+          rm -f "$RUNNER_TEMP/efimera.key"
