@@ -69,7 +69,8 @@ pub fn leer(tar_gz: &[u8]) -> Result<Vec<Entrada>, Fallo> {
         let tipo = if tipo_tar.is_dir() {
             Tipo::Directorio
         } else if tipo_tar.is_file() {
-            let modo = entrada.header().mode().map_err(invalido)? & 0o777;
+            // Sin setuid, setgid ni sticky, y sin escritura para grupo y otros: systemd ejecuta estos binarios.
+            let modo = entrada.header().mode().map_err(invalido)? & 0o755;
             let mut datos = Vec::new();
             entrada.read_to_end(&mut datos).map_err(invalido)?;
             Tipo::Fichero { modo, datos }
@@ -133,22 +134,16 @@ fn normalizar(ruta: &Path) -> Result<Option<PathBuf>, &'static str> {
 /// Escribe las entradas en `destino`, que no puede existir, y lo deja todo en disco (fsync) antes de volver.
 pub fn extraer(entradas: &[Entrada], destino: &Path) -> io::Result<()> {
     DirBuilder::new().mode(0o755).create(destino)?;
+    // mkdir(2) aplica la umask de quien lanza el instalador (027 o 077 en un sistema endurecido): los permisos se
+    // fijan después, o las unidades, que no corren como root, no podrían entrar en el directorio de la versión.
+    fs::set_permissions(destino, fs::Permissions::from_mode(0o755))?;
     for e in entradas {
         let ruta = destino.join(&e.ruta);
         match &e.tipo {
-            Tipo::Directorio => {
-                DirBuilder::new()
-                    .recursive(true)
-                    .mode(0o755)
-                    .create(&ruta)?;
-                fs::set_permissions(&ruta, fs::Permissions::from_mode(0o755))?;
-            }
+            Tipo::Directorio => crear_directorios(destino, &e.ruta)?,
             Tipo::Fichero { modo, datos } => {
-                if let Some(padre) = ruta.parent() {
-                    DirBuilder::new()
-                        .recursive(true)
-                        .mode(0o755)
-                        .create(padre)?;
+                if let Some(padre) = e.ruta.parent() {
+                    crear_directorios(destino, padre)?;
                 }
                 let mut f = OpenOptions::new()
                     .write(true)
@@ -164,6 +159,23 @@ pub fn extraer(entradas: &[Entrada], destino: &Path) -> io::Result<()> {
     sincronizar_arbol(destino)
 }
 
+/// Crea `relativa` dentro de `destino`, componente a componente, cada directorio con modo 0755 sea cual sea la umask.
+fn crear_directorios(destino: &Path, relativa: &Path) -> io::Result<()> {
+    let mut ruta = destino.to_path_buf();
+    for parte in relativa.components() {
+        ruta.push(parte);
+        match DirBuilder::new().mode(0o755).create(&ruta) {
+            Ok(()) => {}
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && fs::symlink_metadata(&ruta)?.is_dir() => {}
+            Err(e) => return Err(e),
+        }
+        fs::set_permissions(&ruta, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
 /// fsync de `dir` y de cada subdirectorio, para que las entradas nuevas sobrevivan a un corte de corriente.
 fn sincronizar_arbol(dir: &Path) -> io::Result<()> {
     for e in fs::read_dir(dir)? {
@@ -177,7 +189,7 @@ fn sincronizar_arbol(dir: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod pruebas {
-    use super::{Entrada, Tipo, leer, normalizar};
+    use super::{Entrada, Tipo, extraer, leer, normalizar};
     use crate::fallo::Fallo;
     use flate2::Compression;
     use flate2::write::GzEncoder;
@@ -302,6 +314,53 @@ mod pruebas {
             leer(&gz.finish().expect("gzip terminado")),
             Err(Fallo::Paquete(_))
         ));
+    }
+
+    /// Los permisos no dependen de la umask: `cargo test` se lanza también con `umask 077` (revisión del PR #15).
+    #[test]
+    fn extrae_con_permisos_fijos() {
+        use std::os::unix::fs::PermissionsExt;
+        let modo = |p: &Path| {
+            std::fs::metadata(p)
+                .map(|m| m.permissions().mode() & 0o7777)
+                .expect("metadatos")
+        };
+        let destino = std::env::temp_dir().join(format!("instalar-prueba-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&destino);
+        let entradas = vec![
+            // Sin entrada para bin/: el directorio padre se crea implícitamente.
+            Entrada {
+                ruta: PathBuf::from("bin/uno"),
+                tipo: Tipo::Fichero {
+                    modo: 0o755,
+                    datos: b"x".to_vec(),
+                },
+            },
+            Entrada {
+                ruta: PathBuf::from("deploy/a/b"),
+                tipo: Tipo::Directorio,
+            },
+            Entrada {
+                ruta: PathBuf::from("deploy/a/b/c.conf"),
+                tipo: Tipo::Fichero {
+                    modo: 0o644,
+                    datos: b"y".to_vec(),
+                },
+            },
+        ];
+        extraer(&entradas, &destino).expect("extracción");
+        let vistos: Vec<u32> = ["", "bin", "deploy", "deploy/a", "deploy/a/b"]
+            .iter()
+            .map(|d| modo(&destino.join(d)))
+            .collect();
+        assert_eq!(vistos, vec![0o755; 5]);
+        assert_eq!(modo(&destino.join("bin/uno")), 0o755);
+        assert_eq!(modo(&destino.join("deploy/a/b/c.conf")), 0o644);
+        assert!(
+            extraer(&entradas, &destino).is_err(),
+            "el destino no puede existir"
+        );
+        std::fs::remove_dir_all(&destino).expect("limpieza");
     }
 
     #[test]

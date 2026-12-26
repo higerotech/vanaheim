@@ -12,6 +12,10 @@ use std::fs::{self, DirBuilder, File, TryLockError};
 use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::args::Orden;
 use crate::fallo::Fallo;
@@ -177,7 +181,9 @@ fn instalar(
     let entradas = paquete::leer(&tar_gz)?;
     drop(tar_gz);
 
-    // 4. A partir de aquí se escribe.
+    // 4. A partir de aquí se escribe. Un Ctrl-C o un corte de la sesión ssh ya no interrumpen la orden: dejarían una
+    // versión a medias o sin comprobar su salud.
+    proteger_de_senales();
     crear_base(base)?;
     limpiar_temporales(base)?;
     let pid = std::process::id();
@@ -212,7 +218,10 @@ fn instalar(
             &e,
         ));
     }
-    sincronizar(base)?;
+    if let Err(f) = sincronizar(base) {
+        deshacer_directorio(&dir_version, &respaldo, habia_dir);
+        return Err(f);
+    }
 
     // 5. Unidades que hay que reiniciar: activas, de Vanaheim y cuyo binario cambia.
     let dir_actual = enlaces
@@ -242,6 +251,7 @@ fn instalar(
     }
 
     // 7. Reinicio y salud.
+    avisar_salud(&unidades);
     let resultado = systemd::reiniciar(&unidades).and_then(|()| salud::vigilar(&unidades));
     if let Err(causa) = resultado {
         let mut notas = Vec::new();
@@ -312,9 +322,16 @@ fn volver(base: &Path) -> Result<String, Fallo> {
     };
     let dir_actual = base.join(v_actual.to_string());
     let unidades = a_reiniciar(Some(&dir_actual), &dir_anterior)?;
-    poner_enlace(base, "actual", destino_anterior)?;
-    poner_enlace(base, "anterior", destino_actual)?;
-    sincronizar(base)?;
+    proteger_de_senales();
+    let cambio = poner_enlace(base, "actual", destino_anterior)
+        .and_then(|()| poner_enlace(base, "anterior", destino_actual))
+        .and_then(|()| sincronizar(base));
+    if let Err(f) = cambio {
+        // Un fallo a medias dejaría `actual` y `anterior` en la misma versión, y la otra sin enlace.
+        let _ = restaurar_enlaces(base, &enlaces);
+        return Err(f);
+    }
+    avisar_salud(&unidades);
     systemd::reiniciar(&unidades)
         .and_then(|()| salud::vigilar(&unidades))
         .map_err(|causa| {
@@ -326,6 +343,29 @@ fn volver(base: &Path) -> Result<String, Fallo> {
         "actual: {v_anterior}, anterior: {v_actual}; reiniciadas: {}",
         lista(&unidades)
     ))
+}
+
+/// Desde aquí SIGINT, SIGTERM y SIGHUP ya no terminan el proceso: la orden sigue hasta dejar los enlaces y los
+/// servicios en un estado coherente (instalada y sana, o vuelta atrás). Un corte de corriente sigue sin cubrirse.
+fn proteger_de_senales() {
+    let recibida = Arc::new(AtomicBool::new(false));
+    for senal in [SIGINT, SIGTERM, SIGHUP] {
+        if let Err(e) = signal_hook::flag::register(senal, Arc::clone(&recibida)) {
+            eprintln!(
+                "vanaheim-instalar: aviso: no se pudo proteger la orden de la señal {senal}: {e}"
+            );
+        }
+    }
+}
+
+/// Avisa de la espera de la salud, que puede durar hasta 30 s sin otra salida.
+fn avisar_salud(unidades: &[String]) {
+    if !unidades.is_empty() {
+        println!(
+            "vanaheim-instalar: reiniciando y comprobando la salud de: {}",
+            lista(unidades)
+        );
+    }
 }
 
 /// Unidades activas de Vanaheim cuyo binario difiere en bytes entre `viejo` (si hay versión actual) y `nuevo`.

@@ -68,14 +68,13 @@ impl Vigilancia {
 pub fn vigilar(unidades: &[String]) -> Result<(), String> {
     let inicio = Instant::now();
     let mut vigilancia = Vigilancia::default();
-    let mut sanas: HashSet<&String> = HashSet::new();
     loop {
         let estados = systemd::estado(unidades)?;
         let t = inicio.elapsed();
+        // Se observan todas en cada vuelta, también las que ya cumplieron su ventana: si una se cae mientras otra
+        // todavía no está sana, su ventana vuelve a empezar.
+        let mut sanas: HashSet<&String> = HashSet::new();
         for u in unidades {
-            if sanas.contains(u) {
-                continue;
-            }
             let o = estados.get(u).cloned().unwrap_or_default();
             match vigilancia.observar(u, &o, t) {
                 Veredicto::Sana => {

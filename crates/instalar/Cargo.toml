@@ -24,5 +24,7 @@ flate2 = "1.1"
 minisign-verify = "0.3"
 # SHA-256 de cada paquete contra SHA256SUMS.
 sha2 = "0.11"
+# Que un Ctrl-C o un corte de ssh no interrumpan la orden a medias (revisión del PR #15); sin unsafe en este crate.
+signal-hook = { version = "0.3", default-features = false }
 # Lectura de las entradas del tar; sin xattr: el instalador solo escribe ficheros regulares y directorios.
 tar = { version = "0.4", default-features = false }

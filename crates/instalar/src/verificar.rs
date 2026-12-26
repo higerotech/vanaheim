@@ -11,6 +11,10 @@ use crate::version::Version;
 pub const CLAVE_PUBLICA: &str = "/etc/vanaheim/minisign.pub";
 
 /// Comprueba la firma minisign de `sumas`, incluida la firma global del comentario de confianza, como `minisign -V`.
+///
+/// `minisign-verify` comprueba siempre la firma global. El tercer argumento de `verify` es `allow_legacy`: se pasa
+/// `false` porque el CI firma con minisign 0.11, que firma el BLAKE2b del fichero (prehash), y una firma legacy no es
+/// la que publica la release.
 pub fn firma(texto_clave: &str, sumas: &[u8], texto_firma: &str) -> Result<(), Fallo> {
     let clave = PublicKey::decode(texto_clave).map_err(|e| {
         Fallo::Verificacion(format!(
@@ -22,7 +26,7 @@ pub fn firma(texto_clave: &str, sumas: &[u8], texto_firma: &str) -> Result<(), F
             "la firma de SHA256SUMS no es una firma minisign válida: {e}"
         ))
     })?;
-    clave.verify(sumas, &firma, true).map_err(|e| {
+    clave.verify(sumas, &firma, false).map_err(|e| {
         Fallo::Verificacion(format!(
             "la firma de SHA256SUMS no verifica con la clave {CLAVE_PUBLICA}: {e}"
         ))

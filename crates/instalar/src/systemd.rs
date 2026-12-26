@@ -155,9 +155,12 @@ fn binarios_de_show(salida: &str) -> Vec<(String, String)> {
             continue;
         };
         for exec in bloque.get("ExecStart").into_iter().flatten() {
-            let mut resto = exec.as_str();
-            while let Some(pos) = resto.find("path=") {
-                resto = &resto[pos + "path=".len()..];
+            // Solo el `path=` con el que empieza cada bloque `{ ... }`: un argumento como
+            // `--datos-path=/opt/vanaheim/actual/bin/x` de una unidad ajena no la convierte en unidad de Vanaheim.
+            for comando in exec.split("{ ").skip(1) {
+                let Some(resto) = comando.strip_prefix("path=") else {
+                    continue;
+                };
                 let programa = resto.split([' ', ';', '}']).next().unwrap_or_default();
                 if let Some(binario) = programa.strip_prefix(PREFIJO_BINARIOS)
                     && es_nombre_de_binario(binario)
@@ -194,6 +197,9 @@ ExecStart={ path=/usr/local/bin/prueba-t003-ajena ; argv[]=/usr/local/bin/prueba
 \n\
 Id=dbus.service\n\
 ExecStart=\n\
+\n\
+Id=disfrazada.service\n\
+ExecStart={ path=/usr/bin/otra ; argv[]=/usr/bin/otra --datos-path=/opt/vanaheim/actual/bin/uno ; ignore_errors=no }\n\
 \n\
 Id=rara.service\n\
 ExecStart={ path=/opt/vanaheim/actual/bin/sub/dir ; argv[]=x }\n";
