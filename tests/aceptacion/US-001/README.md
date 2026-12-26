@@ -1062,27 +1062,27 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 
 ### Lo que no puso el instalador
 
-Ampliación del 2026-12-26, tras la segunda revisión. Lo marcado **(evaluador, pendiente de validar)** lo valida Jeremi
-en CP-2.1.
+Ampliación del 2026-12-26, tras la segunda revisión. Lo marcado **(evaluador)** es la concreción del
+evaluador, que Jeremi validó entera ese mismo día (CP-2.1).
 
 - **Una unidad instalada a mano** en `/etc/systemd/system`, que se llama como una del paquete y cuyo `ExecStart` no usa
   `/opt/vanaheim`, es de Jeremi. Ni al instalar ni con `--volver` se reinicia, se quita, cambia su fichero ni cambia si
   está habilitada, y no cuenta para la salud, aunque sea una `Type=oneshot` que nunca llega a `running` (o11, o21, o23)
-  **(evaluador, pendiente de validar)**.
+  **(evaluador)**.
 - **Si esa unidad está justo donde el instalador dejaría la suya**, vale el punto siguiente: código 1. Si el instalador
   usa otro directorio de menos prioridad, la de Jeremi tapa la del paquete: la orden instala lo demás y termina con 0
-  (o12, o22) **(evaluador, pendiente de validar)**.
+  (o12, o22) **(evaluador)**.
 - **Las unidades del paquete que no se instalan** (sin su binario, o de fuera de `/opt/vanaheim`) no ocupan ninguna
-  ruta: con una a mano que se llame igual, código 0 (o31) **(evaluador, pendiente de validar)**.
+  ruta: con una a mano que se llame igual, código 0 (o31) **(evaluador)**.
 - **Ruta ocupada:** código 1 si un fichero que no puso el instalador está donde iría uno del paquete, sea una unidad
   (q11, q21) o el drop-in de `user-470.slice` (q12), o si la unidad del paquete taparía a otra instalada a mano en
   `/usr/lib/systemd/system` (q13, q21). La salida nombra el fichero con su ruta y, si hay varios, todos (q15). No
   cambia nada, igual que con el código 8: ni ficheros, ni enlaces, ni cuentas, ni servicios, y el fichero sigue
-  intacto. Quitado el fichero, la misma orden instala (q14, q22) **(evaluador, pendiente de validar)**.
+  intacto. Quitado el fichero, la misma orden instala (q14, q22) **(evaluador)**.
 - **Un drop-in a mano que crea una dependencia:** una unidad que no cambia entre N y N+1 tiene un `Requires=` hacia
   otra que N+1 ya no trae, y systemd la para cuando el instalador retira la otra. Si N+1 no queda sana, código 6 y todo
   como en N, también esa unidad en marcha, sin que haya habido ningún corte. El drop-in no se toca (o41, o42)
-  **(evaluador, pendiente de validar)**.
+  **(evaluador)**.
 - **Sin fijar, y sin prueba:** un fichero ajeno idéntico al del paquete; qué pasa con esa dependencia si N+1 queda
   sana; el orden entre este código 1 y el 8; una unidad del paquete ya instalada que Jeremi editó a mano; y un fichero
   ajeno donde irían el sysusers.d o el tmpfiles.d.
@@ -1096,8 +1096,8 @@ en CP-2.1.
 ### La orden muere a mitad (SIGKILL o corte de corriente)
 
 Decidido por Jeremi en CP-2.1 (2026-12-26). Lo marcado **(evaluador)** es la concreción del evaluador, que
-Jeremi validó entera ese mismo día (CP-2.1). Lo añadido después, tras la segunda revisión, lleva su propia marca si está
-pendiente.
+Jeremi validó entera ese mismo día (CP-2.1). Lo añadido después, tras la segunda revisión, también
+lo validó el 2026-12-26 (CP-2.1), incluido ordenar N tras un corte.
 
 - **Marca:** el instalador deja una marca persistente antes de empezar a cambiar cosas y la quita al terminar, bien o
   tras una vuelta atrás completa. Dónde está y qué formato tiene es libre, con dos límites que salen de lo demás:
@@ -1126,13 +1126,13 @@ pendiente.
   que corría, en marcha con el binario y la definición de N, lo parado, parado, y en `/opt/vanaheim` solo N. Vale si el
   corte llegó durante la vuelta atrás sola, justo antes o justo después de rearrancar los servicios (r11, r21), y
   durante la salud (r31; ahí las unidades que N+1 quitaba pueden volver como nuevas, como en k21). Repetida, no cambia
-  nada (r12, r22, r32).
-- **Si al ordenar N no queda sana:** código 6 con `salud` (r41). Cómo queda lo demás no se fija.
+  nada (r12, r22, r32) **(evaluador)**.
+- **Si al ordenar N no queda sana:** código 6 con `salud` (r41). Cómo queda lo demás no se fija **(evaluador)**.
 - **Un corte al extraer N+1,** con restos en `/opt/vanaheim` y nada más cambiado, y se ordena N: código 0, no queda
-  ningún temporal y los servicios no se tocan (r51) **(evaluador, pendiente de validar)**.
+  ningún temporal y los servicios no se tocan (r51) **(evaluador)**.
 - **Lo que Jeremi para entre el corte y la repetición** no vuelve a arrancar si es una unidad que no cambia entre N y
   N+1: el instalador no la para nunca, así que la paró él (j71). Solo vale para la orden que recoge un corte. De una
-  unidad que sí cambia no se puede saber, y no se fija **(evaluador, pendiente de validar)**.
+  unidad que sí cambia no se puede saber, y no se fija **(evaluador)**.
 - **Otra versión superior** en vez de repetir: se instala y queda completa. `anterior` puede ser N o N+1, porque vale
   tanto partir del último estado completo como completar antes N+1; `--volver` tiene que funcionar desde ahí (k11, k12)
   **(evaluador)**.
