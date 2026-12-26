@@ -9,8 +9,8 @@
 //! Se ejecuta como root y sin red. Antes de tocar nada verifica la firma de `SHA256SUMS` con la clave pública fija
 //! `/etc/vanaheim/minisign.pub`, la suma del paquete y que el tar sea seguro. Después descomprime en
 //! `/opt/vanaheim/X.Y.Z/`, cambia el enlace `/opt/vanaheim/actual` con un `rename(2)` atómico, deja la versión que
-//! había en `/opt/vanaheim/anterior` y reinicia solo los servicios cuyo binario cambió. Si alguno no queda sano, vuelve
-//! solo a la versión anterior.
+//! había en `/opt/vanaheim/anterior`, instala las unidades de los servicios que trae el paquete, arranca las nuevas y
+//! reinicia solo las que cambiaron. Si alguna no queda sana, vuelve solo a la versión anterior.
 //!
 //! `--preparar` deja el sistema del Pi como pide ADR-0003 (T-005). Los contratos (códigos de salida, mensajes, salud)
 //! están en las secciones T-003 y T-005 de `tests/aceptacion/US-001/README.md`.
@@ -24,6 +24,7 @@ mod paquete;
 mod preparar;
 mod salud;
 mod systemd;
+mod unidades;
 mod verificar;
 mod version;
 
