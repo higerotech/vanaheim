@@ -416,3 +416,326 @@ detrás de las legítimas.
   minisign de la prueba nace y muere dentro del contenedor; la real no hace falta.
 - No se prueba la descarga (`vanaheim-instalar vX.Y.Z`), ni la instalación de unidades (T-007), ni `--host` (otra
   tarea), ni `/metrics` (Jeremi decidió que la salud solo mire `active`).
+
+# Pruebas de aceptación protegidas de T-005 (HIG-280)
+
+`vanaheim-instalar --preparar`: la plataforma del nodo de ADR-0003 (cuentas, sshd, teclado, servicios, arranque,
+nftables, watchdog y journald), con reversión automática de sshd y nftables. Cubren **ADR-0003** (decisiones 1, 3, 4,
+5 y 6), **THR-011** (Ctrl+Alt+Del y SysRq) y **THR-025** (cuentas con contraseña local).
+
+Las escribió un agente evaluador independiente a partir del contrato de T-005 (X1 confirmada por Jeremi el
+2026-12-26, plan 0.2.7), de su ampliación con los hechos del Pi leídos por ssh ese mismo día, de ADR-0003 y del threat
+model, antes de que existiera ninguna implementación. **El implementador no las edita.** Si un oráculo está mal, lo
+cambia el responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior:
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t005.py -v
+```
+
+Los ficheros se llaman `prueba_t005_*.py`, no `test_*.py`, para que `ejecutar_t004.py` no los recoja. `apoyo_t005.py`
+tiene el oráculo, los ficheros de partida, la red de prueba y la instantánea. Reutiliza `apoyo_t001.py` (lectores,
+imagen de Rust), `apoyo_t003.py` (resultado de una ejecución) y `apoyo_t004.py` (contenedor con systemd).
+
+Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEIM_DOCKER`, `VANAHEIM_IMAGEN_RUST`).
+`VANAHEIM_SIN_DOCKER=1` omite el nivel 2 con un skip explícito.
+
+## Niveles
+
+| Nivel | Fichero | Necesita |
+|---|---|---|
+| 1, estático | `prueba_t005_estatica.py` | Nada |
+| 2, ejecutable | `prueba_t005_docker.py` | Docker con contenedores privilegiados; la primera vez, red para apt y crates.io |
+
+- **Nivel 1:** el código en `crates/instalar/src/preparar/` (e01) y declarado con `mod preparar` (e02); las opciones
+  `--preparar`, `--confirmar` y `--revertir`, y en `args.rs` ninguna más que las de T-003 (e03); sin leer variables de
+  entorno (e04); sin `flush ruleset` en el código ni en `deploy/` (e05, comentarios aparte); programas por ruta
+  absoluta (e06); sin IP privadas, MAC ni direcciones fuera de RFC 5737 en `preparar/` y `deploy/` (e07); cada uno de
+  `deploy/{nftables,sshd,journald,sysctl,watchdog}/` entra en el binario con `include_str!` (e08); y lo que lleva cada
+  uno (d01 a d06, abajo).
+- **Nivel 2:** compila con `cargo build --release --locked --bin vanaheim-instalar` en `rust:1-bookworm` sobre una
+  copia del árbol. Lo ejecuta como root, **con el PATH de una sesión normal** (`/usr/local/bin:/usr/bin:/bin`, sin
+  `/usr/sbin`), en contenedores `debian:bookworm` con systemd 252 como PID 1 (imagen `vanaheim-t005-systemd:<hash>`,
+  con openssh-server, nftables, netbase, iproute2, netcat-openbsd e iputils-ping). Cada escenario usa contenedores
+  nuevos que hacen de Pi:
+  - jalcala (uid 1000) y scpserver (uid 1001, grupo `users`), las dos con contraseña, y root también con contraseña
+    (con `*` en B);
+  - sshd como el del Pi: `Include` en la cabecera, `PermitRootLogin without-password`, drop-ins vacíos, y una llave
+    ed25519 **efímera** creada en el contenedor en el `authorized_keys` de jalcala y de root;
+  - unidades falsas habilitadas y en marcha para ModemManager, bluetooth, triggerhappy, wpa_supplicant y
+    avahi-daemon, y pigpiod instalada, parada y deshabilitada;
+  - `nftables.service` deshabilitada y el `/etc/nftables.conf` de Debian (con `flush ruleset`);
+  - `/boot/firmware/config.txt` y `cmdline.txt` parecidos a los del Pi, y el aviso «DO NOT EDIT» en
+    `/boot/config.txt`;
+  - sin `/etc/systemd/journald.conf.d` ni `/etc/systemd/system.conf.d`;
+  - `kernel.sysrq` = 502;
+  - una tabla ajena `table ip ajena` (con un set);
+  - una red de prueba con espacios de nombres: el Pi es 192.0.2.1 y 2001:db8::1, la LAN 192.0.2.20, Prometheus
+    192.0.2.10 y un equipo de fuera 203.0.113.20. En el Pi escuchan los puertos 9471, 9476 y 9477, y fuera el 8080.
+
+  Las reglas se prueban con conexiones reales (`nc -z`, ping, ping6 y ssh). Antes de medir se comprueba que esa red
+  funciona sin cortafuegos, para que un «no conecta» signifique algo. Escenarios (ver el docstring del fichero):
+  A (aplicar), B (`/boot` sin `firmware`), C (confirmar, idempotencia, reglas y persistencia), G (reiniciar),
+  M (`--revertir` a mano), N (sin `red.conf`), O (cambios de red), P (código 8), R (reversión automática con espera
+  real) y U (código 2). La suite tarda unos 4 minutos con las imágenes ya construidas (la primera vez, más por apt y crates.io). R espera de verdad los 120 s.
+- **Efecto fuera del contenedor:** `kernel.sysrq` no tiene espacio de nombres. Cada contenedor lo pone a 502 y, al
+  destruirse, devuelve el valor que tenía el núcleo de Docker antes de la primera prueba.
+
+## Contrato de T-005 tal como lo prueban estas pruebas (lo valida Jeremi en CP-2.1)
+
+Esto es lo único que necesita leer quien implementa. Cada punto lo comprueba al menos una prueba; entre paréntesis,
+cuál. Lo marcado **(evaluador)** es una lectura del evaluador donde el contrato no llega.
+
+### Interfaz y códigos
+
+```text
+vanaheim-instalar --preparar               aplica; idempotente
+vanaheim-instalar --preparar --confirmar   hace permanentes los cambios pendientes de sshd y nftables
+vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador; también a mano)
+```
+
+| Código | Cuándo | Palabra en la salida |
+|---|---|---|
+| 0 | Hecho, nada que hacer, `--confirmar` sin nada pendiente | — |
+| 1 | E/S o un programa del sistema falló | — |
+| 2 | Uso: `--confirmar` o `--revertir` sin `--preparar`; los dos juntos; `--preparar` con `--desde`, `--sumas`, `--firma`, `--forzar-version` o `--volver`; una opción repetida o desconocida (`--red`) (u01, 15 casos) | — |
+| 8 | Precondición incumplida (p01 a p04) | `llave`, `red.conf`, `sshd` o `nft` |
+
+- La palabra se busca en stdout y stderr juntos, sin mayúsculas ni acentos.
+- Códigos 2 y 8 **sin tocar nada.** La instantánea compara, con tipo, modo, dueño, tamaño, fecha con nanosegundos,
+  destino de enlaces y SHA-256:
+  - los ficheros de cuentas, `/etc/ssh`, `/etc/sysctl.d`, `/etc/systemd` (enlaces de máscara y de habilitación
+    incluidos), `/etc/vanaheim`, `/etc/nftables.conf`, `/boot`, `/root/respaldos-config`, `/home` y `/root/.ssh`;
+  - LoadState, ActiveState, SubState, UnitFileState, InvocationID y MainPID de ssh, journald, avahi, los cinco
+    servicios, `ctrl-alt-del.target`, `reboot.target`, `vanaheim-cortafuegos.service`, `nftables.service` y las
+    escuchas;
+  - `nft list ruleset` sin contadores y `nft -a list table ip ajena` con handles;
+  - los temporizadores, `kernel.sysrq` y `sshd -T`.
+
+  La fecha de un directorio cuenta: un temporal creado y borrado en `/etc/ssh/sshd_config.d` cambia la del
+  directorio. Las comprobaciones (`sshd -t`, `nft -c`) se hacen con copias fuera de esos árboles (por ejemplo en
+  `/run`) **(evaluador)**. Tampoco puede quedar ningún temporizador armado.
+- El crate sigue sin leer variables de entorno ni tener opciones para cambiar rutas (e03, e04).
+- **Programas por ruta absoluta** (ampliación del 2026-12-26): `/usr/sbin/nft`, `/usr/sbin/sshd`,
+  `/usr/sbin/userdel`, `/usr/bin/passwd`, `/usr/sbin/sysctl`, `/usr/bin/systemctl` y `/usr/bin/systemd-run`.
+  - e06 rechaza `Command::new("x")` sin `/`.
+  - Rechaza una constante `&str` cuyo valor es solo el nombre de uno de esos programas.
+  - Rechaza un literal de `bin/` o `sbin/` distinto del fijado (`"/sbin/nft"`).
+  - El nivel 2 lo prueba de verdad: el PATH no tiene `/usr/sbin`.
+
+### Precondiciones (código 8), todas antes de cambiar nada (p01 a p04)
+
+- **`llave`:** jalcala no existe, o su `~/.ssh/authorized_keys` no existe o está vacío.
+- **`red.conf`:** `/etc/vanaheim/red.conf` existe y no es válido. Los doce casos:
+  - una clave desconocida (`dns`), repetida o que falta (`lan` o `prometheus`);
+  - `lan` sin prefijo, con `/33` o con un octeto 300; `lan` en IPv6;
+  - `prometheus` con un octeto 256, un nombre en vez de una dirección, o en IPv6;
+  - una línea sin `=`.
+
+  Es válido con comentarios `#` (también con espacios delante) y líneas vacías, y con espacios alrededor del `=`
+  (A, C).
+- **`sshd`:** la configuración resultante no pasa `sshd -t`. La prueba añade una directiva inventada a
+  `/etc/ssh/sshd_config`.
+- **`nft`:** el conjunto resultante no pasa `nft -c -f`. La prueba pone un envoltorio en `/usr/sbin/nft` que, con una
+  marca, hace fallar `-c` y `--check`. Solo importa si hay `red.conf`.
+
+### Qué aplica `--preparar` (A, salvo donde se dice)
+
+1. **Cuentas** (a02):
+   - scpserver desaparece de `/etc/passwd` y su home también;
+   - el campo de `/etc/shadow` de jalcala y de root empieza por `!`, también si el de root era `*` (b06);
+   - jalcala sigue igual, con su home y su `authorized_keys` idéntico;
+   - el grupo `users` sigue: era el de scpserver, no suyo.
+2. **sshd** (a03):
+   - existe `/etc/ssh/sshd_config.d/vanaheim.conf` con `PermitRootLogin no` y `AllowUsers jalcala`;
+   - es **byte a byte** un fichero de `deploy/sshd/` (include_str!) **(evaluador)**;
+   - `sshd -T` muestra `permitrootlogin no` y `allowusers jalcala`;
+   - **con ssh real** desde la LAN, root ya no entra con su llave y jalcala sí: se hizo `systemctl reload ssh`.
+3. **Teclado** (a04):
+   - `ctrl-alt-del.target` con LoadState `masked`;
+   - `reboot.target` sigue `loaded`: se enmascara el alias, no el destino (ampliación del 2026-12-26);
+   - `/etc/sysctl.d/90-vanaheim.conf` con `kernel.sysrq = 0`, byte a byte de `deploy/sysctl/`;
+   - `/proc/sys/kernel/sysrq` vale `0` (antes, 502).
+4. **Servicios** (a05, b07):
+   - ModemManager, bluetooth, triggerhappy, wpa_supplicant y pigpiod quedan `masked` e `inactive`;
+   - también si no existen: en B se borran triggerhappy y pigpiod antes;
+   - avahi-daemon sigue `active`, con el mismo UnitFileState y el mismo InvocationID.
+5. **Arranque** (a06 a a08, b02 a b04, g01):
+   - Se usan `/boot/firmware/config.txt` y `cmdline.txt`. Si `/boot/firmware` no existe, `/boot/config.txt` y
+     `/boot/cmdline.txt`, y `/boot/firmware` no se crea (B).
+   - Con `/boot/firmware`, `/boot/config.txt` no se toca. En `/boot` no aparece ningún fichero nuevo: las copias no van
+     ahí.
+   - **`config.txt`:**
+     - `dtoverlay=disable-wifi`, `dtoverlay=disable-bt` y `dtparam=audio=off` aparecen **exactamente una vez**. La
+       fixture trae `disable-bt` dos veces y un `#dtoverlay=disable-wifi` comentado, que no cuenta;
+     - no queda `dtparam=audio=on`; `audio=off` ocupa **su sitio** (detrás de las mismas líneas conservadas);
+     - las demás líneas siguen en su orden. Las vacías y los espacios del final no cuentan **(evaluador)**;
+     - una línea nueva (que no estaba) queda bajo una sección `[all]`. Si la última sección no es `[all]` (B termina
+       en `[cm4]`), se añade una línea `[all]` detrás de todo lo que había. Una de las tres que ya estaba puede
+       quedarse en la parte global o en `[all]`, nunca en una sección condicional (ampliación del 2026-12-26).
+   - **`cmdline.txt`:**
+     - sigue siendo una sola línea (con o sin salto final);
+     - `consoleblank=0` y `cgroup_enable=memory` aparecen una vez cada uno;
+     - no queda `cgroup_disable=memory`;
+     - los demás parámetros siguen en su orden y sin duplicados. La fixture de A trae `quiet` dos veces y dos
+       `console=` distintos, que no son duplicados. B usa el `cmdline.txt` real, sin `cgroup_disable`.
+   - Si `/sys/fs/cgroup/cgroup.controllers` no incluye `memory`, la salida dice `reiniciar` y el código es 0. G lo
+     simula con el contenido del Pi, `cpuset cpu io pids`.
+6. **nftables** (a09, C, N, O):
+   - **Sin `red.conf`** (N): código 0 y la salida dice `red.conf`. No cambia ninguna tabla, no se escribe
+     `cortafuegos.nft` y `vanaheim-cortafuegos.service` no existe (LoadState `not-found`). Todo sigue abierto desde
+     fuera.
+   - **Con `red.conf`:**
+     - tabla `inet vanaheim` con una cadena llamada `input`: `type filter`, `hook input`, prioridad 0 (`filter`) y
+       política `drop`;
+     - ninguna cadena de salida con política `drop`;
+     - la tabla `ip ajena` queda idéntica, handles incluidos;
+     - `nftables.service` sigue deshabilitada e inactiva, y `/etc/nftables.conf` no se toca (ampliación del
+       2026-12-26).
+   - **Reglas efectivas, con conexiones reales** (f01):
+
+     | Desde | Conecta | No conecta |
+     |---|---|---|
+     | LAN 192.0.2.20 | 22, ssh de jalcala | 9471, 9476 |
+     | Prometheus 192.0.2.10 | 22, 9471, 9476 | 9477 |
+     | Fuera 203.0.113.20 | ping y ping6 | 22, 9471, 22 por IPv6 |
+     | LAN por IPv6 | — | 22 (la LAN de `red.conf` es IPv4) |
+     | El Pi, por `lo` | 127.0.0.1:9471 | — |
+
+     Las respuestas a una conexión que sale del Pi hacia fuera:8080 vuelven: la salida no se filtra y `established`
+     se acepta.
+   - **Persistencia:**
+     - `/etc/vanaheim/cortafuegos.nft` existe, contiene la LAN y la IP de Prometheus de `red.conf`, no tiene
+       `flush ruleset` (comentarios aparte) y `nft -c -f` lo acepta;
+     - cargarlo dos veces con `nft -f` deja la misma tabla, sin duplicar reglas, y la ajena intacta (p01);
+     - `vanaheim-cortafuegos.service` está `enabled`. Si se borra la tabla y se reinicia la unidad, vuelve la misma
+       tabla (p02).
+7. **Watchdog y journald** (a10):
+   - `/etc/systemd/system.conf.d/vanaheim-watchdog.conf` con `[Manager]` `RuntimeWatchdogSec=15s`;
+   - `/etc/systemd/journald.conf.d/vanaheim.conf` con `[Journal]` `Storage=persistent` y `SystemMaxUse=64M`;
+   - los dos son byte a byte ficheros de `deploy/watchdog/` y `deploy/journald/`;
+   - los dos directorios, que no existían, se crean con modo 0755;
+   - journald se reinicia: cambia su InvocationID.
+
+### Copias (a11, b05, r02)
+
+- Cada fichero que **existía y cambia** deja en `/root/respaldos-config/` una copia con sus bytes previos. Se busca
+  por contenido, con cualquier nombre y a cualquier profundidad. La lista:
+  - los ficheros de cuentas (`/etc/passwd`, `/etc/shadow`, `/etc/group`, `/etc/gshadow`, `/etc/subuid` y
+    `/etc/subgid`, los que cambien con `userdel` y `passwd -l`) **(evaluador)**;
+  - `/etc/ssh/sshd_config`, el drop-in de sshd si había uno previo (R), los tres drop-ins de systemd y sysctl;
+  - `cortafuegos.nft`, `config.txt` y `cmdline.txt`.
+- Dentro de los directorios `*.d` de `/etc` y `/boot` solo pueden aparecer `vanaheim.conf` de sshd,
+  `90-vanaheim.conf`, `vanaheim-watchdog.conf` y `vanaheim.conf` de journald: ni copias, ni temporales, ni otros
+  ficheros **(evaluador)**.
+- Una segunda ejecución sin cambios no crea copias nuevas: está en la instantánea de i02.
+
+### Reversión automática (A, C, M, N, O, R)
+
+- Una ejecución que cambia sshd **o** nftables arma exactamente un temporizador de systemd en espera
+  (`active/waiting`). Su servicio lanza `vanaheim-instalar --preparar --revertir`; se busca en su `ExecStart`.
+- Ese temporizador dispara a los 120 s, no hasta un minuto después: su `AccuracyUSec` más su `RandomizedDelayUSec`
+  no pasan de 30 s **(evaluador)**. `systemd-run` deja `AccuracySec=1min` por defecto, así que hay que fijarlo
+  (`--timer-property=AccuracySec=1s`).
+- Basta con que cambie una de las dos cosas:
+  - solo nftables (O: sshd ya confirmado y llega `red.conf`);
+  - solo sshd (N: sin `red.conf`).
+
+  En O, el drop-in que ya estaba bien no se reescribe: ni contenido ni fecha.
+- La salida contiene `vanaheim-instalar --preparar --confirmar` y la palabra `nueva`, por la sesión ssh nueva.
+- **`--confirmar`** (c01, c02):
+  - termina con 0, desarma el temporizador y deja el drop-in y la tabla;
+  - sin nada pendiente, termina con 0 y no cambia nada.
+- **`--revertir`** (m01 a m05, o02, o04, o05, r04 a r06):
+  - deja sshd y nftables como antes de **esa** ejecución:
+    - el drop-in vuelve con su contenido y modo, o desaparece si no existía;
+    - `sshd -T` vuelve a ser el de antes, y root vuelve a entrar con ssh real (recarga de sshd);
+    - la tabla vuelve a su listado anterior, o desaparece;
+    - `vanaheim-cortafuegos.service` vuelve a su estado (habilitada), o desaparece (`not-found`);
+  - tras revertir un cambio de la IP de Prometheus, reiniciar la unidad carga la tabla **anterior**, no la que no se
+    confirmó: `cortafuegos.nft` también vuelve (o05) **(evaluador)**;
+  - si esa ejecución no tocó sshd, el drop-in sigue igual (o02);
+  - no deshace cuentas, servicios, `ctrl-alt-del.target`, arranque, sysctl (`kernel.sysrq` sigue en 0), watchdog ni
+    journald;
+  - no queda ningún temporizador armado.
+- **Sin confirmar** (r03), la reversión ocurre sola entre 110 y 150 s después de empezar la orden. Se sondea cada 3 s.
+  Después, otro `--preparar` vuelve a aplicar y a armar el temporizador (r07). Un temporizador ya disparado no puede
+  impedirlo.
+- **A lo sumo un temporizador** (o06): dos ejecuciones con cambios seguidas, sin confirmar, dejan uno armado.
+- Una ejecución sin cambios en sshd ni nftables no arma ninguno (i03).
+
+### Idempotencia (i01 a i03)
+
+Tras `--preparar` y `--confirmar`, otro `--preparar` termina con 0 y deja la instantánea **idéntica**. Eso incluye las
+fechas con nanosegundos de todo lo de arriba, `/etc/shadow` y `/root/respaldos-config`. Por tanto:
+- no vuelve a llamar a `passwd -l` sobre una cuenta ya bloqueada (reescribe `/etc/shadow`);
+- no reinicia journald (InvocationID);
+- no reemplaza la tabla si no cambia; se compara sin handles ni contadores;
+- no arma ningún temporizador.
+
+### `deploy/` (d01 a d06)
+
+- `deploy/sshd/`: un fichero con `PermitRootLogin no` y `AllowUsers jalcala`.
+- `deploy/journald/`: `[Journal]` `Storage=persistent` y `SystemMaxUse=64M`.
+- `deploy/sysctl/`: `kernel.sysrq = 0`.
+- `deploy/watchdog/`: `[Manager]` `RuntimeWatchdogSec=15s`.
+- `deploy/nftables/`: un fichero con las reglas:
+  - `table inet vanaheim` y `chain input` con `type filter hook input priority filter` (o `0`) y `policy drop`;
+  - `iif lo accept` y `ct state established,related accept`;
+  - ICMP e ICMPv6 (`icmpv6`, `ipv6-icmp` o `58`);
+  - `tcp dport 22 accept` y `tcp dport 9471-9476 accept`.
+
+  Y la plantilla de `red.conf` (un fichero `red.conf*`), con solo `lan` y `prometheus` en RFC 5737.
+
+## Preguntas abiertas para CP-2.1
+
+Las pruebas aplican la lectura más estricta razonable, marcada arriba como **(evaluador)**:
+
+1. **Copias de los ficheros de cuentas.** Se exige la copia previa de `/etc/passwd`, `/etc/shadow`, `/etc/group`,
+   `/etc/gshadow`, `/etc/subuid` y `/etc/subgid` cuando `userdel` o `passwd -l` los cambian.
+2. **«Nunca dentro de un `*.d`».** Se lee como «ninguna copia ni temporal en los `*.d` de `/etc` y `/boot`». Una copia
+   en `/root/respaldos-config/etc/ssh/sshd_config.d/...` se admite: ningún daemon lee ese árbol.
+3. **Qué es «sin tocar nada» e «idéntico».** Incluye:
+   - las fechas de los directorios: las comprobaciones se hacen fuera de `/etc`;
+   - la de `/etc/shadow`: nada de `passwd -l` sobre una cuenta ya bloqueada;
+   - el InvocationID de journald: no se reinicia sin cambios.
+
+   La tabla nft se compara sin handles ni contadores.
+4. **Drop-ins byte a byte.** Los instalados (sshd, sysctl, watchdog y journald) son byte a byte los ficheros de
+   `deploy/`, porque van con `include_str!`.
+5. **`--revertir` y `cortafuegos.nft`.** También restaura `cortafuegos.nft`: si no, el siguiente arranque cargaría las
+   reglas no confirmadas.
+6. **Dos ejecuciones sin confirmar.** Solo se exige un temporizador. A qué estado vuelve `--revertir` en ese caso (el
+   anterior a la primera ejecución o a la última) no se prueba. La implementación de ejemplo guarda el más antiguo.
+7. **Sin nada pendiente.** No se prueba `--revertir` sin nada pendiente. De `--confirmar` sin nada pendiente solo se
+   exige el código 0 y no cambiar nada: el contrato no fija ninguna palabra.
+8. **Precisión del temporizador.** La ventana es de 110 a 150 s. Un temporizador de `systemd-run` sin
+   `AccuracySec` se retrasa hasta un minuto: la implementación de ejemplo revirtió una vez a los 171 s y otra a
+   tiempo. Por eso también se exige `AccuracyUSec` + `RandomizedDelayUSec` de 30 s como mucho, que es determinista.
+9. **Casos de `red.conf` sin probar.** No se prueban:
+   - `lan` con bits de host (`192.0.2.5/24`);
+   - `prometheus` como `/32`;
+   - `clave=valor` sin espacios.
+10. **ssh por IPv6.** Desde la LAN se descarta, porque la regla del 22 es IPv4. Es lo que dice el contrato;
+    confírmalo.
+11. **Líneas vacías de `config.txt`.** No cuentan al comparar el orden. Una línea gestionada que ya estaba en la parte
+    global puede quedarse ahí.
+12. **Plantilla de `red.conf`.** Se exige `deploy/nftables/red.conf*`, por el texto de la X1 («el repositorio solo
+    lleva la plantilla»).
+13. **Prometheus.** Las pruebas usan Prometheus en 192.0.2.10, como el ejemplo del contrato. ADR-0003 decía 192.0.2.1,
+    que aquí es el Pi.
+
+## Para mantener
+
+- El oráculo (rutas, códigos, palabras, ficheros de partida, red, plazos) está en `apoyo_t005.py`, con su origen.
+- La red de prueba solo usa RFC 5737 y 2001:db8::/32. Nunca direcciones de la casa.
+- El nivel 2 necesita `--privileged` por varias razones:
+  - systemd como PID 1;
+  - espacios de nombres de red y nftables;
+  - el montaje que simula `cgroup.controllers` en G;
+  - `kernel.sysrq`.
+- No se prueban la consola (getty y logind, otra tarea), el efecto real del watchdog (hace falta `/dev/watchdog` y
+  reiniciar) ni el código 1.
