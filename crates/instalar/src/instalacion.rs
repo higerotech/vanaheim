@@ -11,7 +11,7 @@
 //! al terminar. Una orden que la encuentra deshace primero la que quedó a medias, con la misma función que la vuelta
 //! atrás, y después hace lo suyo.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, TryLockError};
 use std::io::{self, Read, Write};
@@ -183,13 +183,17 @@ fn instalar(
     if let Some((_, instalada)) = &enlaces.actual {
         if version == *instalada {
             let Some(m) = &pendiente else {
+                // Un corte antes de escribir la marca pudo dejar un paquete a medio extraer.
+                if let Err(f) = limpiar_temporales(base) {
+                    eprintln!("vanaheim-instalar: aviso: {f}");
+                }
                 return Ok(format!(
                     "la versión {version} ya es la actual; no hay nada que hacer"
                 ));
             };
             proteger_de_senales();
             let recuperadas = cerrar(base, m)?;
-            salud::vigilar(&recuperadas).map_err(Fallo::Salud)?;
+            vigilar_recuperadas(&recuperadas, &version)?;
             return Ok(format!(
                 "la versión {version} ya es la actual; se recogió la orden anterior, que quedó a medias"
             ));
@@ -226,11 +230,12 @@ fn instalar(
             )
         })
         .and_then(|()| {
+            let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
+            ir.comprobar_sitio(&dejar)?;
             // Cuentas y directorios antes de cambiar nada más: si fallan, la versión en marcha sigue igual.
             if ir.hay() {
                 unidades::crear_cuentas_y_directorios(&nuevo)?;
             }
-            let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
             let habia_dir = existe(&base.join(version.to_string()))?;
             let marca = Marca::nueva(Cambio::Instalar, version, habia_dir, enlaces, &dejar, &ir)?;
             marca.escribir(base)?;
@@ -258,7 +263,7 @@ fn instalar(
     // 6. Hecho. La marca pasa a decir que solo falta limpiar: un corte desde aquí ya no deshace la versión.
     marca.limpieza = true;
     if marca.escribir(base).is_err() {
-        let _ = quitar(&base.join(MARCA));
+        let _ = quitar_marca(base);
     }
     if let Err(f) = limpieza(base) {
         eprintln!("vanaheim-instalar: aviso: {f}");
@@ -276,17 +281,16 @@ fn volver(base: &Path) -> Result<String, Fallo> {
         let recuperadas = cerrar(base, &m)?;
         if m.cambio == Cambio::Instalar && !m.limpieza {
             // Lo que se pide es dejar la versión que quedó a medias, y eso ya está hecho.
-            if m.enlaces.actual.is_none() {
+            let Some((_, previa)) = &m.enlaces.actual else {
                 return Err(Fallo::SinAnterior(format!(
                     "la instalación de la versión {} quedó a medias y se deshizo; no hay versión anterior a la que volver",
                     m.version
                 )));
-            }
-            salud::vigilar(&recuperadas).map_err(Fallo::Salud)?;
+            };
+            vigilar_recuperadas(&recuperadas, previa)?;
             return Ok(format!(
-                "la instalación de la versión {} quedó a medias; se volvió a la versión {}",
-                m.version,
-                nombre_de(&m.enlaces.actual)
+                "la instalación de la versión {} quedó a medias; se volvió a la versión {previa}",
+                m.version
             ));
         }
     }
@@ -310,6 +314,7 @@ fn volver(base: &Path) -> Result<String, Fallo> {
     }
     let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
     let ir = Definiciones::de_version(Some(&dir_anterior))?;
+    ir.comprobar_sitio(&dejar)?;
     let marca = Marca::nueva(Cambio::Volver, v_anterior, true, enlaces, &dejar, &ir)?;
     proteger_de_senales();
     marca.escribir(base)?;
@@ -320,7 +325,7 @@ fn volver(base: &Path) -> Result<String, Fallo> {
     };
     let salud = arrancar(&reiniciadas);
     // Sana o no, la vuelta está hecha y no se deshace (T-003).
-    quitar(&base.join(MARCA))?;
+    quitar_marca(base)?;
     match salud {
         Ok(()) => Ok(format!(
             "actual: {}, anterior: {}; {}",
@@ -399,30 +404,35 @@ impl Marca {
         dejar: &Definiciones,
         ir: &Definiciones,
     ) -> Result<Marca, Fallo> {
-        let mut binarios: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let del_paquete = [dejar, ir].into_iter().flat_map(|d| {
-            d.unidades
-                .iter()
-                .flat_map(|(u, bs)| bs.iter().map(|b| (u.clone(), b.clone())))
-        });
-        let activas = systemd::activas_con_binario().map_err(Fallo::Otro)?;
-        for (unidad, binario) in del_paquete.chain(activas) {
-            let suyos = binarios.entry(unidad).or_default();
-            if !suyos.contains(&binario) {
-                suyos.push(binario);
-            }
+        // Los binarios que arranca de verdad cada unidad activa, y los que declaran las del paquete.
+        let mut cargados: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (unidad, binario) in systemd::activas_con_binario().map_err(Fallo::Otro)? {
+            cargados.entry(unidad).or_default().push(binario);
         }
-        let nombres: Vec<String> = binarios.keys().cloned().collect();
-        let fichas = systemd::fichas(&nombres).map_err(Fallo::Otro)?;
-        let unidades = binarios
+        let nombres: BTreeSet<String> = [&dejar.unidades, &ir.unidades, &cargados]
             .into_iter()
-            .map(|(nombre, binarios)| {
+            .flat_map(|m| m.keys().cloned())
+            .collect();
+        let nombres: Vec<String> = nombres.into_iter().collect();
+        let fichas = systemd::fichas(&nombres).map_err(Fallo::Otro)?;
+        let unidades = nombres
+            .into_iter()
+            .map(|nombre| {
                 let ficha = fichas.get(&nombre).cloned().unwrap_or_default();
                 let rol = rol(
                     &ficha,
                     dejar.unidades.contains_key(&nombre),
                     ir.unidades.contains_key(&nombre),
                 );
+                let mut binarios = cargados.remove(&nombre).unwrap_or_default();
+                // Una instalada a mano con el nombre de una del paquete solo depende de lo que ella arranca.
+                if rol != Rol::Ajena {
+                    for d in [dejar, ir] {
+                        binarios.extend(d.unidades.get(&nombre).into_iter().flatten().cloned());
+                    }
+                    binarios.sort();
+                    binarios.dedup();
+                }
                 Previa {
                     nombre,
                     rol,
@@ -588,8 +598,8 @@ impl Marca {
         };
         Marca::analizar(&texto).map(Some).ok_or_else(|| {
             Fallo::Otro(format!(
-                "una orden anterior quedó a medias y su marca, {}, no se entiende: ¿la escribió otra versión de \
-                 vanaheim-instalar?",
+                "una orden anterior quedó a medias y su marca, {}, no se entiende. Repite aquella orden con el \
+                 vanaheim-instalar que la empezó",
                 ruta.display()
             ))
         })
@@ -803,8 +813,9 @@ fn deshacer(base: &Path, marca: &Marca) -> Deshecho {
         }
     }
 
-    // Se rearranca lo que corría y ya no corre, y lo que corre con otro binario u otra definición. Lo que sigue en la
-    // misma invocación de antes no llegó a tocarse.
+    // De lo que cambia entre las dos versiones, se rearranca lo que corría y ya no corre, y lo que corre desde después
+    // de empezar la orden. Lo que sigue en la misma invocación no llegó a tocarse, y lo que no cambia no lo paró esta
+    // orden: si está parado, fue Jeremi.
     let nombres: Vec<String> = marca.unidades.iter().map(|p| p.nombre.clone()).collect();
     match systemd::fichas(&nombres) {
         Ok(fichas) => {
@@ -813,8 +824,12 @@ fn deshacer(base: &Path, marca: &Marca) -> Deshecho {
                 if p.rol == Rol::Nueva || f.enmascarada() || !f.existe() {
                     continue;
                 }
-                let otra = f.corre() && f.invocacion != p.invocacion;
-                if (p.corria && !f.corre()) || (otra && cambian.contains(&&p.nombre)) {
+                let tocada = if f.corre() {
+                    f.invocacion != p.invocacion
+                } else {
+                    p.corria
+                };
+                if tocada && cambian.contains(&&p.nombre) {
                     res.reiniciadas.push(p.nombre.clone());
                 }
             }
@@ -830,15 +845,18 @@ fn revertir(base: &Path, marca: &Marca, causa: Fallo) -> Fallo {
         reiniciadas,
         mut notas,
     } = deshacer(base, marca);
+    // La marca se quita con los servicios ya rearrancados: un corte antes los dejaría parados, o con la versión que
+    // falló, sin que ninguna orden posterior se enterase.
+    let rearranque = systemd::reiniciar(&reiniciadas);
     if notas.is_empty()
-        && let Err(f) = limpiar_temporales(base).and_then(|()| quitar(&base.join(MARCA)))
+        && let Err(f) = limpiar_temporales(base).and_then(|()| quitar_marca(base))
     {
         notas.push(f.to_string());
     }
     if !notas.is_empty() {
         notas.push("la vuelta atrás no terminó: repite la orden para completarla".into());
     }
-    if let Err(e) = systemd::reiniciar(&reiniciadas) {
+    if let Err(e) = rearranque {
         notas.push(format!(
             "no se pudieron reiniciar con la versión anterior: {e}"
         ));
@@ -888,8 +906,7 @@ fn cerrar(base: &Path, marca: &Marca) -> Result<Vec<String>, Fallo> {
         eprintln!("vanaheim-instalar: aviso: {e}");
     }
     limpiar_temporales(base)?;
-    quitar(&base.join(MARCA))?;
-    sincronizar(base)?;
+    quitar_marca(base)?;
     Ok(d.reiniciadas)
 }
 
@@ -903,8 +920,24 @@ fn limpieza(base: &Path) -> Result<(), Fallo> {
         .map(|(_, v)| v.to_string())
         .collect();
     retener(base, &conservar);
+    quitar_marca(base)
+}
+
+/// Quita la marca y lo deja en disco: si reapareciera tras un corte de luz, la orden siguiente desharía una que terminó.
+fn quitar_marca(base: &Path) -> Result<(), Fallo> {
     quitar(&base.join(MARCA))?;
     sincronizar(base)
+}
+
+/// Salud de lo que se rearrancó al recoger una orden a medias.
+fn vigilar_recuperadas(unidades: &[String], version: &Version) -> Result<(), Fallo> {
+    avisar_salud(unidades);
+    salud::vigilar(unidades).map_err(|causa| {
+        Fallo::Salud(format!(
+            "se recogió la orden anterior, que quedó a medias, pero la versión {version} no pasó la comprobación de \
+             salud: {causa}"
+        ))
+    })
 }
 
 /// Directorio de la versión de un enlace.

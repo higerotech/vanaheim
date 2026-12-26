@@ -135,6 +135,44 @@ impl Definiciones {
             .collect()
     }
 
+    /// Comprueba que los ficheros que se van a añadir no ocupan el sitio de otros que no puso este programa: en
+    /// `/usr/local/lib` puede haber cosas de Jeremi, y se perderían.
+    pub fn comprobar_sitio(&self, dejar: &Definiciones) -> Result<(), Fallo> {
+        for relativa in self.sobrantes(dejar) {
+            let ruta = Path::new(RAIZ).join(&relativa);
+            let libre = match fs::symlink_metadata(&ruta) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => true,
+                Err(e) => {
+                    return Err(Fallo::es(
+                        &format!("no se pudo consultar {}", ruta.display()),
+                        &e,
+                    ));
+                }
+                Ok(m) => {
+                    m.is_file()
+                        && fs::read(&ruta).is_ok_and(|d| Some(&d) == self.ficheros.get(&relativa))
+                }
+            };
+            if !libre {
+                return Err(ocupado(&ruta.display().to_string()));
+            }
+        }
+        // Una unidad en /usr/lib quedaría tapada por la del paquete. Las de /etc y /run mandan sobre ella y se respetan.
+        let nuevas: Vec<String> = self
+            .unidades
+            .keys()
+            .filter(|u| !dejar.unidades.contains_key(*u))
+            .cloned()
+            .collect();
+        let fichas = systemd::fichas(&nuevas).map_err(Fallo::Otro)?;
+        for f in fichas.values() {
+            if f.fragmento.starts_with("/usr/lib/") || f.fragmento.starts_with("/lib/") {
+                return Err(ocupado(&f.fragmento));
+            }
+        }
+        Ok(())
+    }
+
     /// Deja en [`RAIZ`] los ficheros de esta versión y quita `sobrantes`. Solo escribe lo que difiere.
     pub fn poner(&self, sobrantes: &[String]) -> Result<(), Fallo> {
         for (relativa, datos) in &self.ficheros {
@@ -145,6 +183,13 @@ impl Definiciones {
         }
         Ok(())
     }
+}
+
+fn ocupado(ruta: &str) -> Fallo {
+    Fallo::Otro(format!(
+        "{ruta} no lo instaló vanaheim-instalar y esta versión trae otro con el mismo nombre; muévelo o bórralo y \
+         repite la orden"
+    ))
 }
 
 /// Si `fragmento` (`FragmentPath`) es una definición instalada por este programa.
