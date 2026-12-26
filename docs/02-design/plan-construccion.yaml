@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.6
+version: 0.2.7
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -53,6 +53,18 @@ cambios:
     tarea, como deuda de ADR-0001. La comprobación de salud de T-003 es solo que cada unidad reiniciada quede active en
     30 s, con vuelta atrás sola si no; la de /metrics llega cuando los servicios lo expongan.'
   carga: '2026-12-26: descripción de HIG-275 actualizada'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-005: entran en su alcance permitido crates/instalar/src/{main,args,fallo}.rs (la opción --preparar),
+    deploy/sysctl/**, deploy/watchdog/** y tests/aceptacion/US-001/**, y las pruebas de aceptación de T-005 pasan a
+    protegidas (agente evaluador independiente). La consola (getty y logind) queda en su propia tarea. La subred de la
+    LAN y la IP de Prometheus salen de /etc/vanaheim/red.conf, que escribe Jeremi en el Pi; el repositorio solo lleva
+    la plantilla con RFC 5737 y, sin ese fichero, --preparar no toca el cortafuegos (la observabilidad está en
+    nidavellir desde el 2026-11-03, no en midgard como dice ADR-0003). sshd y nftables se aplican con reversión
+    automática a los 120 s salvo que se confirme con --preparar --confirmar desde una sesión ssh nueva, además de
+    sshd -t, nft -c y la comprobación de la llave de jalcala. Las configuraciones van dentro del binario
+    (include_str!), porque release.yml no empaqueta deploy/ más allá de systemd, sysusers.d y tmpfiles.d.'
+  carga: pendiente (descripción de HIG-280)
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -397,10 +409,17 @@ issues:
     - deploy/nftables/**
     - deploy/sshd/**
     - deploy/journald/**
+    - crates/instalar/src/main.rs
+    - crates/instalar/src/args.rs
+    - crates/instalar/src/fallo.rs
+    - deploy/sysctl/**
+    - deploy/watchdog/**
+    - tests/aceptacion/US-001/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
-    pruebas_protegidas: []
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
