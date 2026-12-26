@@ -36,7 +36,8 @@ AmbientCapabilities=
 ReadWritePaths=/var/lib/vanaheim-energia /run/vanaheim
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+# Lo de @privileged menos @chown (systemd 252): el servidor tiene que poder poner su grupo a su socket.
+SystemCallFilter=~@clock @module @raw-io @reboot @swap @resources _sysctl acct bpf capset chroot fanotify_init fanotify_mark nfsservctl open_by_handle_at pivot_root quotactl quotactl_fd setdomainname setfsuid setfsuid32 setgroups setgroups32 sethostname setresuid setresuid32 setreuid setreuid32 setuid setuid32 vhangup
 SystemCallErrorNumber=EPERM
 SystemCallArchitectures=native
 ProtectKernelTunables=yes
