@@ -17,6 +17,8 @@ Cada clase es un escenario que se ejecuta una vez; sus pruebas miran aspectos di
 - V_Volver (AC-003, X1 punto 7): --volver sin anterior; --volver tras N -> N+1, midiendo los 60 s; dos --volver
   alternan.
 - S_Salud (X1 punto 6): N+1 con un binario que muere al segundo: vuelta atrás sola, código 6.
+- W_ReinstalarAnterior (CP-2.1): tras --volver, N+1 otra vez sobre el directorio de `anterior`: si no queda
+  sano, ese directorio no se borra; si queda sano, actual = N+1 y anterior = N.
 - D_Versiones (THR-023, X1 punto 8): rechazo de N-1, --forzar-version, comparación semver (1.10.0 > 1.9.0).
 - R_Retencion (X1 punto 4): se quedan las dos últimas versiones.
 - F_Rechazos (AC-004, THR-008, X1 punto 3 y 4): firma de otra clave, SHA256SUMS alterado, comentario de confianza
@@ -286,6 +288,86 @@ class S_Salud(A.CasoT003):
             self.assertEqual(self.despues[u].get("InvocationID"), self.antes[u].get("InvocationID"),
                              "X1 punto 5: %s no se reinicia (su binario no cambió o no es de Vanaheim)" % u)
         self.exigir_inactiva(self.antes, self.despues, "vuelta atrás sola")
+
+
+class W_ReinstalarAnterior(A.CasoT003):
+    """N, N+1 y --volver (actual = N, anterior = N+1); después, N+1 otra vez: primero con un bin/uno que no queda
+    sano y luego el sano. CP-2.1 de T-003 (Jeremi, 2026-12-26): el directorio de la versión fallida NO se borra si
+    es el de `anterior`."""
+
+    @classmethod
+    def escenario(cls):
+        c = cls.c
+        c.restablecer([N, N1])
+        r = c.instalador(["--volver"])
+        if r.rc != 0:
+            raise RuntimeError("--volver tras %s -> %s tiene que terminar con 0: %r" % (N, N1, r))
+        ok, visto = c.esperar_corriendo(UNO, "uno " + N, 20)
+        if not ok:
+            raise RuntimeError("tras --volver, %s no corre 'uno %s': %r" % (UNO, N, visto))
+        cls.entradas_antes = c.entradas_base()
+        cls.contenido_antes = c.contenido_version(N1)
+        cls.antes = c.unidades()
+        # El paquete N+1 que no queda sano: misma versión que el directorio de `anterior`, otro contenido.
+        cls.r = c.instalador(P("r-1.3.0-malo").args(), timeout=A.PLAZO_VUELTA_SOLA + 120)
+        cls.vuelve = {u: c.esperar_corriendo(u, "uno " + N, 20) for u in (UNO, UNOB)}
+        cls.despues = c.unidades()
+        cls.enlaces = (c.leer_enlace(A.ACTUAL), c.leer_enlace(A.ANTERIOR))
+        cls.entradas = c.entradas_base()
+        cls.contenido = c.contenido_version(N1)
+        # Camino feliz: el N+1 sano sobre actual = N y anterior = N+1.
+        cls.antes_sano = c.unidades()
+        cls.r_sano = c.instalador(P("r-" + N1).args())
+        cls.sano_corre = {u: c.esperar_corriendo(u, "uno " + N1, 20) for u in (UNO, UNOB)}
+        cls.despues_sano = c.unidades()
+        cls.enlaces_sano = (c.leer_enlace(A.ACTUAL), c.leer_enlace(A.ANTERIOR))
+
+    def test_w01_falla_con_6_y_lo_dice(self):
+        self.exigir_rc(self.r, A.RC_SALUD, "CP-2.1: reinstalar sobre 'anterior' una versión que no queda sana")
+        self.exigir_palabra(self.r, "salud", "CP-2.1: reinstalar sobre 'anterior' una versión que no queda sana")
+
+    def test_w02_enlaces_como_antes(self):
+        actual, anterior = self.enlaces
+        self.assertTrue(A.destino_es(actual, N) and A.destino_es(anterior, N1),
+                        "CP-2.1: tras la vuelta atrás sola, actual -> %s y anterior -> %s, como antes de la orden; "
+                        "están en %r" % (N, N1, self.enlaces))
+        self.assertEqual(self.entradas, self.entradas_antes,
+                         "CP-2.1: en %s quedan las mismas entradas que antes de la orden, sin temporales" % A.BASE)
+
+    def test_w03_no_borra_el_directorio_de_anterior(self):
+        self.assertEqual(self.contenido, self.contenido_antes,
+                         "CP-2.1: el directorio de %s es el de 'anterior': no se borra y sigue completo e intacto, con "
+                         "el mismo contenido y los mismos bits que antes de la orden (excepción a «la versión fallida "
+                         "se borra»): %r" % (N1, A.diferencias(
+                             ["%s %r" % kv for kv in self.contenido_antes.items()],
+                             ["%s %r" % kv for kv in self.contenido.items()])))
+        self.exigir_contenido(N1, "CP-2.1, directorio de 'anterior' tras la vuelta atrás sola")
+
+    def test_w04_las_unidades_vuelven_a_n(self):
+        for u in (UNO, UNOB):
+            ok, visto = self.vuelve[u]
+            self.assertTrue(ok, "CP-2.1: tras la vuelta atrás sola, %s tiene que correr 'uno %s' y estar active; corre "
+                                "%r" % (u, N, visto))
+        for u in (DOS, AJENA):
+            self.assertEqual(self.despues[u].get("InvocationID"), self.antes[u].get("InvocationID"),
+                             "X1 punto 5: %s no se reinicia" % u)
+        self.exigir_inactiva(self.antes, self.despues, "reinstalar sobre 'anterior'")
+
+    def test_w05_reinstalar_sano_la_version_de_anterior(self):
+        self.exigir_rc(self.r_sano, A.RC_OK, "reinstalar sana la versión de 'anterior' (%s sobre %s)" % (N1, N))
+        actual, anterior = self.enlaces_sano
+        self.assertTrue(A.destino_es(actual, N1) and A.destino_es(anterior, N),
+                        "reinstalar sana la versión de 'anterior': actual -> %s y anterior -> %s; están en %r"
+                        % (N1, N, self.enlaces_sano))
+        self.exigir_solo_versiones([N, N1], "reinstalar sana la versión de 'anterior'")
+        self.exigir_contenido(N1, "reinstalar sana la versión de 'anterior'")
+        self.exigir_contenido(N, "reinstalar sana la versión de 'anterior'")
+        for u in (UNO, UNOB):
+            ok, visto = self.sano_corre[u]
+            self.assertTrue(ok, "reinstalar sana la versión de 'anterior': %s tiene que correr 'uno %s'; corre %r"
+                            % (u, N1, visto))
+            self.assertNotEqual(self.despues_sano[u].get("InvocationID"), self.antes_sano[u].get("InvocationID"),
+                                "X1 punto 5: bin/uno difiere entre %s y %s: %s se reinicia" % (N, N1, u))
 
 
 # --------------------------------------------------------------------------------------------- THR-023

@@ -277,7 +277,8 @@ Aquí `VANAHEIM_RAIZ` no necesita ser un repositorio git.
   manipulados y los inseguros los genera la prueba con el formato de T-002. Los firma con una clave minisign
   **efímera** creada en el contenedor: su pública va a `/etc/vanaheim/minisign.pub`, la secreta se borra al terminar
   de firmar y nunca sale del contenedor. Cada clase es un escenario que corre una vez (ver el docstring del fichero):
-  I (AC-002 y reinicios), J (AC-005), V (AC-003), S (salud), D (THR-023), R (retención) y F (AC-004, THR-008 y
+  I (AC-002 y reinicios), J (AC-005), V (AC-003), S (salud), W (reinstalar la versión de `anterior`, CP-2.1),
+  D (THR-023), R (retención) y F (AC-004, THR-008 y
   paquetes inseguros, cada uno con una instantánea completa antes y después; si un caso deja pasar un paquete, el
   siguiente repone antes el estado de partida, para que cada fallo señale su causa). La suite entera tarda menos de
   dos minutos (105 s al validarla); la primera vez, más, por la imagen y las dependencias.
@@ -381,7 +382,12 @@ detrás de las legítimas.
   `RestartSec=1s`.
 - **Si no queda sana:** el instalador vuelve solo. `actual` y `anterior` quedan como estaban antes de instalar, la
   versión fallida se borra (en `/opt/vanaheim` quedan las mismas entradas que antes), se reinician las mismas unidades
-  y termina con el código 6 y la palabra `salud`, en 120 s como mucho. Las unidades falsas tienen los límites de
+  y termina con el código 6 y la palabra `salud`, en 120 s como mucho.
+- **Excepción (CP-2.1, Jeremi, 2026-12-26):** si la versión que no queda sana es la de `anterior` (por ejemplo, N,
+  N+1, `--volver` y otra vez N+1), su directorio **no se borra**: al terminar sigue completo e intacto, con el mismo
+  contenido y los mismos bits que antes de la orden, `actual` = N y `anterior` = N+1 como antes, y no queda ningún
+  temporal en `/opt/vanaheim`. Reinstalar sana la versión de `anterior` deja `actual` = N+1 y `anterior` = N, con la
+  retención de siempre, y reinicia las unidades cuyo binario cambió (pruebas w01 a w05). Las unidades falsas tienen los límites de
   arranque por defecto (5 en 10 s): según cuánto se tarde en detectar el fallo, la versión mala puede dejarlas en
   `failed` por `start-limit-hit`, y la vuelta atrás tiene que rearrancarlas igual (`systemctl reset-failed` antes
   del `restart` lo garantiza).
