@@ -475,6 +475,7 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
     ed25519 **efímera** creada en el contenedor en el `authorized_keys` de jalcala y de root;
   - unidades falsas habilitadas y en marcha para ModemManager, bluetooth, triggerhappy, wpa_supplicant y
     avahi-daemon, y pigpiod instalada, parada y deshabilitada;
+  - `triggerhappy.socket` como el de Debian (`/run/thd.socket`, `sockets.target`), habilitado y en marcha;
   - `nftables.service` deshabilitada y el `/etc/nftables.conf` de Debian (con `flush ruleset`);
   - `/boot/firmware/config.txt` y `cmdline.txt` parecidos a los del Pi, y el aviso «DO NOT EDIT» en
     `/boot/config.txt`;
@@ -589,10 +590,16 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
    - `reboot.target` sigue `loaded`: se enmascara el alias, no el destino (ampliación del 2026-12-26);
    - `/etc/sysctl.d/90-vanaheim.conf` con `kernel.sysrq = 0`, byte a byte de `deploy/sysctl/`;
    - `/proc/sys/kernel/sysrq` vale `0` (antes, 502).
-4. **Servicios** (a05, b07):
+4. **Servicios** (a05, a13, b07, b08, c04, t04):
    - ModemManager, bluetooth, triggerhappy, wpa_supplicant y pigpiod quedan `masked` e `inactive`;
    - también si no existen: en B se borran triggerhappy y pigpiod antes;
-   - avahi-daemon sigue `active`, con el mismo UnitFileState y el mismo InvocationID.
+   - avahi-daemon sigue `active`, con el mismo UnitFileState y el mismo InvocationID;
+   - `triggerhappy.socket`, que activa ese servicio, también queda `masked` e `inactive` (pedido por Jeremi el
+     2026-12-26; pruebas pendientes de validar (CP-2.1)):
+     - si estaba habilitado y en marcha (a13) y si no existe (b08);
+     - en un Pi preparado con la versión anterior, con el servicio enmascarado y el socket habilitado y parado. La
+       ejecución siguiente no cambia nada (c04);
+     - el arranque posterior no deja en el diario errores del socket ni del servicio (t04).
 5. **Arranque** (a06 a a08, b02 a b04, g01):
    - Se usan `/boot/firmware/config.txt` y `cmdline.txt`. Si `/boot/firmware` no existe, `/boot/config.txt` y
      `/boot/cmdline.txt`, y `/boot/firmware` no se crea (B).
@@ -643,8 +650,8 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
    - **mDNS (CP-2.1):** la cadena `input` acepta además `udp dport 5353` solo con origen en la `lan` de `red.conf`,
      también hacia el grupo multicast 224.0.0.251. Desde fuera de la LAN se descarta. ADR-0003 conserva avahi para
      `nodepi.local`. Una regla que solo deje pasar el unicast (`meta pkttype host`, `fib daddr type local`) no basta.
-   - **ssh por IPv6 de enlace local** (l01 a l05, d08; pedido por Jeremi y pruebas validadas por él el 2026-12-26
-     (CP-2.1)). ADR-0003 1.0.3: `nodepi.local` se resuelve también a una dirección `fe80::`, y con el 22 descartado ssh
+   - **ssh por IPv6 de enlace local** (l01 a l05, d08; pedido por Jeremi y pruebas validadas por él el 2026-12-26,
+     CP-2.1). ADR-0003 1.0.3: `nodepi.local` se resuelve también a una dirección `fe80::`, y con el 22 descartado ssh
      tardaba unos 20 s en pasar a IPv4.
      - Un equipo de la LAN entra por ssh a la dirección de enlace local del Pi, en 5 s como mucho **(evaluador)**.
      - Siguen cerrados el 22 desde un origen que no sea `fe80::/10`, aunque el destino sea de enlace local, y cualquier
@@ -740,7 +747,7 @@ vanaheim-instalar --preparar --revertir    los deshace (lo lanza el temporizador
 - **Sin rastro (CP-2.1)** (c03, m06, q05, r08, s03, t03). El mecanismo es libre: por ejemplo, una unidad persistente
   habilitada mientras haya algo pendiente. Sin nada pendiente, tras `--confirmar` o `--revertir` (a mano, por el
   temporizador o al arrancar), no queda en `/etc/systemd` nada nuevo salvo:
-  - las máscaras de los cinco servicios y de `ctrl-alt-del.target`;
+  - las máscaras de los cinco servicios, de `triggerhappy.socket` y de `ctrl-alt-del.target`;
   - `system.conf.d/vanaheim-watchdog.conf` y `journald.conf.d/vanaheim.conf`, con sus directorios;
   - si sigue el cortafuegos, `vanaheim-cortafuegos.service` y su enlace de habilitación.
 
@@ -769,8 +776,8 @@ estado confirmado, sin nada pendiente: el drop-in, `sshd -T`, la tabla, `cortafu
     entorno. Un fichero que no se coloque con `rename` o `link` no se puede probar así. Mientras la orden sigue parada,
     su temporal en `/etc/systemd` (nombre oculto o sin extensión de unidad) no cuenta como pendiente; cuando termina,
     no puede quedar **(evaluador; validado por Jeremi el 2026-12-26, CP-2.1)**.
-  - Segunda ejecución parada (fb16 a fb19; validado por Jeremi el 2026-12-26, CP-2.1): la primera está aplicada y sin confirmar, y la segunda se para mientras mira
-    qué falta por cambiar. La reversión deshace la primera en los 240 s desde que esa empezó **(evaluador)**. Al
+  - Segunda ejecución parada (fb16 a fb19; validado por Jeremi el 2026-12-26, CP-2.1): la primera está aplicada y sin
+    confirmar, y la segunda se para mientras mira qué falta por cambiar. La reversión deshace la primera en los 240 s desde que esa empezó **(evaluador)**. Al
     reanudarla vale lo mismo que en los demás casos.
   - Tras SIGCONT, la orden termina en 120 s como mucho **(evaluador)**, con cualquier código. No deja aplicados cambios
     de sshd ni de cortafuegos sin una reversión que los deshaga: o todo sigue como antes, o hay un temporizador armado.

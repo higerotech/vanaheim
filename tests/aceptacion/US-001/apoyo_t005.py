@@ -151,6 +151,10 @@ ENMASCARAR = ("ModemManager.service", "bluetooth.service", "triggerhappy.service
               "pigpiod.service")
 FALSOS_EN_MARCHA = ("ModemManager.service", "bluetooth.service", "triggerhappy.service", "wpa_supplicant.service")
 FALSOS_PARADOS = ("pigpiod.service",)
+#: El socket que activa triggerhappy.service (paquete de Debian): también se enmascara, exista o no. Habilitado con el
+#: servicio enmascarado, deja dos errores en el diario en cada arranque (visto en el Pi el 2026-12-26).
+SOCKET_THD = "triggerhappy.socket"
+SERVICIO_THD = "triggerhappy.service"
 AVAHI = "avahi-daemon.service"
 CTRL_ALT_DEL = "ctrl-alt-del.target"
 REBOOT = "reboot.target"
@@ -406,6 +410,14 @@ TABLA_AJENA = (
 )
 
 
+#: Como el de Debian: sin Service=, activa el servicio del mismo nombre.
+UNIDAD_SOCKET_THD = (
+    "[Unit]\nDescription=triggerhappy.socket falso (prueba T-005)\n\n"
+    "[Socket]\nListenStream=/run/thd.socket\n\n"
+    "[Install]\nWantedBy=sockets.target\n"
+)
+
+
 def _fichero(ruta_dentro, contenido, modo="0644", dueno="root:root"):
     b64 = base64.b64encode(contenido.encode("utf-8")).decode("ascii")
     return ("mkdir -p \"$(dirname %s)\"\necho %s | base64 -d > %s\nchmod %s %s\nchown %s %s\n"
@@ -444,6 +456,8 @@ def script_fijo():
         s.append(_fichero("/usr/lib/systemd/system/%s.service" % u, UNIDAD_FALSA % u))
         if u != "pigpiod":
             s.append("systemctl enable %s.service" % u)
+    s.append(_fichero("/usr/lib/systemd/system/" + SOCKET_THD, UNIDAD_SOCKET_THD))
+    s.append("systemctl enable " + SOCKET_THD)
     s.append(_fichero("/usr/lib/systemd/system/prueba-t005-escucha@.service", UNIDAD_ESCUCHA))
     for p in PUERTOS_ESCUCHA:
         s.append("systemctl enable prueba-t005-escucha@%d.service" % p)
@@ -775,7 +789,7 @@ _SYSRQ_ORIGINAL = [None]
 
 #: Unidades cuyo estado entra en la instantánea.
 UNIDADES_INSTANTANEA = (SSH, JOURNALD_SERVICIO, AVAHI, CTRL_ALT_DEL, REBOOT, UNIDAD_CORTAFUEGOS,
-                        NFTABLES_SERVICIO) + ENMASCARAR + tuple("prueba-t005-escucha@%d.service" % p
+                        NFTABLES_SERVICIO, SOCKET_THD) + ENMASCARAR + tuple("prueba-t005-escucha@%d.service" % p
                                                                 for p in PUERTOS_ESCUCHA)
 PROPIEDADES = ("LoadState", "ActiveState", "SubState", "UnitFileState", "InvocationID", "MainPID")
 
@@ -861,7 +875,7 @@ class Contenedor(T4.Contenedor):
         partes.append("systemctl reload ssh")
         # Las escuchas tienen que estar en marcha antes de medir nada.
         partes.append(ESPERAR_ESCUCHAS)
-        en_marcha = [u for u in (AVAHI,) + FALSOS_EN_MARCHA if u not in quitar_unidades]
+        en_marcha = [u for u in (AVAHI, SOCKET_THD) + FALSOS_EN_MARCHA if u not in quitar_unidades]
         partes.append("systemctl is-active %s >/dev/null" % " ".join(en_marcha))
         partes.append("! systemctl is-active --quiet %s && ! systemctl is-enabled --quiet %s"
                       % (NFTABLES_SERVICIO, NFTABLES_SERVICIO))
@@ -1094,6 +1108,18 @@ class Contenedor(T4.Contenedor):
         e["en_marcha"] = "".join(partes.get("en-marcha", [])).strip()
         return e
 
+    def errores_del_diario(self, desde, *unidades):
+        """Errores del diario sobre esas unidades desde ese instante (segundos, reloj del contenedor). No se usa
+        `journalctl -b`: en un contenedor, el identificador de arranque es el del núcleo y no cambia al reiniciarlo."""
+        rc, out = self.sh("journalctl --sync; journalctl --no-pager -q -o cat --since @%d -u %s | grep -c .\n"
+                          "echo @@errores; journalctl --no-pager -q -o cat -p err --since @%d %s"
+                          % (desde, SSH, desde, " ".join("-u " + u for u in unidades)))
+        antes, sep, errores = out.partition("@@errores\n")
+        if rc != 0 or not sep or not antes.strip().isdigit() or int(antes) == 0:
+            raise RuntimeError("entorno: el diario no tiene nada de %s en ese arranque; no diría nada de otras unidades "
+                               "(rc=%d): %s" % (SSH, rc, out[-800:]))
+        return [l for l in errores.splitlines() if l.strip()]
+
     def esperar_reversion(self, desde, plazo):
         """Sondea cada 3 s hasta que la tabla inet vanaheim desaparece y el drop-in vuelve a DROPIN_PREVIO, o hasta
         `desde + plazo` (reloj del contenedor). Devuelve (segundos desde `desde` o None, [(t, tabla, dropin)])."""
@@ -1261,7 +1287,7 @@ def rastros_systemd(antes, despues, con_cortafuegos):
     con sus directorios y, si `con_cortafuegos`, vanaheim-cortafuegos.service con su enlace de habilitación. Sin nada
     pendiente (tras --confirmar o --revertir, también al arrancar), el mecanismo de reversión al arrancar no deja
     rastro ahí (CP-2.1, 2026-12-26)."""
-    permitidos = set("/etc/systemd/system/" + u for u in ENMASCARAR + (CTRL_ALT_DEL,))
+    permitidos = set("/etc/systemd/system/" + u for u in ENMASCARAR + (SOCKET_THD, CTRL_ALT_DEL))
     permitidos |= set(DIRS_NUEVOS) | {WATCHDOG, JOURNALD}
     unidad = "/etc/systemd/system/" + UNIDAD_CORTAFUEGOS
     rx_enlace = re.compile(r"/etc/systemd/system/[^/]+\.(?:wants|requires)/" + re.escape(UNIDAD_CORTAFUEGOS))
@@ -1449,6 +1475,12 @@ class CasoT005(unittest.TestCase):
         self.assertEqual((fallidas, ssh), ([], "active"),
                          "%s: el arranque no deja unidades en failed y ssh arranca (CP-2.1, 2026-12-26): fallidas "
                          "nuevas %r, ssh.service %r, is-system-running %r" % (que, fallidas, ssh, despues["en_marcha"]))
+
+    def exigir_socket_enmascarado(self, e, que):
+        u = e["unidades"].get(SOCKET_THD, {})
+        self.assertEqual((u.get("LoadState"), u.get("ActiveState")), ("masked", "inactive"),
+                         "contrato punto 4 (ampliación del 2026-12-26), %s: %s queda enmascarado y parado, como el "
+                         "servicio que activa: %r" % (que, SOCKET_THD, u))
 
     def exigir_ajena(self, antes, despues, que):
         self.assertEqual(despues["ajena"], antes["ajena"], "%s: la tabla ip ajena tiene que seguir intacta, con sus "
