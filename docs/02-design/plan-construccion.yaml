@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.7
+version: 0.2.8
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -65,6 +65,14 @@ cambios:
     sshd -t, nft -c y la comprobación de la llave de jalcala. Las configuraciones van dentro del binario
     (include_str!), porque release.yml no empaqueta deploy/ más allá de systemd, sysusers.d y tmpfiles.d.'
   carga: '2026-12-26: X1 de HIG-280 en un comentario; issue en In Progress'
+- fecha: '2026-12-26'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-005: validadas las 68 pruebas protegidas (d27d1da), con tres añadidos que prueba el evaluador. Lo no
+    confirmado de sshd y nftables se deshace también en el siguiente arranque; la reversión vuelve al último estado
+    confirmado, no al intermedio; y el cortafuegos acepta 5353/udp (mDNS) desde la LAN, para que avahi siga sirviendo
+    nodepi.local. ADR-0003 pasa a 1.0.2. Corrección de la entrada anterior: Prometheus sí está en midgard, como dice
+    ADR-0003. Medido en el Pi el 2026-12-26: en 100 s, el único origen de las consultas al 9471 es midgard.'
+  carga: '2026-12-26: comentario en HIG-280'
 equipo: HIG
 convencion_epicas: hito
 escala:

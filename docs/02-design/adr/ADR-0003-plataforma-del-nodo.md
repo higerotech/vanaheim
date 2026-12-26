@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.1
+* **Versión:** 1.0.2
 * **ID:** ADR-0003
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración insegura), A07 (autenticación)
@@ -56,8 +56,11 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
      cae.
 4. **Cortafuegos nftables en el Pi**, en su propia tabla `inet vanaheim`, sin `flush ruleset`:
    - entrada: `22/tcp` desde `192.0.2.0/24`; `9471` a `9476/tcp` solo desde `192.0.2.1` (Prometheus);
-     ICMP; tráfico ya establecido;
-   - el resto se descarta. La salida no se filtra.
+     `5353/udp` (mDNS) desde `192.0.2.0/24`, porque sin él avahi no serviría `nodepi.local` (corrección del
+     2026-12-26, CP-2.1 de T-005); ICMP; tráfico ya establecido;
+   - el resto se descarta. La salida no se filtra;
+   - la subred y la IP reales salen de `/etc/vanaheim/red.conf`, que escribe Jeremi en el Pi. Sin ese fichero no se
+     toca el cortafuegos (X1 de T-005).
 5. **Arranque y fiabilidad:**
    - `RuntimeWatchdogSec=15s` en systemd, con el watchdog hardware del BCM2835, para que un cuelgue del kernel
      reinicie el Pi;
@@ -68,7 +71,10 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
    - `vanaheim-instalar --preparar` lo hace la primera vez y es idempotente;
    - cada cambio en `/etc` deja su copia en `/root/respaldos-config/`, nunca dentro de un directorio `*.d`;
    - las cuentas, sshd y el cortafuegos se aplican con una sesión ssh de respaldo abierta y con una prueba de acceso
-     antes de cerrarla.
+     antes de cerrarla;
+   - los cambios de sshd y nftables se deshacen solos a los 120 s, o en el siguiente arranque, si no se confirman con
+     `--preparar --confirmar` desde una sesión ssh nueva. Se vuelve al último estado confirmado (X1 y CP-2.1 de T-005,
+     2026-12-26).
 
 ## Alternativas consideradas
 

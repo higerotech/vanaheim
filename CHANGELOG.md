@@ -56,6 +56,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   `args.rs`, `fallo.rs`, `deploy/sysctl/**`, `deploy/watchdog/**` y sus pruebas protegidas. La red real sale de
   `/etc/vanaheim/red.conf` en el Pi, y sshd y nftables se aplican con reversión automática a los 120 s salvo
   confirmación desde una sesión ssh nueva.
+- Plan 0.2.8 y ADR-0003 1.0.2, CP-2.1 de T-005 (Jeremi, 2026-12-26): lo no confirmado de sshd y nftables se deshace
+  también al arrancar, se vuelve al último estado confirmado y el cortafuegos acepta mDNS desde la LAN. Corrige el plan
+  0.2.7: Prometheus está en midgard, no en nidavellir.
 
 ## [0.2.0] - 2026-12-25
 
