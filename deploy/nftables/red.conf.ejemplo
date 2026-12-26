@@ -1,5 +1,6 @@
 # Plantilla de /etc/vanaheim/red.conf. Las direcciones reales se escriben solo en el Pi, nunca en este repositorio.
-# Red de la casa: puede entrar por ssh y preguntar por mDNS (nodepi.local).
+# Red de la casa: puede entrar por ssh y preguntar por mDNS (nodepi.local). Por ssh entra también cualquier equipo del
+# mismo cable o wifi con su dirección IPv6 de enlace local (fe80::), esté o no en esta red.
 lan = 192.0.2.0/24
 # Quien lee las métricas de los puertos 9471 a 9476.
 prometheus = 192.0.2.1
