@@ -216,10 +216,13 @@ fn instalar(
     // 4. A partir de aquí se escribe. Un Ctrl-C o un corte de la sesión ssh ya no interrumpen la orden: dejarían una
     // versión a medias o sin comprobar su salud.
     proteger_de_senales();
-    crear_base(base)?;
     if let Some(m) = &pendiente {
         cerrar(base, m)?;
     }
+    // Antes de escribir nada, y con la orden anterior ya recogida: lo que ella puso no es de otro.
+    let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
+    ir.comprobar_sitio(&dejar)?;
+    crear_base(base)?;
     limpiar_temporales(base)?;
     let nuevo = base.join(format!(".nuevo-{version}"));
     let preparado = paquete::extraer(&entradas, &nuevo)
@@ -230,8 +233,6 @@ fn instalar(
             )
         })
         .and_then(|()| {
-            let dejar = Definiciones::de_version(dir_de(base, &enlaces.actual).as_deref())?;
-            ir.comprobar_sitio(&dejar)?;
             // Cuentas y directorios antes de cambiar nada más: si fallan, la versión en marcha sigue igual.
             if ir.hay() {
                 unidades::crear_cuentas_y_directorios(&nuevo)?;
@@ -246,10 +247,10 @@ fn instalar(
                 (&dejar, &ir),
             )?;
             marca.escribir(base)?;
-            Ok((dejar, marca))
+            Ok(marca)
         });
     drop(entradas);
-    let (dejar, mut marca) = match preparado {
+    let mut marca = match preparado {
         Ok(p) => p,
         Err(f) => {
             borrar_dir(&nuevo);
