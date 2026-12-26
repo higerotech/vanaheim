@@ -311,7 +311,7 @@ La palabra se busca en la salida sin distinguir mayúsculas ni acentos.
 | 3 | Verificación: no se puede leer la clave pública; firma inválida, de otra clave o con el comentario de confianza alterado; nombre que no figura en `SHA256SUMS` o que no sigue el patrón; suma que no coincide | `clave`, `firma`, `nombre` o `suma`, según la causa |
 | 4 | El paquete no es un tar.gz válido o no es seguro | `paquete` |
 | 5 | Versión inferior a la actual sin `--forzar-version` | `inferior` |
-| 6 | Una unidad reiniciada no quedó sana; ya se volvió solo a la versión anterior | `salud` |
+| 6 | Una unidad reiniciada no quedó sana. Al instalar, ya se volvió solo a la versión anterior. Con `--volver`, la vuelta no se deshace: los enlaces se quedan en la versión a la que se volvió (Jeremi, 2026-12-26) | `salud` |
 | 7 | `--volver` sin versión anterior | `anterior` |
 
 ### Verificación (X1 punto 3)
@@ -400,6 +400,9 @@ detrás de las legítimas.
   arriba. Nunca toca las ajenas ni arranca las inactivas. Los servicios tienen que correr la versión N en 60 s o
   menos desde que se lanza la orden, y la orden termina con 0 en ese plazo.
 - Sin `anterior` (o si su directorio no existe): código 7 sin tocar nada.
+- **Si tras `--volver` una unidad no queda sana** (decisión de Jeremi, 2026-12-26): sale con el código 6 y la palabra
+  `salud`, y **no deshace la vuelta**. Los enlaces se quedan en la versión a la que se volvió (`actual` = la que era
+  `anterior`), sin volver solo a la de antes. Es lo que hace el código fusionado.
 
 ### Versiones (X1 punto 8, THR-023)
 
