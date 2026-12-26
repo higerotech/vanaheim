@@ -497,7 +497,7 @@ Las variables son las de T-001 (`VANAHEIM_RAIZ`, `VANAHEIM_SIN_DOCKER`, `VANAHEI
   arranque real: si no, se para con un error de entorno, porque un estado guardado en `/run` sobreviviría. Espera a
   que systemd termine de arrancar y rehace la red de prueba, que no sobrevive: espacios de nombres, puente, tablas
   nft (la ajena también) y escuchas transitorias.
-- **Fallos a mitad** (`prueba_t005_fallos.py`): doce escenarios, cada uno en su contenedor, ocho a la vez. Con
+- **Fallos a mitad** (`prueba_t005_fallos.py`): trece escenarios, cada uno en su contenedor, ocho a la vez. Con
   `ejecutar_t005.py` corren en segundo plano mientras avanzan los demás, para no sumar sus esperas (hasta 4 minutos).
   - Envoltorios de `nft` y `systemctl` provocan el fallo una vez y anotan qué estaba aplicado. Si el fallo no se
     provocó, el escenario falla con un error de entorno.
@@ -760,7 +760,7 @@ estado confirmado, sin nada pendiente: el drop-in, `sshd -T`, la tabla, `cortafu
     sola vez **(evaluador)**.
   - Después, `--confirmar` termina con 0 y no cambia nada **(evaluador)**: una orden atascada no puede seguir
     bloqueando las siguientes.
-- **B. Ejecución detenida** (fb1 a fb15). Si el proceso de `--preparar` queda parado (SIGSTOP) con los cambios a medias,
+- **B. Ejecución detenida** (fb1 a fb19). Si el proceso de `--preparar` queda parado (SIGSTOP) con los cambios a medias,
   la reversión automática recupera el acceso en esos mismos 240 s, con la orden todavía parada.
   - Parada mientras corre un programa externo: justo después de cargar las reglas y justo después de recargar sshd.
   - Parada donde no corre ninguno (fb7 a fb15): justo antes de que quede en su sitio el drop-in de sshd,
@@ -768,7 +768,10 @@ estado confirmado, sin nada pendiente: el drop-in, `sshd -T`, la tabla, `cortafu
     con strace a la entrada de la llamada que coloca el fichero. Si no lo consigue en tres contenedores, es un error de
     entorno. Un fichero que no se coloque con `rename` o `link` no se puede probar así. Mientras la orden sigue parada,
     su temporal en `/etc/systemd` (nombre oculto o sin extensión de unidad) no cuenta como pendiente; cuando termina,
-    no puede quedar **(evaluador, pendiente de validar)**.
+    no puede quedar **(evaluador; validado por Jeremi el 2026-12-26, CP-2.1)**.
+  - Segunda ejecución parada (fb16 a fb19): la primera está aplicada y sin confirmar, y la segunda se para mientras mira
+    qué falta por cambiar. La reversión deshace la primera en los 240 s desde que esa empezó **(evaluador)**. Al
+    reanudarla vale lo mismo que en los demás casos.
   - Tras SIGCONT, la orden termina en 120 s como mucho **(evaluador)**, con cualquier código. No deja aplicados cambios
     de sshd ni de cortafuegos sin una reversión que los deshaga: o todo sigue como antes, o hay un temporizador armado.
   - Si termina con 0, los cambios están aplicados y la reversión armada; si no quedaron aplicados, el código no es 0. Si

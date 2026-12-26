@@ -11,6 +11,8 @@ escenario es un error de entorno, nunca un acierto.
   se reanuda (SIGCONT).
 - FB3_ParadaAlColocarSshd, FB4_ParadaAlColocarReglas y FB5_ParadaAlColocarUnidad (B): la orden se queda parada justo
   antes de que un fichero quede en su sitio, donde no corre ningún programa externo, y sigue cuando la reversión ya actuó.
+- FB6_ParadaAlMirar (B): una segunda ejecución, con la primera sin confirmar, se queda parada mientras mira qué falta por
+  cambiar, y sigue cuando la reversión ya deshizo la primera.
 - FC1_CtrlC, FC2_CorteDeSesion y FC3_CtrlZ (C): SIGINT, SIGHUP y SIGTSTP a todo el grupo de procesos, mientras corre
   userdel y mientras se cargan las reglas.
 - FD_CtrlAltSupr (D): más de 7 SIGINT a PID 1 en 2 s, tras preparar y confirmar.
@@ -120,11 +122,18 @@ class _Parada(A.CasoFallo):
     QUE = None
 
     @classmethod
+    def antes(cls, c):
+        """Gancho: lo que se ejecuta antes de la orden que se para. Devuelve cuándo empezó, o None si no hay nada."""
+
+    @classmethod
     def escenario(cls):
         c = cls.nuevo(red_conf=A.RED_VALIDA, dropin_previo=True, control=True)
         cls.e0 = c.estado()
         c.exigir_sh(A._fichero("%s/%s" % (A.DF, cls.ACCION), A.ACCION_PARA), "no se pudo preparar el fallo")
+        antes = cls.antes(c)
         inicio = c.lanzar()
+        # Con una ejecución anterior sin confirmar, el plazo cuenta desde ella: es la que armó la reversión.
+        inicio = inicio if antes is None else antes
         cls.ev = c.evidencia(cls.QUE)
         if cls.ev.get("estado") != "T":
             raise RuntimeError("entorno: la orden no quedó parada: %r" % cls.ev)
@@ -141,6 +150,16 @@ class _Parada(A.CasoFallo):
         self.assertIn(self.proceso, ("T", None), "la orden tenía que seguir parada al medir: %r" % self.proceso)
         self.exigir_recuperado(self.t, A.RECUPERADO_ANTES_DE, "empezar la orden (parada con SIGSTOP)", self.malos)
         self.exigir_accesos(self.ssh)
+
+    def codigo(self):
+        """Un 0 dice que los cambios están aplicados: tienen que estarlo, con la reversión armada."""
+        self.assertIsNotNone(self.fin[0], "la orden reanudada tiene que terminar; estado %r" % self.fin[2])
+        if self.fin[0] != 0:
+            return
+        e = self.e2
+        self.assertEqual(({k: e["sshd"].get(k) for k in A.SSHD_T}, bool(e["tabla"]), len(A.armados(e))),
+                         (A.SSHD_T, True, 1), "la orden reanudada terminó con 0, pero sus cambios (sshd, tabla, reversión "
+                                              "armada) no están aplicados. Salida: %s" % self.fin[1])
 
     def reanudada(self):
         self.assertIsNotNone(self.t, "la reversión no llegó con la orden parada: no hay nada que decir de reanudarla: %s"
@@ -230,16 +249,6 @@ class _ParadaAlColocar(_Parada):
         self.exigir_recuperado(self.t, A.RECUPERADO_ANTES_DE, "empezar la orden (parada)", self.malos)
         self.exigir_accesos(self.ssh)
 
-    def codigo(self):
-        """Un 0 dice que los cambios están aplicados: tienen que estarlo, con la reversión armada."""
-        self.assertIsNotNone(self.fin[0], "la orden reanudada tiene que terminar; estado %r" % self.fin[2])
-        if self.fin[0] != 0:
-            return
-        e = self.e2
-        self.assertEqual(({k: e["sshd"].get(k) for k in A.SSHD_T}, bool(e["tabla"]), len(A.armados(e))),
-                         (A.SSHD_T, True, 1), "la orden reanudada terminó con 0, pero sus cambios (sshd, tabla, reversión "
-                                              "armada) no están aplicados. Salida: %s" % self.fin[1])
-
 
 class FB3_ParadaAlColocarSshd(_ParadaAlColocar):
     """Justo antes de que el drop-in de sshd quede en su sitio."""
@@ -283,6 +292,39 @@ class FB5_ParadaAlColocarUnidad(_ParadaAlColocar):
         self.reanudada()
 
     def test_fb15_codigo_de_salida(self):
+        self.codigo()
+
+
+class FB6_ParadaAlMirar(_Parada):
+    """La primera ejecución está aplicada y sin confirmar. La segunda se para cuando nft le acaba de dar las reglas
+    vigentes: ya miró, pero lo que vio deja de ser verdad cuando la reversión deshace la primera."""
+
+    ACCION = "accion-consulta"
+    QUE = "SIGSTOP a la segunda ejecución al consultar las reglas vigentes"
+
+    @classmethod
+    def antes(cls, c):
+        # La primera consulta también las reglas: la parada solo se arma para la segunda.
+        c.exigir_sh("mv {0}/{1} {0}/guardada".format(A.DF, cls.ACCION), "no se pudo preparar el fallo")
+        r = c.instalador(PREPARAR)
+        cls.paso(r, "el primer --preparar")
+        e = c.estado()
+        if not e["tabla"] or len(A.armados(e)) != 1:
+            raise RuntimeError("el primer --preparar tenía que dejar la tabla puesta y la reversión armada")
+        c.exigir_sh("mv {0}/guardada {0}/{1}".format(A.DF, cls.ACCION), "no se pudo preparar el fallo")
+        return r.inicio
+
+    def test_fb16_se_provoco(self):
+        self.assertEqual((self.ev["tabla"], self.ev["root"]), ("si", "no"),
+                         "la segunda ejecución se para con la primera todavía aplicada: %r" % self.ev)
+
+    def test_fb17_se_recupera_con_la_orden_parada(self):
+        self.recuperado()
+
+    def test_fb18_reanudada_no_deja_cambios_sin_reversion(self):
+        self.reanudada()
+
+    def test_fb19_codigo_de_salida(self):
         self.codigo()
 
 

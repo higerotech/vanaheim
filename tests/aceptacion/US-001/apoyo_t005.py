@@ -1543,7 +1543,8 @@ done
 
 #: Envoltorio de nft para estas pruebas. El nft de la imagen ya es un envoltorio que llama a nft.real: aquí se guarda
 #: como nft.t005 y nft.real no se toca. Mientras exista `nft-falla`, todo nft falla y queda anotado. La primera carga de
-#: reglas que deja puesta la tabla inet vanaheim ejecuta `accion-nft`, si existe, con las reglas ya cargadas.
+#: reglas que deja puesta la tabla inet vanaheim ejecuta `accion-nft`, si existe, con las reglas ya cargadas. Con
+#: `accion-consulta`, la ejecuta la primera llamada que devuelve la cadena de esa tabla, con la respuesta ya dada.
 NFT_FALLOS = """#!/bin/bash
 # Envoltorio de las pruebas de fallos de T-005.
 D=%s
@@ -1551,6 +1552,14 @@ if [ -e $D/nft-falla ]; then
   echo "$(date +%%s.%%N) $*" >> $D/nft-fallos
   echo 'Error: prueba T-005: fallo pasajero' >&2
   exit 1
+fi
+if [ -e $D/accion-consulta ]; then
+  /usr/sbin/nft.t005 "$@" > $D/consulta.$$; rc=$?
+  cat $D/consulta.$$
+  if grep -q vanaheim $D/consulta.$$ && grep -q hook $D/consulta.$$ && mkdir $D/hecho-consulta 2>/dev/null; then
+    . $D/accion-consulta
+  fi
+  exit $rc
 fi
 /usr/sbin/nft.t005 "$@"
 rc=$?
