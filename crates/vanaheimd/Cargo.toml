@@ -1,0 +1,21 @@
+[package]
+name = "vanaheimd"
+description = "Núcleo de solo lectura de Vanaheim: lee el resumen de Hlidskjalf (T-010, ADR-0006)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Todas con licencia MIT o Apache-2.0 (deny.toml).
+[dependencies]
+dominio = { path = "../dominio" }
+# El resumen se lee campo a campo mientras llega (resumen/lectura.rs), sin construir lo que no se conoce.
+serde = { version = "1.0", default-features = false, features = ["std"] }
+serde_json = "1.0"
+# Cliente HTTP bloqueante. Sin TLS, compresión, cookies ni proxies: habla http con Nornas por la LAN.
+ureq = { version = "3.6", default-features = false }

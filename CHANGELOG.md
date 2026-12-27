@@ -20,6 +20,10 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   ficheros de deploy y sin dependencias.
 - T-034 (HIG-322, YGGDRASIL): Thor publica los reinicios (NRestarts) de cada unidad. Es la mitad de AC-014 que
   ninguna tarea cubría.
+- T-010 (HIG-283): `vanaheimd` lee cada 5 s el resumen de Hlidskjalf y registra los cambios de estado. Con más de 60 s sin
+  un resumen nuevo, SIN DATOS; con un 401, «sin autorización». El token no sale en ningún mensaje. `vanaheimd --resumen`
+  hace una sola petición y enseña el resultado. Necesita en el Pi `/etc/vanaheim/vanaheimd.conf` (ejemplo en
+  `deploy/vanaheimd/`) y `/etc/vanaheim/hlidskjalf.token`. Aún no tiene socket ni métricas.
 
 ### Cambiado
 
@@ -75,6 +79,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   resumen de Hlidskjalf. Un campo desconocido u otra versión ya no descartan el resumen (AC-113), y sin un estado global
   válido la cabecera es SIN DATOS. La dirección de Nornas se escribe en el Pi. La tarea (HIG-283) puede crear el crate
   `vanaheimd`.
+- Plan 0.2.13, ADR-0006 1.2.1 y contratos 0.2.3, CP-2.1 de T-010 (Jeremi, 2026-12-27): los textos del resumen pierden
+  también los caracteres invisibles, un fallo del token o de la configuración no queda tapado por un 401 anterior, y un
+  campo desconocido en la versión 2 se ignora sin aviso.
 
 ## [0.2.0] - 2026-12-25
 
