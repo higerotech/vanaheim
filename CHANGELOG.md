@@ -68,6 +68,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - Plan 0.2.11 y ADR-0006 1.0.1, X1 de T-031 (Jeremi, 2026-12-26): la puerta de Vanaheim en midgard va en su propia red,
   está cerrada mientras no se le dé la IP del Pi y limita las consultas a Mimir. La tarea pasa a tener pruebas
   protegidas y puede tocar el CI de yggdrasil que las ejecuta.
+- ADR-0006 1.1.0, lo que cambió al construir la puerta (T-031, yggdrasil #204, validado por Jeremi el 2026-12-26 y el
+  2026-12-27): a Mimir solo pasan consultas sencillas; a Loki, JSON sin comprimir; y un temporizador repone el vecino
+  fijo del Pi. Obliga a T-013 (`vanaheimd`) y a T-040 (Gná). Los límites en Loki van en HIG-328, antes que Gná.
 
 ## [0.2.0] - 2026-12-25
 

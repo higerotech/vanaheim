@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.2
+* **Versión:** 0.2.3
 * **Gate:** 1
 * **Entrada:** `docs/01-requirements/vanaheim.yaml` (Gate 0, v0.1.0), `docs/00-project/data-classification.md`
 * **Decisiones:** [ADR-0001](adr/ADR-0001-placement-edge-y-despliegue.md) a [ADR-0008](adr/ADR-0008-radio-sdr-preliminar.md)
@@ -366,9 +366,9 @@ del Gate 0. Las pruebas de aceptación protegidas se escriben contra estos tipos
 El diseño necesita cambios en **yggdrasil**. Cada uno va con su issue y su PR en ese repo:
 
 1. **Puerta de Vanaheim en midgard** (ADR-0006): un nginx con dos servidores:
-   - `192.0.2.1:9090`, que solo admite `GET /api/v1/query` y `GET /api/v1/query_range` hacia Mimir. Mimir arranca
-     con `--web.enable-lifecycle`, así que un socat lo dejaría apagar con `POST /-/quit`;
-   - `192.0.2.1:3101`, que solo admite `POST /loki/api/v1/push` hacia Loki.
+   - `192.0.2.1:9090`, que solo admite `GET /api/v1/query` y `GET /api/v1/query_range` hacia Mimir, con consultas
+     sencillas. Mimir arranca con `--web.enable-lifecycle`, así que un socat lo dejaría apagar con `POST /-/quit`;
+   - `192.0.2.1:3101`, que solo admite `POST /loki/api/v1/push` hacia Loki, en JSON sin comprimir.
 
    Los dos aceptan solo a la IP del Pi.
 2. **Retención por flujo en Loki:** 9600 h (400 días) para `{host="vanaheim", clase="confidencial"}`. El resto sigue
@@ -379,6 +379,7 @@ El diseño necesita cambios en **yggdrasil**. Cada uno va con su issue y su PR e
    Lo manda `vanaheim-orden` con `docker kill --signal=USR1`.
 5. **Tarjeta VANAHEIM en Hlidskjalf** (AC-023).
 6. **Vecino ARP estático del Pi en midgard,** para que nadie en la LAN suplante su IP ante la puerta (THR-026).
+7. **Límites en Loki** (HIG-328), para que un envío masivo de registros desde el Pi no lo tumbe. Va antes que Gná (T-040).
 
 En **midgard y nidavellir** se instala `vanaheim-orden`, el usuario `vanaheim` y la regla de sudoers (ADR-0004), con
 el instalador de este repo.

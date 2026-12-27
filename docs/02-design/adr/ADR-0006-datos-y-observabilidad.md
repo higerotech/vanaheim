@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.1
+* **Versión:** 1.1.0 (revisión del 2026-12-27, T-031)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -34,13 +34,13 @@ Los requisitos piden:
 
 ## Decisión
 
-1. **Puerta de Vanaheim en midgard:** un nginx en el compose de yggdrasil, con `read_only`, `cap_drop: ALL`, 32 MB y
+1. **Puerta de Vanaheim en midgard:** un nginx en el compose de yggdrasil, con `read_only`, `cap_drop: ALL`, 64 MB y
    el digest fijado. Tiene dos servidores, y los dos admiten solo a `192.0.2.171`:
 
    | Escucha | Admite | Hacia | Todo lo demás |
    |---|---|---|---|
-   | `192.0.2.1:9090` | `GET /api/v1/query` y `GET /api/v1/query_range` | `mimir:9090` | 403 |
-   | `192.0.2.1:3101` | `POST /loki/api/v1/push`, con cuerpo de 1 MB como máximo | `loki:3100` | 403 |
+   | `192.0.2.1:9090` | `GET /api/v1/query` y `GET /api/v1/query_range`, con consultas sencillas | `mimir:9090` | 403 |
+   | `192.0.2.1:3101` | `POST /loki/api/v1/push`, en JSON sin comprimir y 1 MB como máximo | `loki:3100` | 403; más de 1 MB, 413 |
 
    Desde la red, el Pi **lee Mimir sin poder apagarlo** y **escribe en Loki sin poder leerlo**. Así, un Pi
    comprometido no saca de Loki los eventos de puertas ni la auditoría (MU-008). La `loki-puerta` de nidavellir no se
@@ -56,6 +56,23 @@ Los requisitos piden:
    - **Vecino ARP fijo del Pi (THR-026):** se aplica sin recargar la red de midgard y queda guardado para los arranques.
      La MAC se toma de la reserva de dnsmasq del propio midgard y no se publica. No protege de quien clone también la
      MAC, y si se cambia la placa del Pi hay que repetir la instalación.
+
+   Cambios al construirla (Jeremi, 2026-12-26 y 2026-12-27). La segunda revisión tumbó Mimir y Loki con peticiones que
+   la puerta dejaba pasar, así que ahora también limita qué se pide:
+   - **Consultas sencillas:** una métrica con etiquetas exactas (`=`) y, como mucho, una función de tiempo (`rate`,
+     `increase`, `avg_over_time`, `max_over_time` o `min_over_time`) de hasta 1 h. Los parámetros son `query`, `start`,
+     `end`, `step`, `time` y `timeout`. Lo demás da 403: operadores, agregaciones, regex, subconsultas y funciones
+     anidadas. Lo que Vör necesite más complejo se calcula con una regla de grabación en yggdrasil, y él lee el resultado.
+   - **Envíos en JSON sin comprimir:** con `Content-Encoding`, protobuf u otro tipo, 403. Un envío comprimido de 1 MB se
+     convierte en mucho más dentro de Loki.
+   - **Envíos grandes a la vez:** caben unos 2 MB en vuelo; lo que no cabe recibe un 500, y con más de 64 envíos a la vez,
+     un 429. Quien envía tiene que reintentar.
+   - **Mimir** limita cada consulta a 500 000 muestras y 30 s, y pasa de 512 a 768 MB.
+   - **Configuración:** la puerta aplica sola sus ficheros nuevos en 30 s. Si no valen, sigue con los anteriores.
+   - **Vecino fijo:** un temporizador lo repone cada minuto, porque un corte de cable lo borra. Además pide
+     `dhcp-broadcast` en dnsmasq: sin esa opción, la respuesta de DHCP al Pi suelta el vecino.
+   - **Queda abierto:** cientos de MB de registros normales seguidos todavía pueden tumbar Loki. Se cierra en yggdrasil
+     (HIG-328) antes de que Gná empiece a enviar (T-040).
 2. **Etiquetas de Loki**, de cardinalidad baja y fija:
    - `host="vanaheim"`;
    - `servicio`: `acciones`, `energia`, `urd`, `vanaheimd` o `radio`;
@@ -67,7 +84,8 @@ Los requisitos piden:
 4. **Gná del Pi:** un binario de Rust de unos 5 MB que:
    - sigue el journal de las unidades `vanaheim-*` y `urd`;
    - toma solo los registros con el campo `VANAHEIM_CLASE`, que los servicios escriben con `sd_journal` nativo;
-   - los envía a Loki por lotes, cada 5 s o cada 500 líneas;
+   - los envía a Loki por lotes, cada 5 s o cada 500 líneas, en JSON sin comprimir y sin pasar de 1 MB por lote;
+   - reintenta si la puerta contesta 429 o 5xx;
    - guarda su **cursor de journald** en `/var/lib/vanaheim-gna/cursor` solo tras un envío confirmado.
 
    Si Loki o midgard caen, los eventos esperan en el journal persistente (ADR-0003) y Gná reanuda desde el cursor
@@ -85,7 +103,7 @@ Los requisitos piden:
      (AC-111 y RNF-108). Se valida contra el esquema v2 de yggdrasil
      (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`).
    - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
-     sesiones.
+     sesiones. Solo consultas sencillas, las que admite la puerta (punto 1).
 7. **SQLite de Urd en la SD:**
    - modo WAL, `synchronous=NORMAL` y una escritura por minuto (Urd RNF03);
    - 400 días de muestras por minuto son unas 576 000 filas, del orden de 40 MB. Una purga diaria borra lo que pase de

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0
+* **Versión:** 0.2.1
 
 Vanaheim no expone una API HTTP propia: sus interfaces son sockets Unix locales, el comando forzado de los hosts,
 `/metrics` y los eventos de journald hacia Loki. Por eso los contratos son esquemas JSON (draft 2020-12), no
@@ -41,6 +41,8 @@ OpenAPI. Cada uno lleva su versión en el nombre, y un cambio incompatible crea 
 
 **Consultas a Mimir:** solo `GET /api/v1/query_range` para la última hora con paso de 15 s (240 puntos), por la puerta
 de Vanaheim (ADR-0006). Las consultas viven en el código, son fijas por tipo de elemento y se prueban contra el Mimir
-real antes de cada PR.
+real antes de cada PR. La puerta solo admite una métrica con etiquetas exactas y, como mucho, `rate`, `increase` o
+`avg|max|min_over_time` de hasta 1 h. Con más de 5 por segundo contesta 429.
 
-**Envío a Loki:** `POST /loki/api/v1/push`, con las etiquetas `host`, `servicio` y `clase` (ADR-0006).
+**Envío a Loki:** `POST /loki/api/v1/push`, con las etiquetas `host`, `servicio` y `clase` (ADR-0006), en
+JSON sin comprimir (`Content-Type: application/json`) y 1 MB como máximo. Ante un 429 o un 5xx se reintenta.
