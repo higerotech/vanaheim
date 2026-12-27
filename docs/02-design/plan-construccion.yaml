@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.12
+version: 0.2.13
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -113,6 +113,15 @@ cambios:
     de configuración y el CHANGELOG. Dependencias nuevas: serde, serde_json y ureq sin TLS. ADR-0006 pasa a 1.2.0 y
     contratos/README.md a 0.2.2.'
   carga: '2026-12-27: X1 de HIG-283 en un comentario; issue en In Progress'
+- fecha: '2026-12-27'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-010: validadas las 86 pruebas protegidas (3937eee) con las decisiones del evaluador, y cinco
+    cambios que prueba él. Se quitan también los caracteres invisibles o que invierten el texto; un fallo local
+    (configuración o token) sustituye a «sin autorización» y un 401 anula el estado anterior; ese fallo local conserva el
+    estado hasta los 60 s, como un corte de red; un resumen repetido con otro contenido se muestra sin renovar la
+    antigüedad; y un campo desconocido en la versión 2 se ignora sin aviso. ADR-0006 pasa a 1.2.1 y contratos/README.md a
+    0.2.3, que entran con el plan en el alcance de la tarea.'
+  carga: '2026-12-27: comentario en HIG-283'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -676,6 +685,9 @@ issues:
     - Cargo.toml
     - Cargo.lock
     - deploy/vanaheimd/**
+    - docs/02-design/adr/ADR-0006-datos-y-observabilidad.md
+    - docs/02-design/contratos/README.md
+    - docs/02-design/plan-construccion.yaml
     - CHANGELOG.md
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**

@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.0 (revisión del 2026-12-27, T-010)
+* **Versión:** 1.2.1 (revisión del 2026-12-27, T-010)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -105,23 +105,26 @@ Los requisitos piden:
    - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
      sesiones. Solo consultas sencillas, las que admite la puerta (punto 1).
 
-   Reglas del cliente del resumen (X1 de T-010, Jeremi, 2026-12-27):
+   Reglas del cliente del resumen (X1 y CP-2.1 de T-010, Jeremi, 2026-12-27):
    - **Petición:** cada 5 s, con 3 s de plazo y 256 KB como máximo. No sigue redirecciones ni usa los proxies del
      entorno, para que el token solo llegue a Nornas.
    - **Estado global:** el mismo valor que `estado_global.estado`. Si falta o no se reconoce, SIN DATOS, nunca NORMAL.
    - **Antigüedad:** desde que llegó el último resumen bueno, como en la tablet y sin usar la hora del Pi. Con 60 s
-     justos todavía vale; por encima, SIN DATOS con la antigüedad. Un resumen con el mismo `generado` que el anterior no
-     cuenta como nuevo.
-   - **Fallo de red, 5xx o respuesta ilegible:** se conserva el último resumen hasta los 60 s, con el motivo del fallo.
+     justos todavía vale; por encima, SIN DATOS con la antigüedad. Un resumen con el mismo `generado` que el anterior
+     se muestra, pero no renueva la antigüedad.
+   - **Fallo de red, 5xx o respuesta ilegible, o falta la dirección o un token válido:** se conserva el último resumen
+     hasta los 60 s, con el motivo del fallo.
    - **401:** «sin autorización» desde la primera respuesta, sin estado global. Se recupera solo cuando el token vuelve a
-     valer.
-   - **Campos desconocidos u otra versión (AC-113):** se usa lo que se entiende y se avisa de la versión. Una parte mal
-     formada queda marcada como incompleta y el resto sigue.
+     valer. Un fallo de red no lo tapa; si lo que falla es el fichero del token o la dirección, se dice esa causa, con
+     SIN DATOS. El estado de antes del 401 no vuelve a salir.
+   - **Campos desconocidos u otra versión (AC-113):** se usa lo que se entiende. Con otra versión, se avisa. Un campo
+     desconocido en la versión 2 se ignora sin aviso, porque Nornas puede añadir campos sin cambiar de versión. Una parte
+     que falta o está mal formada queda marcada como incompleta, nunca como vacía, y el resto sigue.
    - **Token:** se lee en cada petición, así que se cambia sin reiniciar. Se rechaza si tiene menos de 32 caracteres o si
      lo puede leer cualquier usuario. Nunca sale en registros, errores ni pantalla. Viaja sin cifrar por la LAN, igual
      que el de la tablet.
-   - **Textos:** sin caracteres de control y con 300 caracteres como máximo, para que un texto del resumen no pueda
-     manipular la terminal de Vör.
+   - **Textos:** sin caracteres de control, invisibles ni de cambio de dirección, y con 300 caracteres como máximo, para
+     que un texto del resumen no pueda manipular la terminal de Vör ni engañar a quien lo lee.
    - **Configuración:** la dirección de Nornas vive en `/etc/vanaheim/vanaheimd.conf`, que escribe Jeremi en el Pi; el
      repositorio solo lleva un ejemplo. Si falta la dirección o el token, el servicio sigue en marcha y lo dice.
    - **Registro:** solo los cambios de estado, para no gastar la SD.

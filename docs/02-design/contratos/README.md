@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.2
+* **Versión:** 0.2.3
 
 Vanaheim no expone una API HTTP propia: sus interfaces son sockets Unix locales, el comando forzado de los hosts,
 `/metrics` y los eventos de journald hacia Loki. Por eso los contratos son esquemas JSON (draft 2020-12), no
@@ -26,7 +26,7 @@ OpenAPI. Cada uno lleva su versión en el nombre, y un cambio incompatible crea 
 - Se consume `GET /hlidskjalf/resumen`, con el esquema
   `higerotech/yggdrasil:deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`.
 - `vanaheimd` no descarta un resumen entero porque no cumpla ese esquema (AC-113):
-  - con un campo desconocido u otra versión, usa lo que entiende y avisa de la versión;
+  - ignora los campos desconocidos y, con otra versión, usa lo que entiende y avisa de ella;
   - una parte mal formada queda marcada como incompleta, y el resto sigue;
   - sin un `estado_global` válido, la cabecera es SIN DATOS;
   - una respuesta que no es JSON o pasa de 256 KB cuenta como un fallo: vale el resumen anterior hasta los 60 s.
