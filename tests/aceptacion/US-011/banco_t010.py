@@ -11,6 +11,7 @@ Este fichero no imprime nunca un token: lo que devuelve lo oculta el host antes 
 """
 
 import base64
+import contextlib
 import fcntl
 import json
 import os
@@ -31,6 +32,7 @@ UID = GID = 990
 RAICES = "/tmp/raices"
 BASE_GENERADO = 1796585100
 TOPE_INFINITO = 64 * 1024 * 1024
+TURNOS = {}  # puerto fijo -> cerrojo: dos casos no pueden escuchar a la vez en el mismo
 
 
 def b64(datos):
@@ -387,9 +389,13 @@ def main():
     libs = bibliotecas(binario)
     resultados = {}
 
+    for d in entrada["casos"]:
+        TURNOS.setdefault(d.get("puerto", 0), threading.Lock())
+
     def uno(d):
         try:
-            resultados[d["id"]] = Caso(d, binario, libs).ejecutar()
+            with TURNOS[d["puerto"]] if d.get("puerto") else contextlib.nullcontext():
+                resultados[d["id"]] = Caso(d, binario, libs).ejecutar()
         except Exception as e:  # noqa: BLE001  (lo que falle aquí es del banco: el host lo dice como «entorno»)
             resultados[d["id"]] = {"error": "%s: %s" % (type(e).__name__, e)}
 

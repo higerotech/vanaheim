@@ -47,6 +47,14 @@ SIN_CONFIGURAR = {
 for _n, _c in SIN_CONFIGURAR.items():
     A.caso("conf-mal-" + _n, conf=_c, secretos=[_CLAVE])
 
+#: Lo que va detrás de la IP. Nornas escucha en el 80: ahí acabaría quien descarte el puerto y siga adelante.
+PUERTOS_MALOS = {"188000": ":188000", "99999": ":99999", "65536": ":65536", "letras": ":abc", "vacio": ":",
+                 "negativo": ":-1", "con-signo": ":+80", "80-y-letras": ":80abc"}
+for _n, _p in PUERTOS_MALOS.items():
+    A.caso("puerto-mal-" + _n, conf=A.conf("resumen = http://192.0.2.1%s/hlidskjalf/resumen\n" % _p), puerto=80)
+A.caso("puerto-ausente", conf=A.conf("resumen = http://192.0.2.1/hlidskjalf/resumen\n"), puerto=80)
+A.caso("puerto-65535", conf=A.conf("resumen = http://192.0.2.1:65535/hlidskjalf/resumen\n"), puerto=65535)
+
 # --------------------------------------------------------------------------------------------- token
 
 _T = A.nuevo_token(64)
@@ -180,6 +188,16 @@ class F20_ConfiguracionYToken(A.CasoBinario):
         for n in SIN_CONFIGURAR:
             with self.subTest(caso=n):
                 self.sin_peticion(self.fallido("conf-mal-" + n, "sin_configurar"))
+
+    def test_f24_un_puerto_no_valido_es_sin_configurar_y_no_va_al_80(self):
+        for n in PUERTOS_MALOS:
+            with self.subTest(caso=n):
+                self.sin_peticion(self.fallido("puerto-mal-" + n, "sin_configurar"))
+
+    def test_f25_sin_puerto_es_el_80_y_65535_vale(self):
+        for n in ("puerto-ausente", "puerto-65535"):
+            with self.subTest(caso=n):
+                self.peticion_correcta(self.bueno(n, "CRITICA"))
 
     def test_f22_tokens_validos(self):
         for n in TOKENS_BUENOS:

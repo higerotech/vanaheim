@@ -48,7 +48,7 @@ algunas esperan de verdad a que un resumen cumpla 60 s. La compilación necesita
 | b31 a b36 | Cada fallo conserva el estado y se recupera; el 401, desde el primero, y lo que lo sustituye; un motivo hostil no falsifica el registro | Reglas «Fallo de red», «401» y «Textos» |
 | b41 a b47 | Token y dirección se cambian sin reiniciar; sin ellos, el servicio sigue y lo dice | Reglas «Token» y «Configuración» |
 | f01 a f04 | Petición exacta, configuración, el ejemplo publicado tal cual, argumentos | Interfaz, regla «Configuración» |
-| f21 a f23 | Direcciones y tokens no válidos (31 y 32 caracteres, permisos, tubería): ninguna petición | Reglas «Token» y «Configuración» |
+| f21 a f25 | Direcciones, puertos y tokens no válidos (31 y 32 caracteres, permisos, tubería): ninguna petición | Reglas «Token» y «Configuración» |
 | f31 a f34 | 401, otros códigos, redirecciones y proxies: el token solo llega a Nornas | AC-112, regla «Petición», DoD |
 | f41 a f44 | Conexión rechazada, 3 s en total (también con goteo), respuesta cortada | Regla «Petición» |
 | f51 a f55 | JSON que no vale, 262144 bytes y uno más, respuesta sin fin, comprimida o muy anidada | Reglas «Petición» y «Fallo de red» |
@@ -56,6 +56,7 @@ algunas esperan de verdad a que un resumen cumpla 60 s. La compilación necesita
 | p21 a p31 | Cada campo obligatorio del esquema, que falta o es de otro tipo; partes enteras; listas | AC-113, esquema v2 |
 | t11 a t17 | 300 y 301 caracteres, los 65 de control, los que no se ven o invierten el texto y sus vecinos, ANSI | Regla «Textos», DoD |
 | t21 a t24 | El token en textos, claves, cabeceras y errores; y en ninguna salida de ningún caso | AC-112, regla «Token», DoD |
+| t31 a t36 | Un emoji partido (sustituto UTF-16 sin pareja) sale como U+FFFD y el resumen se lee | AC-113 |
 | s01 a s04, p41 | Ejemplo de configuración, datos reales, dominio sin dependencias, cliente sin TLS; el propio oráculo | AGENTS.md, plan 0.2.12 |
 
 `ejemplos/` son copias de `deploy/nornas/tests/fixtures/resumen-v2-*.json` y del esquema de yggdrasil, del 2026-12-27. Lo
@@ -97,8 +98,23 @@ Los pidió Jeremi el 2026-12-27, al validar las pruebas:
    renueva (d12, b26).
 5. **Un campo desconocido con la versión 2** se ignora: ni aviso ni parte incompleta (p11).
 
+## Añadido tras la revisión independiente (pendiente de CP-2.1)
+
+La revisión del 2026-12-27 encontró dos casos sin cubrir. **Falta que Jeremi los valide:**
+
+1. **Un sustituto UTF-16 sin pareja** (`\ud83d` en el cuerpo). Nornas recorta con `slice`, que puede partir un emoji. El
+   resumen se lee: lo suelto sale como U+FFFD, uno por sustituto, el resto se conserva y la parte no queda incompleta. En
+   una clave o en un campo desconocido se ignora, y en el estado da SIN DATOS (t31 a t36). El token partido así puede
+   salir a trozos, pero no entero.
+2. **Un puerto que no vale** (más de 65535, letras, vacío o con signo) es `sin_configurar` y no se envía nada, tampoco al
+   80. Sin puerto, la dirección vale y va al 80 (f24, f25).
+
+El evaluador añadió por su cuenta 65535 y 65536, `:-1`, `:+80` y `:80abc`; el emoji partido justo en el carácter 300; y que
+un escape mal escrito siga siendo ilegible.
+
 ## Sin fijar, y sin prueba
 
+- El puerto 0.
 - Si cuenta como nuevo un `generado` que vuelve tras un resumen sin él.
 - La antigüedad que acompaña a un estado anulado por un 401.
 - El token partido por un salto de línea, U+2028 o U+2029: si pasan a espacio, sus trozos quedan a la vista.

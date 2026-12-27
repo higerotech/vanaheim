@@ -6,6 +6,7 @@ salida». Que el límite cuente caracteres Unicode después de limpiar, y que el
 interfaz acordada (README).
 """
 
+import json
 import os
 import re
 import sys
@@ -128,6 +129,58 @@ FALLIDAS = {
 for _n, _r in FALLIDAS.items():
     A.caso("hostil-fallo-" + _n, [_r], valor_token=_T)
 
+# --------------------------------------------------------------------------------------------- sustitutos UTF-16 sueltos
+
+# Nornas recorta los textos con `slice`, que cuenta unidades UTF-16: puede partir un emoji, y JSON.stringify manda la
+# mitad que queda como un escape sin pareja. El cuerpo se escribe a mano, con los escapes ya puestos en lugar de MARCA.
+MARCA = "@@AQUI@@"
+
+
+def con_escapes(d, escapes):
+    """El cuerpo, en bytes, con `escapes` tal cual en cada MARCA."""
+    texto = json.dumps(d, ensure_ascii=False)
+    assert MARCA in texto
+    return texto.replace(MARCA, escapes).encode("utf-8")
+
+
+FFFD = "\ufffd"
+#: nombre -> (lo que va en el cuerpo, seis caracteres ASCII por escape; lo que se espera leer).
+SUELTOS = {
+    "alto-al-final": (r"mar \ud83d", "mar " + FFFD), "alto-en-medio": (r"mar \ud83d sol", "mar " + FFFD + " sol"),
+    "bajo": (r"mar \udf33 sol", "mar " + FFFD + " sol"), "solo": (r"\ud83d", FFFD),
+    "dos-altos": (r"a\ud83d\ud83db", "a" + FFFD * 2 + "b"), "bajo-y-alto": (r"a\udf33\ud83cb", "a" + FFFD * 2 + "b"),
+    "alto-y-pareja": (r"a\ud83d\ud83c\udf33b", "a" + FFFD + "🌳b"), "pareja-y-bajo": (r"a\ud83c\udf33\udf33b", "a🌳" + FFFD + "b"),
+    "alto-y-otro-escape": (r"a\ud83d\u0062c", "a" + FFFD + "bc"), "mayusculas": (r"a\uD83Db", "a" + FFFD + "b"),
+    "alto-y-comilla": (r"a\ud83d\"b", "a" + FFFD + '"b'), "tras-una-barra": (r"a\\\ud83db", "a\\" + FFFD + "b"),
+    # Lo que manda Nornas si el corte cae en un emoji (299 unidades y «…»), y lo mismo sin la marca de corte.
+    "corte-de-nornas": ("a" * 298 + r"\ud83d" + "…", "a" * 298 + FFFD + "…"),
+    "en-el-300": ("a" * 299 + r"\ud83d", "a" * 299 + FFFD),
+}
+#: Se parecen, pero son correctos: no cambia nada.
+CORRECTOS = {
+    "pareja": (r"a\ud83c\udf33b", "a🌳b"), "pareja-en-mayusculas": (r"a\uD83C\uDF33b", "a🌳b"),
+    "barra-escapada": (r"a\\ud83db", "a\\ud83db"), "dos-barras-escapadas": (r"a\\\\ud83db", "a\\\\ud83db"),
+    "barra-escapada-y-pareja": (r"\\ud83d\ud83c\udf33", "\\ud83d🌳"),
+}
+for _n, (_e, _x) in {**SUELTOS, **CORRECTOS}.items():
+    A.caso("utf16-" + _n, [A.r(con_escapes(en_todos_los_textos(MARCA), _e))])
+
+_d = A.ejemplo(nota=MARCA)
+_d["wan"][0]["nota"] = [MARCA]
+A.caso("utf16-campo-desconocido", [A.r(con_escapes(_d, r"x\ud83d"))])
+_d = A.ejemplo(**{MARCA: 1, "estado_global" + MARCA: {"estado": "NORMAL", "motivo": None}})
+_d["wan"][0]["up" + MARCA] = 7
+A.caso("utf16-clave", [A.r(con_escapes(_d, r"\ud83d"))])
+A.caso("utf16-estado", [A.r(con_escapes(A.con_estado("NORMAL" + MARCA), r"\ud83d"))])
+#: Trozos de 7: menos que los 8 que cuentan como fuga, así que solo se ve si alguien los vuelve a juntar.
+_TROZOS = [_T[i:i + 7] for i in range(0, len(_T), 7)]
+for _n, _e in (("altos", r"\ud83d"), ("bajos", r"\udf33"), ("con-invisibles", r"\u200b\ud83d\u0000")):
+    A.caso("utf16-token-" + _n, [A.r(con_escapes(en_todos_los_textos(MARCA), _e.join(_TROZOS)))], valor_token=_T)
+#: Arreglar los sustitutos no puede dar por bueno lo que no es JSON.
+NO_JSON = {"escape-cortado": '"' + r"a\ud83" + '"', "escape-que-no-es": '"' + r"a\ud83g" + '"', "fuera-de-un-texto": r"\ud83d"}
+for _n, _e in NO_JSON.items():
+    A.caso("utf16-no-json-" + _n, [A.r(json.dumps(A.ejemplo(nota=MARCA), ensure_ascii=False).replace('"%s"' % MARCA, _e))])
+
 
 class T10_Textos(A.CasoBinario):
 
@@ -216,6 +269,44 @@ class T20_Token(A.CasoBinario):
                 self.assertTrue(res.utf8, "stdout no es UTF-8.\n" + res.ver())
                 self.assertIn(res.rc, (None, 0, 1, 2), "terminó con un código imprevisto o por una señal.\n" + res.ver())
                 self.assertFalse(any("panicked at" in x for _t, x in res.lineas), "pánico.\n" + res.ver())
+
+
+class T30_SustitutosSueltos(A.CasoBinario):
+    """AC-113: un emoji partido no puede dejar sin resumen. Lo suelto sale como U+FFFD y el resto se conserva."""
+
+    def escapes(self, casos):
+        for n, (_e, esperado) in casos.items():
+            with self.subTest(caso=n):
+                res = self.bueno("utf16-" + n, "CRITICA")
+                self.mismo_resumen(res, en_todos_los_textos(esperado))
+                self.assertEqual(res.json["cabecera"]["motivo"], esperado)
+
+    def test_t31_un_sustituto_suelto_sale_como_fffd_y_la_parte_esta_completa(self):
+        self.escapes(SUELTOS)
+
+    def test_t32_una_pareja_correcta_y_una_barra_escapada_no_cambian(self):
+        self.escapes(CORRECTOS)
+
+    def test_t33_en_un_campo_desconocido_o_en_una_clave(self):
+        for n in ("campo-desconocido", "clave"):
+            with self.subTest(caso=n):
+                res = self.bueno("utf16-" + n, "CRITICA")
+                self.mismo_resumen(res, A.ejemplo())
+                self.assertEqual((res.json["version"], res.json["aviso_version"]), (2, None), res.ver())
+
+    def test_t34_en_el_estado_es_sin_datos(self):
+        self.bueno("utf16-estado", "SIN_DATOS")
+
+    def test_t35_un_token_partido_no_se_vuelve_a_juntar(self):
+        for n in ("altos", "bajos", "con-invisibles"):
+            with self.subTest(caso=n):
+                res = self.bueno("utf16-token-" + n, "CRITICA")
+                self.assertFalse(res.fuga, "el token sale junto.\n" + res.ver())
+
+    def test_t36_lo_que_no_es_json_sigue_siendo_ilegible(self):
+        for n in NO_JSON:
+            with self.subTest(caso=n):
+                self.fallido("utf16-no-json-" + n, "ilegible")
 
 
 if __name__ == "__main__":
