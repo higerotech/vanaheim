@@ -27,6 +27,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ### Cambiado
 
+- Plan 0.2.14, ADR-0006 1.3.0, ADR-0002 1.2.1 y contrato de métricas 0.2.1, X1 de T-011 (Jeremi, 2026-12-27): nueve
+  reglas del sondeo local desde el Pi, que abre `:9472/metrics`.
 - La RTM de `vanaheim.yaml` lleva por AC sus tareas (`task`), sus issues (`linear`) y el carril más estricto de
   ellas (`carril`). `tools/prd.py` los toma del plan y falla si un AC no tiene tarea, si el plan cita un AC que
   no existe o si una tarea no tiene issue.

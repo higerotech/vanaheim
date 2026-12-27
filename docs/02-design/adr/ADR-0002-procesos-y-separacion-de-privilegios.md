@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.0
+* **Versión:** 1.2.1
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -64,8 +64,8 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    Para leer la sesión del pid del cliente (`/proc/<pid>/cgroup`), `acciones` no lleva `ProtectProc=invisible`.
 4. **Endurecimiento de systemd en cada servicio:**
    - `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes` y `PrivateTmp=yes`;
-   - `CapabilityBoundingSet=` vacío, salvo que el sondeo necesite `CAP_NET_RAW`. Se evita fijando
-     `net.ipv4.ping_group_range` al grupo de `vanaheim`;
+   - `CapabilityBoundingSet=` vacío. El sondeo no necesita `CAP_NET_RAW`: el Pi ya permite el ping sin privilegios a
+     todos los grupos (`net.ipv4.ping_group_range`, visto el 2026-12-27);
    - `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `SystemCallFilter=@system-service`;
    - `ReadWritePaths=` limitado a su directorio de `/var/lib`, `MemoryMax=` según la tabla y `Restart=on-failure`;
    - `DevicePolicy=closed` con `DeviceAllow=`: `/dev/gpiochip0` solo para energía y `/dev/urd` solo para urd.
