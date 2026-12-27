@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.1 (revisión del 2026-12-27, T-010)
+* **Versión:** 1.3.0 (revisión del 2026-12-27, T-011)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -129,6 +129,23 @@ Los requisitos piden:
      repositorio solo lleva un ejemplo. Si falta la dirección o el token, el servicio sigue en marcha y lo dice.
    - **Registro:** solo los cambios de estado, para no gastar la SD.
    - **Comprobación a mano:** `vanaheimd --resumen` hace una sola petición y enseña el resultado, sin el token.
+
+   Reglas del sondeo local (X1 de T-011, Jeremi, 2026-12-27):
+   - **Destinos (AC-120):** ping a `midgard`, `nidavellir`, `internet_1` e `internet_2`; consulta DNS a midgard
+     (`dns_midgard`); y conexión TCP a Nornas (`nornas`), sin petición ni token.
+   - **Direcciones:** en `/etc/vanaheim/vanaheimd.conf`, como IP y no como nombre, para no depender del DNS que se prueba.
+     La de Nornas es la de `resumen`, y el DNS que se prueba es el de la dirección de midgard. Un destino sin dirección no
+     se sondea, y el registro lo dice.
+   - **Ritmo:** cada 10 s, con 2 s de plazo y todos a la vez. Uno caído no retrasa a los demás ni al resumen.
+   - **DNS:** se pregunta por un nombre de la casa, que también está en la configuración. Así un corte de internet no
+     parece un fallo de midgard. Solo vale una respuesta con dirección.
+   - **Caído o recuperado (AC-124):** caído tras 3 fallos seguidos y arriba con 1 bueno. Al arrancar es «desconocido»
+     hasta tener 1 bueno o 3 fallos; nunca sale arriba por defecto.
+   - **Último contacto:** se guarda el momento de la última respuesta de cada destino, para que Vör lo enseñe (AC-121).
+   - **Métricas:** en `:9472/metrics`, según el contrato. Un destino desconocido o sin configurar no publica estado, y
+     uno cuyo último sondeo falló no publica latencia.
+   - **Puerto 9472 ocupado:** el servicio sigue sondeando, lo registra y lo reintenta.
+   - **Registro:** solo los cambios de estado, para no gastar la SD.
 7. **SQLite de Urd en la SD:**
    - modo WAL, `synchronous=NORMAL` y una escritura por minuto (Urd RNF03);
    - 400 días de muestras por minuto son unas 576 000 filas, del orden de 40 MB. Una purga diaria borra lo que pase de
