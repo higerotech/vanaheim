@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.14
+version: 0.2.15
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -135,6 +135,12 @@ cambios:
     dependencias de vanaheimd, su ejemplo de configuración, los documentos y el CHANGELOG. ADR-0006 pasa a 1.3.0,
     ADR-0002 a 1.2.1 y contratos/metricas.md a 0.2.1.'
   carga: '2026-12-27: X1 de HIG-284 en un comentario; issue en In Progress'
+- fecha: '2026-12-27'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-011: validadas las 57 pruebas protegidas (5ee3519) con las decisiones del evaluador. La que más se
+    nota: la dirección de resumen tiene que llevar una IPv4 para que se sondee Nornas. Las pruebas de T-010 admiten las
+    líneas nuevas del registro, y entran en el alcance de la tarea.'
+  carga: '2026-12-27: comentario en HIG-284'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -789,6 +795,7 @@ issues:
     - docs/02-design/contratos/metricas.md
     - docs/02-design/plan-construccion.yaml
     - CHANGELOG.md
+    - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
     alcance_prohibido:
     - .github/**
