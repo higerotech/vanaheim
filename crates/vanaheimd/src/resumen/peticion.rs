@@ -18,7 +18,6 @@ pub const CUERPO_MAXIMO: usize = 256 * 1024;
 
 /// El cuerpo de una respuesta 200.
 pub fn pedir(direccion: &Uri, token: &Token) -> Result<Vec<u8>, Falla> {
-    let sin_respuesta = || Falla::nueva(Fallo::SinRespuesta, "Nornas no respondió en 3 s");
     let agente: Agent = Agent::config_builder()
         .timeout_global(Some(PLAZO))
         // ureq toma el proxy del entorno si no se le dice que no, y sigue redirecciones: el token iría con ellas.
@@ -38,12 +37,11 @@ pub fn pedir(direccion: &Uri, token: &Token) -> Result<Vec<u8>, Falla> {
         })?;
     autorizacion.set_sensitive(true);
 
-    // El error de ureq no se enseña: puede citar lo que envió el servidor.
     let respuesta = agente
         .get(direccion)
         .header(AUTHORIZATION, autorizacion)
         .call()
-        .map_err(|_| sin_respuesta())?;
+        .map_err(|e| sin_respuesta(&e))?;
     match respuesta.status().as_u16() {
         200 => {}
         401 => {
@@ -65,9 +63,19 @@ pub fn pedir(direccion: &Uri, token: &Token) -> Result<Vec<u8>, Falla> {
         .into_reader()
         .take(CUERPO_MAXIMO as u64 + 1)
         .read_to_end(&mut cuerpo)
-        .map_err(|_| sin_respuesta())?;
+        .map_err(|e| sin_respuesta(&ureq::Error::from(e)))?;
     if cuerpo.len() > CUERPO_MAXIMO {
         return Err(Falla::nueva(Fallo::Ilegible, "la respuesta pasa de 256 KB"));
     }
     Ok(cuerpo)
+}
+
+/// El texto del error de ureq no se enseña: puede citar lo que envió el servidor.
+fn sin_respuesta(error: &ureq::Error) -> Falla {
+    let detalle = if matches!(error, ureq::Error::Timeout(_)) {
+        "Nornas no respondió en 3 s"
+    } else {
+        "no se pudo conectar con Nornas, o la conexión se cortó"
+    };
+    Falla::nueva(Fallo::SinRespuesta, detalle)
 }

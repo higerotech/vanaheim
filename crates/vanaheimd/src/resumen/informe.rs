@@ -92,7 +92,7 @@ fn aviso_version(version: &Value) -> Option<String> {
         None
     } else if version.is_null() {
         Some(format!(
-            "el resumen no dice su versión; se esperaba la {VERSION}"
+            "el resumen no dice una versión legible; se esperaba la {VERSION}"
         ))
     } else {
         Some(format!(

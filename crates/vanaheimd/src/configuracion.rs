@@ -87,6 +87,10 @@ fn analizar_direccion(texto: &str) -> Result<Uri, &'static str> {
     }
     match uri.authority() {
         Some(a) if a.as_str().contains('@') => Err("«resumen» no puede llevar usuario ni clave"),
+        // Con un puerto que no vale, ureq usaría el 80 y el token acabaría en otro servicio.
+        Some(a) if a.as_str() != a.host() && a.port_u16().is_none() => {
+            Err("el puerto de «resumen» no es válido")
+        }
         Some(a) if !a.host().is_empty() => Ok(uri),
         _ => Err("«resumen» no dice a qué servidor llamar"),
     }
@@ -119,6 +123,8 @@ mod pruebas {
             "resumen = https://192.0.2.1/x",
             "resumen = 192.0.2.1/x",
             "resumen = http://a:b@192.0.2.1/x",
+            "resumen = http://192.0.2.1:188000/x",
+            "resumen = http://192.0.2.1:/x",
             "resumen = http://192.0.2.1/x\nresumen = http://192.0.2.2/x",
         ] {
             assert!(analizar_direccion(mal).is_err(), "{mal}");

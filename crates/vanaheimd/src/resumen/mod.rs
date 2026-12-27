@@ -40,8 +40,12 @@ fn consultar() -> Result<Resumen, Falla> {
         configuracion::direccion().map_err(|d| Falla::nueva(Fallo::SinConfigurar, d))?;
     let token = configuracion::token().map_err(|d| Falla::nueva(Fallo::TokenInvalido, d))?;
     let cuerpo = peticion::pedir(&direccion, &token)?;
-    lectura::leer(&cuerpo, &token)
-        .ok_or_else(|| Falla::nueva(Fallo::Ilegible, "la respuesta no es un objeto JSON"))
+    lectura::leer(&cuerpo, &token).ok_or_else(|| {
+        Falla::nueva(
+            Fallo::Ilegible,
+            "la respuesta no es un objeto JSON que se pueda leer",
+        )
+    })
 }
 
 /// `vanaheimd --resumen`.

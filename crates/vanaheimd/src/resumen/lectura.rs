@@ -33,12 +33,12 @@ pub struct Resumen {
 /// Lee el cuerpo de la respuesta. `None` si no es un objeto JSON.
 pub fn leer(cuerpo: &[u8], token: &Token) -> Option<Resumen> {
     // Lo desconocido se salta sin mirar su contenido, así que el UTF-8 se comprueba antes y en todo.
-    let texto = std::str::from_utf8(cuerpo).ok()?;
+    let texto = cambiar_sustitutos_sueltos(std::str::from_utf8(cuerpo).ok()?);
     let contexto = Contexto {
         token,
         elementos: Cell::new(ELEMENTOS_MAXIMOS),
     };
-    let mut json = serde_json::Deserializer::from_str(texto);
+    let mut json = serde_json::Deserializer::from_str(&texto);
     let (partes, completas) = json.deserialize_map(Raiz(&contexto)).ok()?;
     json.end().ok()?;
 
@@ -57,6 +57,39 @@ pub fn leer(cuerpo: &[u8], token: &Token) -> Option<Resumen> {
         incompletas,
         contenido,
     })
+}
+
+/// Cambia por U+FFFD cada escape `\ud800` a `\udfff` sin su pareja.
+///
+/// Nornas recorta los textos contando en UTF-16, así que puede partir un emoji. JavaScript manda y lee esa mitad sin
+/// problema, pero serde_json rechaza el documento entero, y con él un incidente crítico.
+fn cambiar_sustitutos_sueltos(json: &str) -> String {
+    /// El valor de `\uXXXX`, si `resto` empieza por ahí.
+    fn escape(resto: &str) -> Option<u16> {
+        let cifras = resto.strip_prefix("\\u")?.get(..4)?;
+        u16::from_str_radix(cifras, 16).ok()
+    }
+    let mut salida = String::with_capacity(json.len());
+    let mut resto = json;
+    while let Some(i) = resto.find('\\') {
+        salida.push_str(&resto[..i]);
+        resto = &resto[i..];
+        let largo = match escape(resto) {
+            Some(0xD800..=0xDBFF) if matches!(escape(&resto[6..]), Some(0xDC00..=0xDFFF)) => 12,
+            Some(0xD800..=0xDFFF) => {
+                salida.push('\u{FFFD}');
+                resto = &resto[6..];
+                continue;
+            }
+            Some(_) => 6,
+            // Otro escape, como `\\`: la barra y lo que la sigue van juntos.
+            None => 1 + resto[1..].chars().next().map_or(0, char::len_utf8),
+        };
+        salida.push_str(&resto[..largo]);
+        resto = &resto[largo..];
+    }
+    salida.push_str(resto);
+    salida
 }
 
 struct Contexto<'a> {
@@ -243,6 +276,23 @@ mod pruebas {
         assert!(r.incompletas.contains(&"servicios") && r.contenido.get("nuevo").is_none());
         let esperado = serde_json::json!([{"tipo": "unidad", "nombre": "a", "ok": null}]);
         assert_eq!(r.contenido["servicios"], esperado);
+    }
+
+    #[test]
+    fn un_emoji_partido_no_tira_el_resumen() {
+        for (llega, sale) in [
+            ("a\\ud83d", "a\u{FFFD}"),
+            ("\\udf33b", "\u{FFFD}b"),
+            ("\\ud83d\\ud83c\\udf33", "\u{FFFD}🌳"),
+            ("\\\\ud83d \\n\\u00f1", "\\ud83d  ñ"),
+        ] {
+            let r = leido(&format!(
+                r#"{{"estado_global": {{"estado": "CRITICA", "motivo": "{llega}"}}}}"#
+            ))
+            .expect("se puede leer");
+            assert_eq!(r.estado, Some(EstadoGlobal::Critica));
+            assert_eq!(r.contenido["estado_global"]["motivo"], sale, "{llega}");
+        }
     }
 
     #[test]
