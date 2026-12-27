@@ -214,7 +214,8 @@ class B40_FicherosEnCadaPeticion(A.CasoBinario):
 
     def test_b44_una_direccion_nueva_vale_sin_reiniciar(self):
         res, _ = self.exigir_transiciones("bucle-otra-direccion", [("NORMAL", "ninguno"), ("CRITICA", "ninguno")])
-        self.assertEqual(res.conexiones["nornas"], 2, res.ver())
+        # Peticiones, no conexiones: el sondeo de T-011 también conecta con Nornas, sin enviar nada.
+        self.assertEqual(len(res.de("nornas")), 2, res.ver())
 
     def test_b45_sin_direccion_sigue_en_marcha_y_lo_dice(self):
         self.exigir_transiciones("bucle-sin-conf", [("SIN_DATOS", "sin_configurar"), ("NORMAL", "ninguno")])

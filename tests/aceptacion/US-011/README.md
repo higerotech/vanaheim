@@ -77,7 +77,8 @@ Las reglas o la interfaz no lo decían, o admitían dos lecturas. **Jeremi lo va
 8. **El usuario y la clave de una URL rechazada** tampoco salen, igual que el token (t24).
 9. **El token se oculta después de limpiar y antes de cortar:** partido por caracteres de control o
    invisibles tampoco sale (t21).
-10. **El servicio no escribe en stdout,** y en stderr solo líneas `resumen:` (b11 a b47). Se le admite una primera línea
+10. **El servicio no escribe en stdout,** y en stderr solo líneas `resumen:` (b11 a b47) y, desde T-011, las `sondeo:` y
+    `metricas:` bien formadas, que se comprueban en [`../US-012/`](../US-012/README.md). Se le admite una primera línea
     `estado=SIN_DATOS fallo=ninguno` antes de la primera respuesta.
 11. **Holguras de tiempo:** el plazo de 3 s se acepta entre 2,5 y 5,5 s, la cadencia entre 4,5 y 5,9 s de media, y el
     paso a SIN DATOS hasta 67,5 s.
@@ -98,9 +99,9 @@ Los pidió Jeremi el 2026-12-27, al validar las pruebas:
    renueva (d12, b26).
 5. **Un campo desconocido con la versión 2** se ignora: ni aviso ni parte incompleta (p11).
 
-## Añadido tras la revisión independiente (pendiente de CP-2.1)
+## Añadido tras la revisión independiente
 
-La revisión del 2026-12-27 encontró dos casos sin cubrir. **Falta que Jeremi los valide:**
+La revisión del 2026-12-27 encontró dos casos sin cubrir. **Jeremi los validó en CP-2.1 el mismo día:**
 
 1. **Un sustituto UTF-16 sin pareja** (`\ud83d` en el cuerpo). Nornas recorta con `slice`, que puede partir un emoji. El
    resumen se lee: lo suelto sale como U+FFFD, uno por sustituto, el resto se conserva y la parte no queda incompleta. En
