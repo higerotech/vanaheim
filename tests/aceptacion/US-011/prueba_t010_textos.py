@@ -18,7 +18,12 @@ import apoyo_t010 as A  # noqa: E402
 MAX = A.TEXTO_MAXIMO
 CONTROLES = [chr(c) for c in list(range(0, 32)) + list(range(127, 160))]
 #: Pueden pasar a espacio o desaparecer. Los demás desaparecen.
-BLANCOS = "\t\n\x0b\x0c\r\x85"
+BLANCOS = "\t\n\x0b\x0c\r\x85\u2028\u2029"
+#: Los que no se ven o invierten el texto (CP-2.1), y los vecinos de cada tramo, que se conservan.
+INVISIBLES = sorted(A.INVISIBLES)
+VECINOS = "".join(map(chr, (0xAC, 0xAE, 0x34E, 0x350, 0x61B, 0x61D, 0x115E, 0x1161, 0x180A, 0x1810, 0x200A, 0x2010, 0x2027,
+                            0x202F, 0x205F, 0x2070, 0x3163, 0x3165, 0xFDFF, 0xFE10, 0xFEFE, 0xFF00, 0xFF9F, 0xFFA1,
+                            0xFFF8, 0xFFFC, 0xE1000)))
 
 
 def en_todos_los_textos(texto):
@@ -64,7 +69,8 @@ LARGOS = {
     "300-de-dos-bytes": ("ñ" * 299 + "Ñ",) * 2, "301-de-dos-bytes": ("ñ" * 299 + "ÑÑ",) * 2,
     "300-emojis": ("🌊" * 299 + "🌳",) * 2, "301-emojis": ("🌊" * 299 + "🌳🌳",) * 2,
     "300-tras-limpiar": ("\x1b\x07" * 40 + "b" * 299 + "\x00z", "b" * 299 + "z"),
-    "5000": ("c" * 5000,) * 2,
+    "300-tras-quitar-invisibles": ("\u200b\u202e" * 40 + "d" * 299 + "\ufe0fz", "d" * 299 + "z"),
+    "301-tras-quitar-invisibles": ("e\u2060" * 299 + "yz", "e" * 299 + "yz"), "5000": ("c" * 5000,) * 2,
 }
 for _n, (_t, _l) in LARGOS.items():
     A.caso("largo-" + _n, [A.r(en_todos_los_textos(_t))])
@@ -72,7 +78,17 @@ for _n, (_t, _l) in LARGOS.items():
 _TODOS = "".join("i%sf " % c for c in CONTROLES)
 A.caso("controles", [A.r(en_todos_los_textos(_TODOS))])
 A.caso("ansi", [A.r(en_todos_los_textos("\x1b[2J\x1b[31mrojo\x1b[0m\x9b1m\x1b]0;titulo\x07fin"))])
-A.caso("texto-corriente", [A.r(en_todos_los_textos("Pérdida del 5,0 % en «wan2» — ¿qué? <b>x</b> \"y\" \\ 日本 🌳"))])
+CORRIENTE = "Pérdida del 5,0 % en «wan2» — ¿qué año? 3 € <b>x</b> \"y\" \\ 日本 🌳"
+A.caso("texto-corriente", [A.r(en_todos_los_textos(CORRIENTE))])
+#: Uno de cada tramo (y sus extremos) en todos los campos; el conjunto entero, solo en dos, para no pasar de 256 KB.
+_MUESTRA = [c for c in INVISIBLES if ord(c) < 0xE0000] + [chr(c) for c in (0xE0000, 0xE0001, 0xE0041, 0xE01EF, 0xE0FFF)]
+A.caso("invisibles", [A.r(en_todos_los_textos("i%sf" % "".join(c for c in _MUESTRA if c not in BLANCOS)))])
+A.caso("invisibles-blancos", [A.r(en_todos_los_textos("i\u2028f i\u2029f"))])
+_todos = A.ejemplo()
+_todos["estado_global"]["motivo"] = _todos["incidentes"][0]["titulo"] = "i%sf" % "".join(c for c in INVISIBLES
+                                                                                         if c not in BLANCOS)
+A.caso("invisibles-todos", [A.r(_todos)])
+A.caso("vecinos", [A.r(en_todos_los_textos(VECINOS))])
 _clave = A.ejemplo()
 _clave["\x1b[2Jclave"] = "\x1b[2Jvalor"
 _clave["wan"][0]["\x1b]0;x\x07"] = 1
@@ -87,6 +103,10 @@ HOSTILES = {
     "en-el-corte": "x" * 280 + _T, "asoma-en-el-corte": "x" * 290 + _T, "tras-el-corte": "x" * 252 + _T + "y",
     # Si se ocultara antes de limpiar, al quitar los controles el token quedaría entero.
     "partido-por-controles": _T[:20] + "\x00" + _T[20:30] + "\x1b" + _T[30:],
+    # Partido por caracteres que no se ven, se leería entero en la pantalla.
+    "partido-por-invisibles": _T[:12] + "\u200b" + _T[12:24] + "\u00ad" + _T[24:36] + "\U000e0041" + _T[36:],
+    "partido-por-inversion": "\u202e" + _T[:20] + "\u2066" + _T[20:40] + "\ufeff" + _T[40:],
+    "partido-por-todo": "\u2060\x00".join(_T), "partido-e-invisible-en-el-corte": "x" * 285 + "\u200d".join(_T),
     "partido-y-en-el-corte": "x" * 285 + _T[:9] + "\x07" + _T[9:],
 }
 for _n, _t in HOSTILES.items():
@@ -140,7 +160,24 @@ class T10_Textos(A.CasoBinario):
     def test_t14_un_texto_corriente_no_cambia(self):
         for campo, visto in textos_vistos(self.bueno("texto-corriente", "CRITICA")).items():
             with self.subTest(campo=campo):
-                self.assertEqual(visto, "Pérdida del 5,0 % en «wan2» — ¿qué? <b>x</b> \"y\" \\ 日本 🌳")
+                self.assertEqual(visto, CORRIENTE)
+
+    def test_t16_ningun_caracter_invisible_ni_que_invierta_el_texto(self):
+        for campo, visto in textos_vistos(self.bueno("invisibles", "CRITICA")).items():
+            with self.subTest(campo=campo):
+                self.assertEqual(visto, "if")
+        for campo, visto in textos_vistos(self.bueno("invisibles-blancos", "CRITICA")).items():
+            with self.subTest(campo=campo, caso="U+2028 y U+2029"):
+                self.assertTrue(re.fullmatch("i ?f i ?f", visto), "%s: %r" % (campo, visto[:80]))
+        vistos = textos_vistos(self.bueno("invisibles-todos", "CRITICA"))
+        for campo in ("cabecera.motivo", "estado_global.motivo", "incidentes.titulo"):
+            with self.subTest(campo=campo, caso="los %d" % len(INVISIBLES)):
+                self.assertEqual(vistos[campo], "if")
+
+    def test_t17_los_vecinos_del_conjunto_se_conservan(self):
+        for campo, visto in textos_vistos(self.bueno("vecinos", "CRITICA")).items():
+            with self.subTest(campo=campo):
+                self.assertEqual(["U+%04X" % ord(c) for c in visto], ["U+%04X" % ord(c) for c in VECINOS])
 
     def test_t15_controles_en_las_claves(self):
         self.mismo_resumen(self.bueno("control-en-claves", "CRITICA"), A.ejemplo())
@@ -168,13 +205,14 @@ class T20_Token(A.CasoBinario):
 
     def test_t24_en_ningun_caso_de_la_suite(self):
         """Lo común a todos los casos, también los del servicio: ni el token (o la clave de la URL), ni un carácter de
-        control, ni un pánico, ni una muerte por señal."""
+        control o invisible, ni un pánico, ni una muerte por señal."""
         for ident in A.CASOS:
             res = self.resultado(ident)
             with self.subTest(caso=ident):
                 self.assertFalse(res.fuga, "el token sale en la salida.\n" + res.ver())
-                en_json = sorted({"U+%04X" % ord(c) for s in A.cadenas(res.json) for c in s if c in CONTROLES})
-                self.assertEqual((res.controles, en_json), ([], []), "caracteres de control en la salida.\n" + res.ver())
+                en_json = sorted({"U+%04X" % ord(c) for s in A.cadenas(res.json) for c in s
+                                  if c in CONTROLES or c in A.INVISIBLES})
+                self.assertEqual((res.controles, en_json), ([], []), "caracteres de control o invisibles en la salida.\n" + res.ver())
                 self.assertTrue(res.utf8, "stdout no es UTF-8.\n" + res.ver())
                 self.assertIn(res.rc, (None, 0, 1, 2), "terminó con un código imprevisto o por una señal.\n" + res.ver())
                 self.assertFalse(any("panicked at" in x for _t, x in res.lineas), "pánico.\n" + res.ver())

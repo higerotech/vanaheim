@@ -28,7 +28,7 @@ IRRECONOCIBLES = {
     "con-espacio": {"estado": "SIN DATOS", "motivo": None}, "vacio": {"estado": "", "motivo": None},
     # Al limpiar los caracteres de control quedaría NORMAL: el estado se compara tal como llega.
     "control": {"estado": "NOR\x07MAL", "motivo": None}, "nulo-delante": {"estado": "\x00NORMAL", "motivo": None},
-    "ansi": {"estado": "\x1b[2JNORMAL", "motivo": None},
+    "ansi": {"estado": "\x1b[2JNORMAL", "motivo": None}, "invisible": {"estado": "NOR\u200bMAL", "motivo": None},
 }
 #: `estado_global` sin un estado legible: además, la parte queda incompleta.
 ILEGIBLES = {

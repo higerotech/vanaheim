@@ -42,10 +42,10 @@ algunas esperan de verdad a que un resumen cumpla 60 s. La compilación necesita
 | Pruebas | Qué comprueban | Fuente |
 |---|---|---|
 | e01 a e06 | Los cuatro estados con el mismo valor; lo que no se reconoce es SIN DATOS, nunca NORMAL | AC-101, regla «Estado global» |
-| d01 a d11 | Fronteras de 59, 60 y 61 s (y 60 s ± 1 ns), mismo `generado`, fallos, 401, y 400 secuencias al azar | AC-110, reglas «Antigüedad», «Fallo de red» y «401» |
+| d01 a d14 | Fronteras de 59, 60 y 61 s (y 60 s ± 1 ns), mismo `generado`, fallos, 401 y fallos locales, y 400 secuencias al azar | AC-110, reglas «Antigüedad», «Fallo de red» y «401» |
 | b11 a b13 | Una petición cada 5 s de inicio a inicio, aunque Nornas tarde o no conteste; sin cambios, sin registro | Reglas «Petición» y «Registro» |
-| b21 a b24 | SIN DATOS entre 60 y 65 s después del último resumen nuevo, con el reloj de verdad | AC-110 |
-| b31 a b35 | Cada fallo conserva el estado y se recupera; el 401, desde el primero; un motivo hostil no falsifica el registro | Reglas «Fallo de red», «401» y «Textos» |
+| b21 a b26 | SIN DATOS entre 60 y 65 s después del último resumen nuevo, con el reloj de verdad | AC-110 |
+| b31 a b36 | Cada fallo conserva el estado y se recupera; el 401, desde el primero, y lo que lo sustituye; un motivo hostil no falsifica el registro | Reglas «Fallo de red», «401» y «Textos» |
 | b41 a b47 | Token y dirección se cambian sin reiniciar; sin ellos, el servicio sigue y lo dice | Reglas «Token» y «Configuración» |
 | f01 a f04 | Petición exacta, configuración, el ejemplo publicado tal cual, argumentos | Interfaz, regla «Configuración» |
 | f21 a f23 | Direcciones y tokens no válidos (31 y 32 caracteres, permisos, tubería): ninguna petición | Reglas «Token» y «Configuración» |
@@ -54,16 +54,16 @@ algunas esperan de verdad a que un resumen cumpla 60 s. La compilación necesita
 | f51 a f55 | JSON que no vale, 262144 bytes y uno más, respuesta sin fin, comprimida o muy anidada | Reglas «Petición» y «Fallo de red» |
 | p11 a p15 | Campos desconocidos y otras versiones, con su aviso | AC-113 |
 | p21 a p31 | Cada campo obligatorio del esquema, que falta o es de otro tipo; partes enteras; listas | AC-113, esquema v2 |
-| t11 a t15 | 300 y 301 caracteres, los 65 caracteres de control, secuencias ANSI | Regla «Textos», DoD |
+| t11 a t17 | 300 y 301 caracteres, los 65 de control, los que no se ven o invierten el texto y sus vecinos, ANSI | Regla «Textos», DoD |
 | t21 a t24 | El token en textos, claves, cabeceras y errores; y en ninguna salida de ningún caso | AC-112, regla «Token», DoD |
 | s01 a s04, p41 | Ejemplo de configuración, datos reales, dominio sin dependencias, cliente sin TLS; el propio oráculo | AGENTS.md, plan 0.2.12 |
 
 `ejemplos/` son copias de `deploy/nornas/tests/fixtures/resumen-v2-*.json` y del esquema de yggdrasil, del 2026-12-27. Lo
 único que cambia es el nombre del proveedor de internet, que pasa a «Proveedor».
 
-## Lo que decidió el evaluador (para CP-2.1)
+## Lo que decidió el evaluador
 
-Las reglas o la interfaz no lo decían, o admitían dos lecturas:
+Las reglas o la interfaz no lo decían, o admitían dos lecturas. **Jeremi lo validó en CP-2.1 el 2026-12-27:**
 
 1. **Una parte entera que falta o no se puede leer** sale como `null` (o no sale) y en `incompletas`. Nunca como lista
    vacía: «sin alertas» y «no se sabe si hay alertas» no son lo mismo (p27).
@@ -74,20 +74,37 @@ Las reglas o la interfaz no lo decían, o admitían dos lecturas:
 6. **Un `generado` distinto pero menor cuenta como nuevo** (d07): la regla solo excluye el mismo.
 7. **Los atributos de `hallazgos.contador`** son opcionales en el esquema: que falten no hace incompleta la parte (e02).
 8. **El usuario y la clave de una URL rechazada** tampoco salen, igual que el token (t24).
-9. **El token se oculta después de limpiar y antes de cortar:** partido por caracteres de control tampoco sale (t21).
+9. **El token se oculta después de limpiar y antes de cortar:** partido por caracteres de control o
+   invisibles tampoco sale (t21).
 10. **El servicio no escribe en stdout,** y en stderr solo líneas `resumen:` (b11 a b47). Se le admite una primera línea
     `estado=SIN_DATOS fallo=ninguno` antes de la primera respuesta.
 11. **Holguras de tiempo:** el plazo de 3 s se acepta entre 2,5 y 5,5 s, la cadencia entre 4,5 y 5,9 s de media, y el
     paso a SIN DATOS hasta 67,5 s.
 
+## Cambios de CP-2.1
+
+Los pidió Jeremi el 2026-12-27, al validar las pruebas:
+
+1. **Los caracteres que no se ven o que invierten el texto** se quitan como los de control, antes de ocultar el token y de
+   contar 300 (t16, t17, t21). El conjunto exacto es `INVISIBLES`, en `apoyo_t010.py`: U+00AD, U+034F, U+061C, U+115F,
+   U+1160, U+180B a U+180F, U+200B a U+200F, U+2028 a U+202E, U+2060 a U+206F, U+3164, U+FE00 a U+FE0F, U+FEFF, U+FFA0,
+   U+FFF9 a U+FFFB y U+E0000 a U+E0FFF. U+2028 y U+2029 pueden pasar a espacio. Un emoji compuesto pierde sus uniones.
+2. **Tras un 401, un fallo local** (`sin_configurar` o `token_invalido`) sí sustituye a «sin autorización»: SIN DATOS con
+   ese fallo. Un 503, un corte o una respuesta ilegible no lo tapan. El 401 anula el estado anterior hasta el siguiente
+   resumen, así que después de un 401 no vuelve el NORMAL de antes (d13, d14, b36).
+3. **Un fallo local sin un 401 por medio** conserva el estado hasta los 60 s, como un corte de red (d08, b25, b43).
+4. **El mismo `generado` con otro contenido:** manda el nuevo, también si no trae un estado válido, y la antigüedad no se
+   renueva (d12, b26).
+5. **Un campo desconocido con la versión 2** se ignora: ni aviso ni parte incompleta (p11).
+
 ## Sin fijar, y sin prueba
 
-- El estado, si llega un resumen con el mismo `generado` y otro estado; y un `generado` que vuelve tras uno sin él.
-- Con `sin_configurar` o `token_invalido` y un resumen de menos de 60 s, si se conserva el estado.
+- Si cuenta como nuevo un `generado` que vuelve tras un resumen sin él.
+- La antigüedad que acompaña a un estado anulado por un 401.
+- El token partido por un salto de línea, U+2028 o U+2029: si pasan a espacio, sus trozos quedan a la vista.
 - Un valor del tipo correcto que el esquema no admite: una severidad desconocida, un contador negativo, un decimal donde
   va un entero.
 - Una alerta suelta (la de un aviso o la de un silencio) sin `nombre`: vale poner `null` en el nombre o en la alerta.
-- Si un campo desconocido con la versión 2 lleva aviso, y qué fallo es una respuesta cortada o que no es HTTP (f44).
+- Qué fallo es una respuesta cortada o que no es HTTP (f44).
 - Dos saltos de línea, o CRLF, al final del token; una clave repetida en la configuración; un enlace simbólico.
-- Los caracteres Unicode que cambian la dirección del texto (U+202E) o no se ven: no son de control y hoy pasan.
 - La unidad systemd (`MemoryMax`, filtros de llamadas), el Pi real, aarch64 y Nornas de verdad.

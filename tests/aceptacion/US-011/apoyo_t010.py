@@ -62,12 +62,21 @@ TEXTOS = {"NORMAL": "NORMAL", "DEGRADADA": "DEGRADADA", "CRITICA": "CRITICA", "S
 ESTADOS = ("NORMAL", "DEGRADADA", "CRITICA", "SIN_DATOS")
 FALLOS = ("sin_configurar", "token_invalido", "sin_autorizacion", "sin_respuesta", "http", "ilegible")
 
+#: Fallos del propio Pi, que se conocen sin preguntar a Nornas. Sustituyen a un 401 anterior (CP-2.1, 2026-12-27).
+LOCALES = ("sin_configurar", "token_invalido")
+
 VIGENCIA_S = 60  # AC-110 y ADR-0006: con 60 s justos vale; por encima, SIN DATOS
 CICLO_S = 5  # ADR-0006: una petición cada 5 s
 PLAZO_S = 3  # ADR-0006: 3 s de plazo, en total
 MAXIMO_BYTES = 262144  # ADR-0006: 256 KB
 TOKEN_MINIMO = 32  # ADR-0006
 TEXTO_MAXIMO = 300  # ADR-0006
+
+#: Caracteres que no se ven o que invierten el texto: se quitan como los de control (CP-2.1, Jeremi, 2026-12-27).
+INVISIBLES = frozenset(chr(c) for a, b in (
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x180B, 0x180F), (0x200B, 0x200F),
+    (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF9, 0xFFFB), (0xE0000, 0xE0FFF)) for c in range(a, b + 1))
 
 #: Holguras para un PC cargado. Ninguna alcanza al fallo que se quiere ver: un plazo por lectura tarda 20 s o más, y un
 #: ciclo contado desde el final de la petición se va a 7 u 8 s.
@@ -295,7 +304,7 @@ class Resultado:
         lineas = [(t, base64.b64decode(x).decode("utf-8", errors="replace")) for t, x in d["errores"]]
         todo = texto + "\0" + "".join(x for _t, x in lineas)
         self.controles = sorted({"U+%04X" % ord(c) for c in todo.replace("\0", "", 1)
-                                 if c != "\n" and (ord(c) < 32 or 127 <= ord(c) < 160)})
+                                 if c != "\n" and (ord(c) < 32 or 127 <= ord(c) < 160 or c in INVISIBLES)})
         self.fuga = contiene_secreto(todo, sec)
         self.salida = ocultar(texto, sec)
         self.lineas = [(t, ocultar(x.rstrip("\n"), sec)) for t, x in lineas if x.strip()]

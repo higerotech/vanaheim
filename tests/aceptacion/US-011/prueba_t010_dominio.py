@@ -15,7 +15,7 @@ import apoyo_t010 as A  # noqa: E402
 
 S = 1_000_000_000  # nanosegundos
 LIMITE = A.VIGENCIA_S * S
-DE_RED = ("sin_respuesta", "http", "ilegible")  # los que conservan el último resumen
+DE_RED = ("sin_respuesta", "http", "ilegible")  # no tapan un 401; los de A.LOCALES, sí
 G = 1796585100
 
 
@@ -65,6 +65,13 @@ class D10_Dominio(A.CasoDominio):
                             cabecera(10 * S)])
         self.assertEqual(visto, [("CRITICA", str(5 * S), "http"), ("CRITICA", str(10 * S), "-")])
 
+    def test_d12_el_mismo_generado_con_otro_estado_cambia_el_estado_y_no_la_edad(self):
+        visto = self.sonda(["N", recibir(0, G, "NORMAL"), recibir(30 * S, G, "CRITICA"), cabecera(30 * S),
+                            recibir(40 * S, G, None), cabecera(40 * S), recibir(50 * S, G, "DEGRADADA"), cabecera(60 * S),
+                            cabecera(61 * S)])
+        self.assertEqual(visto, [("CRITICA", str(30 * S), "-"), ("SIN_DATOS", str(40 * S), "-"),
+                                 ("DEGRADADA", str(60 * S), "-"), ("SIN_DATOS", str(61 * S), "-")])
+
     def test_d06_sin_generado_cuenta_como_nuevo(self):
         visto = self.sonda(["N", recibir(0, None, "NORMAL"), recibir(50 * S, None, "NORMAL"), cabecera(100 * S),
                             recibir(110 * S, G, "NORMAL"), recibir(150 * S, None, "NORMAL"), cabecera(200 * S)])
@@ -76,7 +83,7 @@ class D10_Dominio(A.CasoDominio):
         self.assertEqual(visto, [("NORMAL", str(50 * S), "-")])
 
     def test_d08_un_fallo_conserva_el_resumen_hasta_los_60_s(self):
-        for f in DE_RED:
+        for f in DE_RED + A.LOCALES:
             with self.subTest(fallo=f):
                 visto = self.sonda(["N", recibir(S, G, "DEGRADADA"), "F " + f, cabecera(2 * S), "F " + f,
                                     cabecera(S + LIMITE), cabecera(2 * S + LIMITE), recibir(70 * S, G + 1, "NORMAL"),
@@ -86,17 +93,36 @@ class D10_Dominio(A.CasoDominio):
 
     def test_d09_el_401_se_mantiene_hasta_el_siguiente_resumen(self):
         ordenes = ["N", recibir(0, G, "NORMAL"), "F sin_autorizacion", cabecera(S)]
-        for f in A.FALLOS:
+        for f in DE_RED + ("sin_autorizacion",):
             ordenes += ["F " + f, cabecera(2 * S)]
         ordenes += [cabecera(100 * S)]
         visto = self.sonda(ordenes)
-        self.assertEqual([(x[0], x[2]) for x in visto], [("-", "sin_autorizacion")] * (len(A.FALLOS) + 2))
+        self.assertEqual([(x[0], x[2]) for x in visto], [("-", "sin_autorizacion")] * 6)
         for ahora, generado, esperado in ((10 * S, G + 1, ("NORMAL", "0", "-")), (10 * S, G, ("NORMAL", str(10 * S), "-")),
                                           (61 * S, G, ("SIN_DATOS", str(61 * S), "-"))):
             with self.subTest(ahora=ahora, mismo_generado=generado == G):
                 visto = self.sonda(["N", recibir(0, G, "NORMAL"), "F sin_autorizacion", recibir(ahora, generado, "NORMAL"),
                                     cabecera(ahora)])
                 self.assertEqual(visto, [esperado])
+
+    def test_d13_un_fallo_local_sustituye_al_401_y_el_estado_anterior_no_vuelve(self):
+        for local in A.LOCALES:
+            for otro in DE_RED + A.LOCALES:
+                with self.subTest(local=local, despues=otro):
+                    visto = self.sonda(["N", recibir(0, G, "NORMAL"), "F sin_autorizacion", "F " + local, cabecera(S),
+                                        "F " + otro, cabecera(2 * S), "F sin_autorizacion", cabecera(3 * S), "F " + local,
+                                        cabecera(4 * S), recibir(5 * S, G, "NORMAL"), cabecera(5 * S), "F " + local,
+                                        cabecera(6 * S)])
+                    # La antigüedad que acompaña a un estado anulado por el 401 no está fijada.
+                    self.assertEqual([(x[0], x[2]) for x in visto[:4]], [
+                        ("SIN_DATOS", local), ("SIN_DATOS", otro), ("-", "sin_autorizacion"), ("SIN_DATOS", local)])
+                    self.assertEqual(visto[4:], [("NORMAL", str(5 * S), "-"), ("NORMAL", str(6 * S), local)])
+
+    def test_d14_un_401_sin_ningun_resumen_antes(self):
+        visto = self.sonda(["N", "F sin_autorizacion", cabecera(S), "F token_invalido", cabecera(2 * S), "F http",
+                            cabecera(3 * S), recibir(4 * S, None, "NORMAL"), cabecera(4 * S)])
+        self.assertEqual([(x[0], x[2]) for x in visto], [("-", "sin_autorizacion"), ("SIN_DATOS", "token_invalido"),
+                                                         ("SIN_DATOS", "http"), ("NORMAL", "-")])
 
     def test_d10_sin_estado_reconocible_es_sin_datos(self):
         visto = self.sonda(["N", recibir(0, G, "NORMAL"), recibir(5 * S, G + 1, None), cabecera(6 * S), "F http",
@@ -111,6 +137,7 @@ class D10_Dominio(A.CasoDominio):
             for _ in range(100):
                 ordenes.append("N")
                 t, g, estado, recibido, generado, fallo = azar.randrange(10**6) * S, G, None, None, None, None
+                anulado = False  # un 401 desde el último resumen
                 inicio = len(ordenes)
                 for _ in range(30):
                     t += azar.choice((0, 1, S // 3, 5 * S, 5 * S, 5 * S, 20 * S, 59 * S, 60 * S, 60 * S + 1, 61 * S))
@@ -120,17 +147,23 @@ class D10_Dominio(A.CasoDominio):
                         if not repetido:
                             g += azar.choice((1, 5, 60))
                             generado = None if azar.random() < 0.15 else g
-                            estado, recibido = azar.choice(A.ESTADOS + (None,)), t
-                        fallo = None
+                            recibido = t
+                        estado = azar.choice(A.ESTADOS + (None,))
+                        fallo, anulado = None, False
                         ordenes.append(recibir(t, generado, estado))
                     elif op < 0.65:
-                        nuevo = azar.choice(DE_RED + ("sin_autorizacion",))
-                        fallo = "sin_autorizacion" if fallo == "sin_autorizacion" else nuevo
+                        nuevo = azar.choice(A.FALLOS)
+                        if nuevo == "sin_autorizacion":
+                            anulado = True
+                        if fallo != "sin_autorizacion" or nuevo in A.LOCALES:
+                            fallo = nuevo
                         ordenes.append("F " + nuevo)
                     ordenes.append(cabecera(t))
                     contexto.append((inicio, len(ordenes)))
                     if fallo == "sin_autorizacion":
                         esperado.append(("-", None, fallo))
+                    elif anulado:
+                        esperado.append(("SIN_DATOS", None, fallo))
                     elif recibido is None:
                         esperado.append(("SIN_DATOS", "-", fallo or "-"))
                     else:
@@ -139,7 +172,7 @@ class D10_Dominio(A.CasoDominio):
             visto = self.sonda(ordenes)
             self.assertEqual(len(visto), len(esperado))
             for v, e, (a, b) in zip(visto, esperado, contexto):
-                if e[1] is None:  # la antigüedad que acompaña a «sin autorización» no está fijada
+                if e[1] is None:  # la antigüedad de un estado anulado por un 401 no está fijada
                     v, e = (v[0], v[2]), (e[0], e[2])
                 self.assertEqual(v, e, "tras:\n%s" % "\n".join(ordenes[a:b]))
 

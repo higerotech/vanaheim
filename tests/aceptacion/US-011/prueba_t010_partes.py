@@ -77,7 +77,8 @@ class P10_Version(A.CasoBinario):
             with self.subTest(caso=n):
                 res = self.bueno(n, "CRITICA")
                 self.mismo_resumen(res, A.ejemplo())
-                self.assertEqual(res.json["version"], 2, res.ver())
+                self.assertEqual((res.json["version"], res.json["aviso_version"]), (2, None),
+                                 "con la versión 2, un campo desconocido se ignora sin avisar.\n" + res.ver())
 
     def test_p12_con_otra_version_sigue_y_avisa(self):
         for v in (1, 3, 300):

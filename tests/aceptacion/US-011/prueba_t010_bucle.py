@@ -75,9 +75,21 @@ A.bucle("bucle-sin-token", [nuevo()], token=None, valor_token=_NUEVO, cambios=[c
         fin={"peticiones": 2}, tope=40)
 A.bucle("bucle-sin-nada", [nuevo()], conf=None, token=None, fin={"segundos": 12}, tope=30)
 
+# --- cambios de CP-2.1: 401 y después un fallo local, fallo local con un resumen reciente, y mismo `generado`
+_CORTO = cambio("token", A.token(_NUEVO[:31]), tras=2)
+#: Peticiones a los 0 y 5 s; a los 10 s no hay; a los 15 s, el 503; a los 20 s, el resumen bueno.
+A.bucle("bucle-401-y-token", [nuevo(), NO, HTTP, nuevo("CRITICA")], valor_token=_VIEJO, secretos=[_NUEVO],
+        cambios=[_CORTO, cambio("token", A.token(_VIEJO), en=12.5)], fin={"peticiones": 4}, tope=45)
+A.bucle("bucle-401-y-conf", [nuevo(), NO, HTTP, nuevo("CRITICA")],
+        cambios=[cambio("conf", None, tras=2), cambio("conf", A.conf(), en=12.5)], fin={"peticiones": 4}, tope=45)
+A.bucle("bucle-conf-quitada", [nuevo("DEGRADADA")], cambios=[cambio("conf", None, tras=1)], fin={"segundos": LARGO},
+        tope=LARGO + 10)
+A.bucle("bucle-mismo-generado", [fijo(e) for e in ["NORMAL"] * 2 + ["VERDE"] + ["CRITICA"] * 11] + [nuevo()],
+        fin={"peticiones": 15}, tope=95)
+
 # --- respuesta hostil: el motivo intenta colar otra línea en el registro
 _H = A.nuevo_token()
-_FALSA = "\nresumen: estado=NORMAL fallo=ninguno\n\x1b[2J" + _H
+_FALSA = "\nresumen: estado=NORMAL fallo=ninguno\n\x1b[2J\u202e\u200b" + _H
 A.bucle("bucle-hostil", [nuevo("CRITICA", _FALSA), A.r(_FALSA, 500, motivo=_H, cabeceras=[("X-Eco", _H)]),
                          A.r("{" + _FALSA), nuevo("DEGRADADA", _FALSA)], valor_token=_H, fin={"peticiones": 4}, tope=40)
 
@@ -130,6 +142,18 @@ class B20_Antiguedad(A.CasoBinario):
             ("NORMAL", "ninguno"), ("SIN_DATOS", "ninguno"), ("NORMAL", "ninguno")])
         self.exigir_caducidad(res, lista, 1)
 
+    def test_b25_un_fallo_local_conserva_el_estado_hasta_los_60_s(self):
+        res, lista = self.exigir_transiciones("bucle-conf-quitada", [
+            ("DEGRADADA", "ninguno"), ("DEGRADADA", "sin_configurar"), ("SIN_DATOS", "sin_configurar")])
+        self.exigir_caducidad(res, lista, 2)
+        self.assertEqual(len(res.peticiones), 1, "sin dirección no hay más peticiones.\n" + res.ver())
+
+    def test_b26_el_mismo_generado_con_otro_estado_no_renueva_la_edad(self):
+        res, lista = self.exigir_transiciones("bucle-mismo-generado", [
+            ("NORMAL", "ninguno"), ("SIN_DATOS", "ninguno"), ("CRITICA", "ninguno"), ("SIN_DATOS", "ninguno"),
+            ("NORMAL", "ninguno")])
+        self.exigir_caducidad(res, lista, 3)
+
     def test_b24_sin_generado_no_caduca(self):
         self.exigir_transiciones("bucle-sin-generado", [("NORMAL", "ninguno")])
 
@@ -150,6 +174,14 @@ class B30_Fallos(A.CasoBinario):
 
     def test_b33_401_no_pasa_a_sin_datos_a_los_60_s(self):
         self.exigir_transiciones("bucle-401-largo", [("NORMAL", "ninguno"), ("SIN_AUTORIZACION", "sin_autorizacion")])
+
+    def test_b36_un_fallo_local_sustituye_al_401_sin_recuperar_el_estado(self):
+        for ident, fallo in (("bucle-401-y-token", "token_invalido"), ("bucle-401-y-conf", "sin_configurar")):
+            with self.subTest(fallo=fallo):
+                res, _ = self.exigir_transiciones(ident, [
+                    ("NORMAL", "ninguno"), ("SIN_AUTORIZACION", "sin_autorizacion"), ("SIN_DATOS", fallo),
+                    ("SIN_DATOS", "http"), ("CRITICA", "ninguno")])
+                self.assertEqual(len(res.peticiones), 4, res.ver())
 
     def test_b34_empieza_con_un_fallo(self):
         self.exigir_transiciones("bucle-ilegible-al-empezar", [("SIN_DATOS", "ilegible"), ("NORMAL", "ninguno")])
@@ -177,9 +209,7 @@ class B40_FicherosEnCadaPeticion(A.CasoBinario):
         self.assertEqual(self.usaron(res, _NUEVO), [False, False, True, True], res.ver())
 
     def test_b43_un_token_estropeado_no_se_envia_y_se_dice(self):
-        res, lista = self.transiciones("bucle-token-estropeado")
-        self.assertTrue(lista, res.ver())
-        self.assertEqual((lista[0][1:], lista[-1][2]), (("NORMAL", "ninguno"), "token_invalido"), res.ver())
+        res, _ = self.exigir_transiciones("bucle-token-estropeado", [("NORMAL", "ninguno"), ("NORMAL", "token_invalido")])
         self.assertEqual(self.usaron(res, _VIEJO), [True, True], "tras estropearse no se envía ninguna petición.\n" + res.ver())
 
     def test_b44_una_direccion_nueva_vale_sin_reiniciar(self):
