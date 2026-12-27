@@ -88,11 +88,22 @@ fn analizar_direccion(texto: &str) -> Result<Uri, &'static str> {
     match uri.authority() {
         Some(a) if a.as_str().contains('@') => Err("«resumen» no puede llevar usuario ni clave"),
         // Con un puerto que no vale, ureq usaría el 80 y el token acabaría en otro servicio.
-        Some(a) if a.as_str() != a.host() && a.port_u16().is_none() => {
+        Some(a) if !puerto_valido(a.as_str(), a.host()) => {
             Err("el puerto de «resumen» no es válido")
         }
         Some(a) if !a.host().is_empty() => Ok(uri),
         _ => Err("«resumen» no dice a qué servidor llamar"),
+    }
+}
+
+/// Lo que sigue al servidor es nada, o `:` y un puerto escrito solo con cifras (`parse` admitiría `+80`).
+fn puerto_valido(autoridad: &str, servidor: &str) -> bool {
+    match autoridad.strip_prefix(servidor) {
+        Some("") => true,
+        Some(resto) => resto
+            .strip_prefix(':')
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok()),
+        None => false,
     }
 }
 
@@ -125,6 +136,7 @@ mod pruebas {
             "resumen = http://a:b@192.0.2.1/x",
             "resumen = http://192.0.2.1:188000/x",
             "resumen = http://192.0.2.1:/x",
+            "resumen = http://192.0.2.1:+80/x",
             "resumen = http://192.0.2.1/x\nresumen = http://192.0.2.2/x",
         ] {
             assert!(analizar_direccion(mal).is_err(), "{mal}");
