@@ -10,7 +10,7 @@ const TICS_POR_SEGUNDO: f64 = 100.0;
 
 /// Todas las métricas, con los valores de este instante.
 pub fn metricas(comun: &Comun) -> String {
-    let medidas: Vec<_> = bloquear(&comun.sondeo).medidas().collect();
+    let medidas: Vec<_> = bloquear(&comun.sondeo).medidas(comun.ahora()).collect();
     let edad = bloquear(&comun.resumen).cabecera(comun.ahora()).edad;
     let destino = |d: &str| format!("{{destino=\"{d}\"}}");
     let sola = |v: Option<f64>| v.map(|v| (String::new(), v));

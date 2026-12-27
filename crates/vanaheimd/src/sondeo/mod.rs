@@ -18,6 +18,8 @@ use crate::{Comun, bloquear, registrar};
 const CICLO: Duration = Duration::from_secs(10);
 /// Para cada sondeo.
 const PLAZO: Duration = Duration::from_secs(2);
+/// Hasta cuándo vale el último sondeo de un destino. Un ciclo dura 12 s como mucho: solo se pasa si el sondeo se bloquea.
+const VIGENCIA: Duration = Duration::from_secs(30);
 /// La etiqueta `destino` de las métricas y del registro.
 const DESTINOS: [&str; 6] = [
     "midgard",
@@ -87,6 +89,8 @@ struct Vigilado {
     histeresis: Histeresis,
     /// Del último sondeo; `None` si falló.
     latencia: Option<Duration>,
+    /// Cuándo acabó el último sondeo.
+    medido: Duration,
 }
 
 /// Lo que se publica de un destino.
@@ -98,8 +102,13 @@ pub struct Medida {
 }
 
 impl Sondeo {
-    pub fn medidas(&self) -> impl Iterator<Item = Medida> {
-        DESTINOS.iter().zip(&self.0).map(|(destino, v)| Medida {
+    /// Lo que se puede publicar en el instante `ahora`. Un dato caducado es como no saber nada.
+    pub fn medidas(&self, ahora: Duration) -> impl Iterator<Item = Medida> {
+        let vigentes = DESTINOS
+            .iter()
+            .zip(&self.0)
+            .filter(move |(_, v)| ahora.saturating_sub(v.medido) <= VIGENCIA);
+        vigentes.map(|(destino, v)| Medida {
             destino,
             arriba: match v.histeresis.estado() {
                 Estado::Desconocido => None,
@@ -126,7 +135,8 @@ pub fn servicio(comun: &Comun) -> ! {
                         let latencia = objetivo.sondear();
                         let v = &mut bloquear(&comun.sondeo).0[i];
                         v.latencia = latencia;
-                        v.histeresis.anotar(comun.ahora(), latencia.is_some());
+                        v.medido = comun.ahora();
+                        v.histeresis.anotar(v.medido, latencia.is_some());
                     });
                 }
             }
@@ -161,5 +171,24 @@ fn preparar(sondeo: &Mutex<Sondeo>, objetivos: &[Result<Objetivo, String>; DESTI
                 ..Vigilado::default()
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_sondeo_bloqueado_deja_de_publicarse() {
+        let mut sondeo = Sondeo::default();
+        sondeo.0[0].medido = Duration::from_secs(100);
+        sondeo.0[0]
+            .histeresis
+            .anotar(Duration::from_secs(100), true);
+        let arriba = |t| {
+            let mut m = sondeo.medidas(Duration::from_secs(t));
+            m.find(|m| m.destino == "midgard").and_then(|m| m.arriba)
+        };
+        assert_eq!((arriba(130), arriba(131)), (Some(true), None));
     }
 }

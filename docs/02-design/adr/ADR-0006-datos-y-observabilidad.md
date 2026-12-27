@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.3.0 (revisión del 2026-12-27, T-011)
+* **Versión:** 1.3.1 (revisión del 2026-12-27, T-011)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -135,7 +135,8 @@ Los requisitos piden:
      (`dns_midgard`); y conexión TCP a Nornas (`nornas`), sin petición ni token.
    - **Direcciones:** en `/etc/vanaheim/vanaheimd.conf`, como IP y no como nombre, para no depender del DNS que se prueba.
      La de Nornas es la de `resumen`, y el DNS que se prueba es el de la dirección de midgard. Un destino sin dirección no
-     se sondea, y el registro lo dice.
+     se sondea, y el registro lo dice. Tampoco si es una dirección del propio Pi (loopback o `0.0.0.0`), que siempre
+     respondería.
    - **Ritmo:** cada 10 s, con 2 s de plazo y todos a la vez. Uno caído no retrasa a los demás ni al resumen.
    - **DNS:** se pregunta por un nombre de la casa, que también está en la configuración. Así un corte de internet no
      parece un fallo de midgard. Solo vale una respuesta con dirección.
@@ -143,7 +144,8 @@ Los requisitos piden:
      hasta tener 1 bueno o 3 fallos; nunca sale arriba por defecto.
    - **Último contacto:** se guarda el momento de la última respuesta de cada destino, para que Vör lo enseñe (AC-121).
    - **Métricas:** en `:9472/metrics`, según el contrato. Un destino desconocido o sin configurar no publica estado, y
-     uno cuyo último sondeo falló no publica latencia.
+     uno cuyo último sondeo falló no publica latencia. Si el sondeo se bloquea y lleva más de 30 s sin acabar, tampoco se
+     publica nada de ese destino: un «arriba» viejo no vale.
    - **Puerto 9472 ocupado:** el servicio sigue sondeando, lo registra y lo reintenta.
    - **Registro:** solo los cambios de estado, para no gastar la SD.
 7. **SQLite de Urd en la SD:**

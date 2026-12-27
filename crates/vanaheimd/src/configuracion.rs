@@ -76,20 +76,15 @@ impl Conf {
     /// El servidor y el puerto de `resumen`. Con un nombre no vale: sondearlo dependería del DNS.
     pub fn nornas(&self) -> Result<SocketAddrV4, String> {
         let uri = self.resumen()?;
-        let ip = uri.host().and_then(|h| h.parse().ok());
-        let ip = ip.ok_or("el servidor de «resumen» no es una IPv4")?;
+        let ip = uri.host().and_then(otra_maquina);
+        let ip = ip.ok_or("el servidor de «resumen» no es la IPv4 de otra máquina")?;
         Ok(SocketAddrV4::new(ip, uri.port_u16().unwrap_or(80)))
     }
 
-    /// La dirección de una máquina. `0.0.0.0` es este mismo Pi, que siempre respondería.
+    /// La dirección de una máquina que se sondea.
     pub fn ipv4(&self, clave: &str) -> Result<Ipv4Addr, String> {
-        self.valor(clave)?
-            .parse()
-            .ok()
-            .filter(|ip: &Ipv4Addr| {
-                !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast()
-            })
-            .ok_or_else(|| format!("«{clave}» no es la IPv4 de una máquina"))
+        otra_maquina(self.valor(clave)?)
+            .ok_or_else(|| format!("«{clave}» no es la IPv4 de otra máquina"))
     }
 
     /// El nombre de la casa que se pregunta al DNS de midgard.
@@ -103,6 +98,13 @@ impl Conf {
             Err("«dns_nombre» no es un nombre DNS válido".to_owned())
         }
     }
+}
+
+/// Una IPv4 a la que se puede llamar. Ni `0.0.0.0` ni las de loopback: son este mismo Pi, que siempre respondería.
+fn otra_maquina(texto: &str) -> Option<Ipv4Addr> {
+    let ip: Ipv4Addr = texto.parse().ok()?;
+    let vale = !(ip.is_unspecified() || ip.is_loopback() || ip.is_broadcast() || ip.is_multicast());
+    vale.then_some(ip)
 }
 
 /// El token, si es seguro usarlo.
@@ -189,6 +191,8 @@ mod pruebas {
         assert!(c.ipv4("nidavellir").is_err() && c.ipv4("internet_1").is_err());
         assert_eq!(c.dns_nombre(), Ok("pi.example".to_owned()));
         assert!(conf("resumen = http://nornas.example/x").nornas().is_err());
+        assert!(conf("resumen = http://127.0.0.1/x").nornas().is_err());
+        assert!(conf("midgard = 127.0.0.1").ipv4("midgard").is_err());
         for mal in ["", "a..b", "a b", "a.", &"a".repeat(64)] {
             assert!(
                 conf(&format!("dns_nombre = {mal}")).dns_nombre().is_err(),
