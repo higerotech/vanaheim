@@ -5,3 +5,5 @@
 //! de agua. Cada una llega con su tarea. La E/S (GPIO, ssh, HTTP, SQLite, serie y journald) queda en los adaptadores
 //! del borde, fuera de este crate.
 #![forbid(unsafe_code)]
+
+pub mod estado;
