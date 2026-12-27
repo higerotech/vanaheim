@@ -120,7 +120,9 @@ cambios:
     (configuración o token) sustituye a «sin autorización» y un 401 anula el estado anterior; ese fallo local conserva el
     estado hasta los 60 s, como un corte de red; un resumen repetido con otro contenido se muestra sin renovar la
     antigüedad; y un campo desconocido en la versión 2 se ignora sin aviso. ADR-0006 pasa a 1.2.1 y contratos/README.md a
-    0.2.3, que entran con el plan en el alcance de la tarea.'
+    0.2.3, que entran con el plan en el alcance de la tarea. El mismo día valida dos casos que encontró la revisión
+    independiente (0fb105f): un emoji partido por Nornas no impide leer el resumen, y un puerto no válido cuenta como
+    dirección sin configurar, sin enviar nada.'
   carga: '2026-12-27: comentario en HIG-283'
 equipo: HIG
 convencion_epicas: hito
