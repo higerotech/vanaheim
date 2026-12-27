@@ -71,6 +71,10 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - ADR-0006 1.1.0, lo que cambió al construir la puerta (T-031, yggdrasil #204, validado por Jeremi el 2026-12-26 y el
   2026-12-27): a Mimir solo pasan consultas sencillas; a Loki, JSON sin comprimir; y un temporizador repone el vecino
   fijo del Pi. Obliga a T-013 (`vanaheimd`) y a T-040 (Gná). Los límites en Loki van en HIG-328, antes que Gná.
+- Plan 0.2.12, ADR-0006 1.2.0 y contratos 0.2.2, X1 de T-010 (Jeremi, 2026-12-27): reglas con las que `vanaheimd` lee el
+  resumen de Hlidskjalf. Un campo desconocido u otra versión ya no descartan el resumen (AC-113), y sin un estado global
+  válido la cabecera es SIN DATOS. La dirección de Nornas se escribe en el Pi. La tarea (HIG-283) puede crear el crate
+  `vanaheimd`.
 
 ## [0.2.0] - 2026-12-25
 
