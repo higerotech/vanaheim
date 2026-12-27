@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.11
+version: 0.2.12
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -102,6 +102,17 @@ cambios:
     protegidas, que escribe un evaluador independiente, y entran en su alcance el CI que las ejecuta, el .env de ejemplo,
     el inventario de imágenes, la documentación y el CHANGELOG de yggdrasil. ADR-0006 pasa a 1.0.1.'
   carga: '2026-12-26: X1 de HIG-273 en un comentario; issue en In Progress'
+- fecha: '2026-12-27'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-010: nueve reglas del cliente del resumen, escritas en ADR-0006. Manda AC-113 sobre lo que decía el
+    contrato: un campo desconocido, otra versión o una parte ilegible no descartan el resumen entero, y sin un
+    estado_global válido la cabecera es SIN DATOS, nunca NORMAL. La antigüedad se cuenta desde el último resumen bueno,
+    sin usar la hora del Pi. La dirección de Nornas sale de /etc/vanaheim/vanaheimd.conf, que escribe Jeremi en el Pi; el
+    repositorio solo lleva un ejemplo. vanaheimd --resumen hace una sola petición y enseña el resultado sin el token.
+    Entran en el alcance la creación del crate vanaheimd, el módulo estado de dominio, Cargo.toml, Cargo.lock, el ejemplo
+    de configuración y el CHANGELOG. Dependencias nuevas: serde, serde_json y ureq sin TLS. ADR-0006 pasa a 1.2.0 y
+    contratos/README.md a 0.2.2.'
+  carga: '2026-12-27: X1 de HIG-283 en un comentario; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -656,7 +667,16 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/vanaheimd/src/resumen/**
+    - crates/vanaheimd/src/main.rs
+    - crates/vanaheimd/src/lib.rs
+    - crates/vanaheimd/src/configuracion.rs
+    - crates/vanaheimd/Cargo.toml
     - crates/dominio/src/estado/**
+    - crates/dominio/src/lib.rs
+    - Cargo.toml
+    - Cargo.lock
+    - deploy/vanaheimd/**
+    - CHANGELOG.md
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     alcance_prohibido:
@@ -677,7 +697,11 @@ issues:
     plan_rollback: null
     definicion_de_hecho:
       hereda: US-010
-      adicional: []
+      adicional:
+      - el token no aparece en ninguna salida, registro ni error, tampoco con una respuesta hostil
+      - la petición no sigue redirecciones ni usa los proxies del entorno
+      - sin token o sin dirección, el servicio sigue en marcha y lo dice
+      - ningún carácter de control del resumen llega a la salida
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'

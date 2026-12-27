@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.1.0 (revisión del 2026-12-27, T-031)
+* **Versión:** 1.2.0 (revisión del 2026-12-27, T-010)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -100,10 +100,32 @@ Los requisitos piden:
 6. **Lecturas de `vanaheimd`:**
    - **Resumen de Hlidskjalf:** el token vive en `/etc/vanaheim/hlidskjalf.token`, de `root:vanaheim` con modo 640.
      Se pide cada 5 s con 3 s de plazo, y si el resumen tiene más de 60 s o no responde, se marca la antigüedad
-     (AC-111 y RNF-108). Se valida contra el esquema v2 de yggdrasil
-     (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`).
+     (AC-111 y RNF-108). Sigue el esquema v2 de yggdrasil
+     (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`), con las reglas de abajo para lo que se aparte de él.
    - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
      sesiones. Solo consultas sencillas, las que admite la puerta (punto 1).
+
+   Reglas del cliente del resumen (X1 de T-010, Jeremi, 2026-12-27):
+   - **Petición:** cada 5 s, con 3 s de plazo y 256 KB como máximo. No sigue redirecciones ni usa los proxies del
+     entorno, para que el token solo llegue a Nornas.
+   - **Estado global:** el mismo valor que `estado_global.estado`. Si falta o no se reconoce, SIN DATOS, nunca NORMAL.
+   - **Antigüedad:** desde que llegó el último resumen bueno, como en la tablet y sin usar la hora del Pi. Con 60 s
+     justos todavía vale; por encima, SIN DATOS con la antigüedad. Un resumen con el mismo `generado` que el anterior no
+     cuenta como nuevo.
+   - **Fallo de red, 5xx o respuesta ilegible:** se conserva el último resumen hasta los 60 s, con el motivo del fallo.
+   - **401:** «sin autorización» desde la primera respuesta, sin estado global. Se recupera solo cuando el token vuelve a
+     valer.
+   - **Campos desconocidos u otra versión (AC-113):** se usa lo que se entiende y se avisa de la versión. Una parte mal
+     formada queda marcada como incompleta y el resto sigue.
+   - **Token:** se lee en cada petición, así que se cambia sin reiniciar. Se rechaza si tiene menos de 32 caracteres o si
+     lo puede leer cualquier usuario. Nunca sale en registros, errores ni pantalla. Viaja sin cifrar por la LAN, igual
+     que el de la tablet.
+   - **Textos:** sin caracteres de control y con 300 caracteres como máximo, para que un texto del resumen no pueda
+     manipular la terminal de Vör.
+   - **Configuración:** la dirección de Nornas vive en `/etc/vanaheim/vanaheimd.conf`, que escribe Jeremi en el Pi; el
+     repositorio solo lleva un ejemplo. Si falta la dirección o el token, el servicio sigue en marcha y lo dice.
+   - **Registro:** solo los cambios de estado, para no gastar la SD.
+   - **Comprobación a mano:** `vanaheimd --resumen` hace una sola petición y enseña el resultado, sin el token.
 7. **SQLite de Urd en la SD:**
    - modo WAL, `synchronous=NORMAL` y una escritura por minuto (Urd RNF03);
    - 400 días de muestras por minuto son unas 576 000 filas, del orden de 40 MB. Una purga diaria borra lo que pase de
