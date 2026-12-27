@@ -7,3 +7,4 @@
 #![forbid(unsafe_code)]
 
 pub mod estado;
+pub mod sondeo;
