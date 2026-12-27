@@ -1,0 +1,469 @@
+{
+  "version": 2,
+  "generado": 1796585100,
+  "fuentes": {
+    "mimir": true,
+    "gjallarhorn": true
+  },
+  "hogar": {
+    "up": 1,
+    "disponibilidad_30d": 0.9988
+  },
+  "wan": [
+    {
+      "wan": "wan1",
+      "up": 1,
+      "en_ruta": 1,
+      "perdida_pct": 0,
+      "latencia_p95_ms": 59,
+      "disponibilidad_30d": 0.976,
+      "bajada_mbps": 965,
+      "subida_mbps": 936,
+      "slo_bajada_mbps": 900,
+      "slo_subida_mbps": 900,
+      "medicion_hace_s": 3600,
+      "sleipnir_midiendo": 0
+    },
+    {
+      "wan": "wan2",
+      "up": 1,
+      "en_ruta": 1,
+      "perdida_pct": 5,
+      "latencia_p95_ms": 69,
+      "disponibilidad_30d": 0.998,
+      "bajada_mbps": 420,
+      "subida_mbps": 327,
+      "slo_bajada_mbps": 306,
+      "slo_subida_mbps": 306,
+      "medicion_hace_s": 7200,
+      "sleipnir_midiendo": 0
+    }
+  ],
+  "alertas": [
+    {
+      "nombre": "FafnirColeccionSinCopias",
+      "severidad": "warning",
+      "wan": null,
+      "resumen": "La colección medios (201,1 GB) tiene menos de 2 copias sanas",
+      "desde": "2026-12-05T17:25:00.000Z"
+    },
+    {
+      "nombre": "WanDegradada",
+      "severidad": "warning",
+      "wan": "wan2",
+      "resumen": "wan2 con 5,0 % de pérdida",
+      "desde": "2026-12-06T19:16:00.000Z"
+    },
+    {
+      "nombre": "WanNoAptaLlamadas",
+      "severidad": "info",
+      "wan": "wan2",
+      "resumen": "wan2 no es apta para llamadas",
+      "desde": "2026-12-06T19:17:00.000Z"
+    }
+  ],
+  "host": {
+    "thor_hace_s": 31,
+    "arranque_hace_s": 93600,
+    "cpu_temperatura_c": 44,
+    "discos": [
+      {
+        "disco": "sda",
+        "lectura_ok": 1,
+        "salud": 1,
+        "reasignados": 0,
+        "no_corregidos": 0,
+        "pendientes": 16,
+        "incorregibles": 16,
+        "errores_cable": 0,
+        "temperatura_c": 34,
+        "horas": 21000,
+        "rotacional": 1,
+        "errores_kernel": 0
+      },
+      {
+        "disco": "sdb",
+        "lectura_ok": 1,
+        "salud": 1,
+        "reasignados": 0,
+        "no_corregidos": 0,
+        "pendientes": 0,
+        "incorregibles": 0,
+        "errores_cable": 0,
+        "temperatura_c": 43,
+        "horas": 9000,
+        "rotacional": 0,
+        "errores_kernel": 0
+      }
+    ],
+    "fs": [
+      {
+        "punto": "/",
+        "montado": 1,
+        "tamano_bytes": 118111600640,
+        "libre_bytes": 99213744538
+      },
+      {
+        "punto": "/mnt/nas",
+        "montado": 1,
+        "tamano_bytes": 3972844748800,
+        "libre_bytes": 635655159808
+      },
+      {
+        "punto": "/srv/ssd",
+        "montado": 1,
+        "tamano_bytes": 236223201280,
+        "libre_bytes": 207876417126
+      }
+    ],
+    "respaldo": {
+      "ultimo_exito": 1796527500,
+      "hace_h": 16
+    },
+    "respaldos": [
+      {
+        "nombre": "yggdrasil",
+        "ultimo_exito": 1796527500,
+        "hace_h": 16
+      },
+      {
+        "nombre": "bifrost",
+        "ultimo_exito": 1796531100,
+        "hace_h": 15
+      }
+    ]
+  },
+  "servicios": [
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-alertmanager",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-blackbox-exporter",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-grafana",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-host-metrics",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-loki",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-loki-puerta",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-mosquitto",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-node-red",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-prometheus",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-saga-puerta",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-tempo",
+      "ok": 1
+    },
+    {
+      "tipo": "contenedor",
+      "nombre": "yggdrasil-throughput-probe",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "bifrost-arranque.service",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "hermod-arranque.service",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "dnsmasq.service",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "nftables.service",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "yggdrasil-thor.timer",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "yggdrasil-respaldo.timer",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "fafnir-inventario.timer",
+      "ok": 1
+    },
+    {
+      "tipo": "unidad",
+      "nombre": "baldr.service",
+      "ok": 1
+    }
+  ],
+  "hosts": [
+    {
+      "nombre": "nidavellir",
+      "up": 1,
+      "thor_hace_s": 44,
+      "arranque_hace_s": 777600,
+      "cpu_temperatura_c": 51,
+      "discos": [
+        {
+          "disco": "sda",
+          "lectura_ok": 1,
+          "salud": 1,
+          "reasignados": 0,
+          "no_corregidos": 0,
+          "pendientes": 0,
+          "incorregibles": 0,
+          "errores_cable": 0,
+          "temperatura_c": 42,
+          "horas": 21000,
+          "rotacional": 1,
+          "errores_kernel": 0
+        },
+        {
+          "disco": "nvme0n1",
+          "lectura_ok": 1,
+          "salud": 1,
+          "reasignados": 0,
+          "no_corregidos": 0,
+          "pendientes": 0,
+          "incorregibles": 0,
+          "errores_cable": 0,
+          "temperatura_c": 48,
+          "horas": 9000,
+          "rotacional": 0,
+          "errores_kernel": 0
+        }
+      ],
+      "fs": [
+        {
+          "punto": "/",
+          "montado": 1,
+          "tamano_bytes": 246960619520,
+          "libre_bytes": 153115584102
+        },
+        {
+          "punto": "/srv/medios",
+          "montado": 1,
+          "tamano_bytes": 7945689497600,
+          "libre_bytes": 2065879269376
+        }
+      ],
+      "servicios": [
+        {
+          "tipo": "contenedor",
+          "nombre": "bragi-jellyfin",
+          "ok": 1
+        },
+        {
+          "tipo": "contenedor",
+          "nombre": "yggdrasil-gna",
+          "ok": 1
+        },
+        {
+          "tipo": "contenedor",
+          "nombre": "hive-api",
+          "ok": 1
+        },
+        {
+          "tipo": "contenedor",
+          "nombre": "hive-web",
+          "ok": 1
+        },
+        {
+          "tipo": "contenedor",
+          "nombre": "hive-idp",
+          "ok": 1
+        },
+        {
+          "tipo": "contenedor",
+          "nombre": "hive-db",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "yggdrasil-thor-http.service",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "yggdrasil-thor.timer",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "fafnir-inventario.timer",
+          "ok": 1
+        },
+        {
+          "tipo": "unidad",
+          "nombre": "baldr.service",
+          "ok": 1
+        }
+      ]
+    }
+  ],
+  "estado_global": {
+    "estado": "DEGRADADA",
+    "motivo": null
+  },
+  "contadores": {
+    "incidentes": 2,
+    "avisos": 0,
+    "hallazgos": 1
+  },
+  "incidentes": [
+    {
+      "id": "coleccion::medios",
+      "entidad": {
+        "tipo": "coleccion",
+        "id": "medios",
+        "host": null
+      },
+      "severidad": "warning",
+      "desde": "2026-12-05T17:25:00.000Z",
+      "titulo": "Redundancia insuficiente",
+      "alertas": [
+        {
+          "nombre": "FafnirColeccionSinCopias",
+          "severidad": "warning",
+          "titulo": "Redundancia insuficiente",
+          "resumen": "La colección medios (201,1 GB) tiene menos de 2 copias sanas",
+          "desde": "2026-12-05T17:25:00.000Z"
+        }
+      ],
+      "impactos": []
+    },
+    {
+      "id": "wan::wan2",
+      "entidad": {
+        "tipo": "wan",
+        "id": "wan2",
+        "host": null
+      },
+      "severidad": "warning",
+      "desde": "2026-12-06T19:16:00.000Z",
+      "titulo": "WAN 02 degradada",
+      "alertas": [
+        {
+          "nombre": "WanDegradada",
+          "severidad": "warning",
+          "titulo": "WAN 02 degradada",
+          "resumen": "wan2 con 5,0 % de pérdida",
+          "desde": "2026-12-06T19:16:00.000Z"
+        }
+      ],
+      "impactos": [
+        {
+          "nombre": "WanNoAptaLlamadas",
+          "severidad": "info",
+          "titulo": "No apta para llamadas",
+          "resumen": "wan2 no es apta para llamadas",
+          "desde": "2026-12-06T19:17:00.000Z"
+        }
+      ]
+    }
+  ],
+  "avisos": [],
+  "hallazgos": [
+    {
+      "origen": "contador",
+      "entidad": {
+        "tipo": "host",
+        "id": "midgard",
+        "host": null
+      },
+      "titulo": "HDD sda requiere revisión",
+      "desde": null,
+      "silencio": null,
+      "contador": {
+        "disco": "sda",
+        "atributos": {
+          "pendientes": 16,
+          "incorregibles": 16
+        }
+      }
+    }
+  ],
+  "frescura": [
+    {
+      "fuente": "mimir",
+      "entidad": null,
+      "ok": true,
+      "hace_s": null,
+      "umbral_s": null
+    },
+    {
+      "fuente": "gjallarhorn",
+      "entidad": null,
+      "ok": true,
+      "hace_s": null,
+      "umbral_s": null
+    },
+    {
+      "fuente": "thor",
+      "entidad": "midgard",
+      "ok": true,
+      "hace_s": 31,
+      "umbral_s": 300
+    },
+    {
+      "fuente": "thor",
+      "entidad": "nidavellir",
+      "ok": true,
+      "hace_s": 44,
+      "umbral_s": 300
+    },
+    {
+      "fuente": "sleipnir",
+      "entidad": "wan1",
+      "ok": true,
+      "hace_s": 3600,
+      "umbral_s": 28800
+    },
+    {
+      "fuente": "sleipnir",
+      "entidad": "wan2",
+      "ok": true,
+      "hace_s": 7200,
+      "umbral_s": 28800
+    }
+  ]
+}

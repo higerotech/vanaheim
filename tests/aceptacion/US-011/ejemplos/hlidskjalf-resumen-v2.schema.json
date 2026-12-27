@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/higerotech/yggdrasil/deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json",
+  "title": "GET /hlidskjalf/resumen, versión 2",
+  "description": "Estado actual del Observability Wallboard (docs/02-design/hlidskjalf-v2-contratos.md). Conserva todos los campos de la versión 1, así que la página V1 sigue funcionando, y añade estado_global, contadores, incidentes, avisos, hallazgos y frescura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "generado", "fuentes", "hogar", "wan", "alertas", "host", "servicios", "hosts",
+               "estado_global", "contadores", "incidentes", "avisos", "hallazgos", "frescura"],
+  "properties": {
+    "version": { "const": 2 },
+    "generado": { "$ref": "#/$defs/epoch" },
+    "fuentes": {
+      "type": "object", "additionalProperties": false, "required": ["mimir", "gjallarhorn"],
+      "properties": { "mimir": { "type": "boolean" }, "gjallarhorn": { "type": "boolean" } }
+    },
+    "hogar": {
+      "type": "object", "additionalProperties": false, "required": ["up", "disponibilidad_30d"],
+      "properties": { "up": { "$ref": "#/$defs/num" }, "disponibilidad_30d": { "$ref": "#/$defs/num" } }
+    },
+    "wan": { "type": "array", "items": { "$ref": "#/$defs/wan" } },
+    "alertas": { "type": "array", "items": { "$ref": "#/$defs/alerta_v1" } },
+    "host": {
+      "type": "object", "additionalProperties": false,
+      "required": ["thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "respaldo", "respaldos"],
+      "properties": {
+        "thor_hace_s": { "$ref": "#/$defs/num" },
+        "arranque_hace_s": { "$ref": "#/$defs/num" },
+        "cpu_temperatura_c": { "$ref": "#/$defs/num" },
+        "discos": { "type": "array", "items": { "$ref": "#/$defs/disco" } },
+        "fs": { "type": "array", "items": { "$ref": "#/$defs/fs" } },
+        "respaldo": {
+          "type": "object", "additionalProperties": false, "required": ["ultimo_exito", "hace_h"],
+          "properties": { "ultimo_exito": { "$ref": "#/$defs/num" }, "hace_h": { "$ref": "#/$defs/num" } }
+        },
+        "respaldos": { "type": "array", "items": { "$ref": "#/$defs/respaldo" } }
+      }
+    },
+    "servicios": { "type": "array", "items": { "$ref": "#/$defs/servicio" } },
+    "hosts": { "type": "array", "items": { "$ref": "#/$defs/otro_host" } },
+
+    "estado_global": {
+      "description": "SIN_DATOS cuando no se puede saber si hay incidentes (Gjallarhorn no responde). La tablet además lo pone por su cuenta si el último resumen tiene más de 60 s.",
+      "type": "object", "additionalProperties": false, "required": ["estado", "motivo"],
+      "properties": {
+        "estado": { "enum": ["CRITICA", "DEGRADADA", "NORMAL", "SIN_DATOS"] },
+        "motivo": { "type": ["string", "null"], "maxLength": 200 }
+      }
+    },
+    "contadores": {
+      "type": "object", "additionalProperties": false, "required": ["incidentes", "avisos", "hallazgos"],
+      "properties": {
+        "incidentes": { "type": "integer", "minimum": 0 },
+        "avisos": { "type": "integer", "minimum": 0 },
+        "hallazgos": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "incidentes": {
+      "description": "Ordenados por severidad (critical primero) y, a igual severidad, por antigüedad.",
+      "type": "array", "items": { "$ref": "#/$defs/incidente" }
+    },
+    "avisos": { "type": "array", "items": { "$ref": "#/$defs/aviso" } },
+    "hallazgos": { "type": "array", "items": { "$ref": "#/$defs/hallazgo" } },
+    "frescura": { "type": "array", "items": { "$ref": "#/$defs/frescura" } }
+  },
+
+  "$defs": {
+    "epoch": { "type": "integer", "minimum": 1700000000, "description": "Segundos desde 1970 (UTC)" },
+    "iso": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", "description": "Fecha ISO 8601 de Gjallarhorn" },
+    "num": { "type": ["number", "null"] },
+    "texto": { "type": "string", "maxLength": 300, "description": "Texto del servidor: la página lo escapa siempre (RS02)" },
+    "severidad": { "enum": ["critical", "warning", "info"] },
+
+    "wan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["wan", "up", "en_ruta", "perdida_pct", "latencia_p95_ms", "disponibilidad_30d", "bajada_mbps", "subida_mbps",
+                   "slo_bajada_mbps", "slo_subida_mbps", "medicion_hace_s", "sleipnir_midiendo"],
+      "properties": {
+        "wan": { "type": "string", "pattern": "^wan[0-9]+$" },
+        "up": { "$ref": "#/$defs/num" }, "en_ruta": { "$ref": "#/$defs/num" }, "perdida_pct": { "$ref": "#/$defs/num" },
+        "latencia_p95_ms": { "$ref": "#/$defs/num" }, "disponibilidad_30d": { "$ref": "#/$defs/num" },
+        "bajada_mbps": { "$ref": "#/$defs/num" }, "subida_mbps": { "$ref": "#/$defs/num" },
+        "slo_bajada_mbps": { "$ref": "#/$defs/num" }, "slo_subida_mbps": { "$ref": "#/$defs/num" },
+        "medicion_hace_s": { "$ref": "#/$defs/num" }, "sleipnir_midiendo": { "$ref": "#/$defs/num" }
+      }
+    },
+    "alerta_v1": {
+      "description": "Lista plana de la V1: activas, sin silenciar ni inhibir.",
+      "type": "object", "additionalProperties": false, "required": ["nombre", "severidad", "wan", "resumen", "desde"],
+      "properties": {
+        "nombre": { "type": "string" }, "severidad": { "type": "string" }, "wan": { "type": ["string", "null"] },
+        "resumen": { "$ref": "#/$defs/texto" }, "desde": { "$ref": "#/$defs/iso" }
+      }
+    },
+    "disco": {
+      "type": "object", "additionalProperties": false,
+      "required": ["disco", "lectura_ok", "salud", "reasignados", "no_corregidos", "pendientes", "incorregibles", "errores_cable",
+                   "temperatura_c", "horas", "rotacional", "errores_kernel"],
+      "properties": {
+        "disco": { "type": "string" },
+        "lectura_ok": { "$ref": "#/$defs/num" }, "salud": { "$ref": "#/$defs/num" }, "reasignados": { "$ref": "#/$defs/num" },
+        "no_corregidos": { "$ref": "#/$defs/num" }, "pendientes": { "$ref": "#/$defs/num" }, "incorregibles": { "$ref": "#/$defs/num" },
+        "errores_cable": { "$ref": "#/$defs/num" }, "temperatura_c": { "$ref": "#/$defs/num" }, "horas": { "$ref": "#/$defs/num" },
+        "rotacional": { "$ref": "#/$defs/num" }, "errores_kernel": { "$ref": "#/$defs/num" }
+      }
+    },
+    "fs": {
+      "type": "object", "additionalProperties": false, "required": ["punto", "montado", "tamano_bytes", "libre_bytes"],
+      "properties": {
+        "punto": { "type": "string" }, "montado": { "$ref": "#/$defs/num" },
+        "tamano_bytes": { "$ref": "#/$defs/num" }, "libre_bytes": { "$ref": "#/$defs/num" }
+      }
+    },
+    "respaldo": {
+      "type": "object", "additionalProperties": false, "required": ["nombre", "ultimo_exito", "hace_h"],
+      "properties": { "nombre": { "type": "string" }, "ultimo_exito": { "$ref": "#/$defs/num" }, "hace_h": { "$ref": "#/$defs/num" } }
+    },
+    "servicio": {
+      "type": "object", "additionalProperties": false, "required": ["tipo", "nombre", "ok"],
+      "properties": { "tipo": { "enum": ["contenedor", "unidad"] }, "nombre": { "type": "string" }, "ok": { "$ref": "#/$defs/num" } }
+    },
+    "otro_host": {
+      "type": "object", "additionalProperties": false,
+      "required": ["nombre", "up", "thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "servicios"],
+      "properties": {
+        "nombre": { "type": "string" }, "up": { "$ref": "#/$defs/num" },
+        "thor_hace_s": { "$ref": "#/$defs/num" }, "arranque_hace_s": { "$ref": "#/$defs/num" }, "cpu_temperatura_c": { "$ref": "#/$defs/num" },
+        "discos": { "type": "array", "items": { "$ref": "#/$defs/disco" } },
+        "fs": { "type": "array", "items": { "$ref": "#/$defs/fs" } },
+        "servicios": { "type": "array", "items": { "$ref": "#/$defs/servicio" } }
+      }
+    },
+
+    "entidad": {
+      "description": "A qué se refiere un incidente, aviso o hallazgo. Regla de correlación en el documento de contratos, sección 3.",
+      "type": "object", "additionalProperties": false, "required": ["tipo", "id", "host"],
+      "properties": {
+        "tipo": { "enum": ["wan", "host", "servicio", "coleccion"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "host": { "type": ["string", "null"], "description": "Host del servicio o del disco; null si no aplica" }
+      }
+    },
+    "alerta": {
+      "type": "object", "additionalProperties": false, "required": ["nombre", "severidad", "titulo", "resumen", "desde"],
+      "properties": {
+        "nombre": { "type": "string" }, "severidad": { "$ref": "#/$defs/severidad" },
+        "titulo": { "$ref": "#/$defs/texto" }, "resumen": { "$ref": "#/$defs/texto" }, "desde": { "$ref": "#/$defs/iso" }
+      }
+    },
+    "incidente": {
+      "type": "object", "additionalProperties": false, "required": ["id", "entidad", "severidad", "desde", "titulo", "alertas", "impactos"],
+      "properties": {
+        "id": { "type": "string", "description": "tipo:host:id de la entidad; estable mientras dure el incidente" },
+        "entidad": { "$ref": "#/$defs/entidad" },
+        "severidad": { "enum": ["critical", "warning"] },
+        "desde": { "$ref": "#/$defs/iso" },
+        "titulo": { "$ref": "#/$defs/texto" },
+        "alertas": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/alerta" } },
+        "impactos": { "type": "array", "items": { "$ref": "#/$defs/alerta" }, "description": "Alertas info de la misma entidad" }
+      }
+    },
+    "aviso": {
+      "description": "Una alerta info sin incidente en su entidad, o un recordatorio (tipo=\"recordatorio\") de cualquier severidad. Nunca cambia el estado global.",
+      "type": "object", "additionalProperties": false, "required": ["entidad", "motivo", "alerta"],
+      "properties": {
+        "entidad": { "$ref": "#/$defs/entidad" },
+        "motivo": { "enum": ["info", "recordatorio"] },
+        "alerta": { "$ref": "#/$defs/alerta" }
+      }
+    },
+    "hallazgo": {
+      "type": "object", "additionalProperties": false, "required": ["origen", "entidad", "titulo", "desde", "silencio", "contador"],
+      "properties": {
+        "origen": { "enum": ["silencio", "contador"] },
+        "entidad": { "$ref": "#/$defs/entidad" },
+        "titulo": { "$ref": "#/$defs/texto" },
+        "desde": { "anyOf": [{ "$ref": "#/$defs/iso" }, { "type": "null" }] },
+        "silencio": {
+          "anyOf": [{ "type": "null" }, {
+            "type": "object", "additionalProperties": false, "required": ["alerta", "comentario", "hasta"],
+            "properties": {
+              "alerta": { "$ref": "#/$defs/alerta" },
+              "comentario": { "$ref": "#/$defs/texto" },
+              "hasta": { "$ref": "#/$defs/iso" }
+            }
+          }]
+        },
+        "contador": {
+          "anyOf": [{ "type": "null" }, {
+            "type": "object", "additionalProperties": false, "required": ["disco", "atributos"],
+            "properties": {
+              "disco": { "type": "string" },
+              "atributos": {
+                "type": "object", "additionalProperties": false, "minProperties": 1,
+                "properties": {
+                  "reasignados": { "type": "number", "exclusiveMinimum": 0 },
+                  "no_corregidos": { "type": "number", "exclusiveMinimum": 0 },
+                  "pendientes": { "type": "number", "exclusiveMinimum": 0 },
+                  "incorregibles": { "type": "number", "exclusiveMinimum": 0 }
+                }
+              }
+            }
+          }]
+        }
+      }
+    },
+    "frescura": {
+      "type": "object", "additionalProperties": false, "required": ["fuente", "entidad", "ok", "hace_s", "umbral_s"],
+      "properties": {
+        "fuente": { "enum": ["mimir", "gjallarhorn", "thor", "sleipnir"] },
+        "entidad": { "type": ["string", "null"], "description": "Host de Thor o WAN de Sleipnir; null para Mimir y Gjallarhorn" },
+        "ok": { "type": "boolean" },
+        "hace_s": { "type": ["integer", "null"], "minimum": 0 },
+        "umbral_s": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    }
+  }
+}
