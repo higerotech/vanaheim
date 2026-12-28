@@ -29,7 +29,8 @@ La documentación de cada fase está en `docs/`.
 `urd/` conserva el repo de Urd tal como estaba, con su historia. Sus documentos se irán integrando en las fases
 de Vanaheim.
 
-**Versión publicada:** `0.2.0` (2026-12-25), Gate 1 aprobado. Requisitos en `docs/01-requirements/`, que se derivan de
+**Versión publicada:** `0.2.1` (2026-12-28), con `vanaheimd` y `vanaheim-instalar` para el Pi. El Gate 2 está en curso.
+Cómo verificar una release: `docs/05-deployment/release.md`. Requisitos en `docs/01-requirements/`, que se derivan de
 `vanaheim.yaml` con `python tools/prd.py`; diseño, ADR y contratos en `docs/02-design/`.
 
 ## Ramas

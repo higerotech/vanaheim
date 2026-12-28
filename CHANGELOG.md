@@ -8,6 +8,11 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+Primera versión con programas para el Pi: `vanaheim-instalar` y `vanaheimd`. Es una versión intermedia del Gate 2, que
+sigue abierto y cortará la 0.3.0. También es la primera release firmada. Vör todavía no existe.
+
 ### Añadido
 
 - **Plan de construcción** (`docs/02-design/plan-construccion.yaml`, dimensionamiento-linear): 50 tareas y
@@ -159,6 +164,7 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0
