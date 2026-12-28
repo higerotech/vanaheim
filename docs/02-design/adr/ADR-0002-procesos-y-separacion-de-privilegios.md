@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.2.1
+* **Versión:** 1.3.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -33,7 +33,8 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - `urd`: el puerto serie;
    - `vanaheim-gna`: la lectura del journal.
 2. **Comunicación local por sockets Unix** en `/run/vanaheim/`, con JSON por líneas
-   y un tamaño máximo de 8 KiB por mensaje ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
+   y un tamaño máximo de 8 KiB por mensaje, o 512 KiB en los que envía `vanaheimd`
+   ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
    - lee el uid y el pid del cliente con `SO_PEERCRED`, que da el kernel y el cliente no puede falsificar;
    - decide con permisos de grupo y una lista de uids:
 
@@ -72,6 +73,25 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
 5. **Vör es un cliente fino:** no abre conexiones de red ni lee ficheros de configuración sensibles. Recibe el estado
    por el socket cada 5 s (el núcleo empuja) y dibuja. Así, varias sesiones no multiplican las consultas a Yggdrasil:
    el núcleo consulta una vez para todas (AC-153).
+
+   Reglas del socket de estado (X1 de T-012, Jeremi, 2026-12-27):
+   - **Contenido:** la versión de Vanaheim, el resumen completo ya validado (con su estado, su antigüedad, el fallo si lo
+     hay y las partes incompletas) y los seis destinos del sondeo, con su latencia y el tiempo desde su último contacto.
+     Nunca el token.
+   - **Datos viejos:** si Nornas deja de responder, se sigue enviando el último resumen con su antigüedad, para que Vör
+     lo atenúe. Por encima de 60 s, el estado global es SIN DATOS. Tras un 401 no se envía ningún resumen.
+   - **Tamaño:** 8 KiB de Vör a `vanaheimd` y 512 KiB en sentido contrario, porque se aceptan resúmenes de hasta 256 KiB.
+     Si aun así no cabe, el mensaje sale sin el resumen y lo dice.
+   - **Ritmo:** el primer mensaje, al suscribirse; después, uno cada 5 s.
+   - **Quién entra:** los miembros declarados de `vanaheim-lectura` en `/etc/group`, por el uid que da el kernel. Los
+     demás no entran aunque los permisos del socket se lo permitan, tampoco root.
+   - **Sesiones independientes:** 8 por usuario como máximo, para que las de ssh no dejen sin sitio a la consola. Si una
+     no se suscribe en 2 s, envía algo no previsto o deja de leer, se cierra solo esa.
+   - **Si el socket no se puede abrir:** el sondeo y las métricas siguen, el registro lo dice y se reintenta. Un socket
+     abandonado se sustituye; uno que contesta es de otro proceso y no se toca.
+   - **Métrica:** `vanaheim_sesiones_vor`, por origen: `consola` es el usuario `vor` y `ssh`, los demás.
+   - **Lo que le toca a Vör:** si pasan más de 10 s sin un mensaje, el dato ya no es actual aunque el socket siga
+     abierto. Lo enseña como tal y se reconecta (T-020).
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
    el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
    modo 600 (AC-241), y rechaza los PIN triviales (AC-243). Por esos 19 MiB, el `MemoryMax` de `acciones` es 32 MB

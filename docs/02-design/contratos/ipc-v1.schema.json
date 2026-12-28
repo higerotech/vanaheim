@@ -2,19 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/higerotech/vanaheim/docs/02-design/contratos/ipc-v1.schema.json",
   "title": "Protocolo local de Vanaheim, versión 1 (ADR-0002)",
-  "description": "JSON por líneas sobre sockets Unix en /run/vanaheim/. Un mensaje por línea, 8 KiB como máximo; si se excede, se cierra la conexión. Todo mensaje lleva v=1 y tipo. Los campos desconocidos se rechazan. El servidor identifica al cliente por SO_PEERCRED, nunca por un campo del mensaje. estado.sock: vor a vanaheimd. acciones.sock: vor a acciones. energia.sock: acciones a energia. energia publica además su estado en /run/vanaheim/energia-estado.json (0644, tmpfs, renombrado atómico cada segundo), que vanaheimd lee para Vör.",
+  "description": "JSON por líneas sobre sockets Unix en /run/vanaheim/. Un mensaje por línea, 8 KiB como máximo, salvo los de vanaheimd a vor por estado.sock, que pueden llegar a 512 KiB; si se excede, se cierra la conexión. Todo mensaje lleva v=1 y tipo. Un tipo o un campo desconocido cierra la conexión. El servidor identifica al cliente por SO_PEERCRED, nunca por un campo del mensaje. estado.sock: vor a vanaheimd. acciones.sock: vor a acciones. energia.sock: acciones a energia. energia publica además su estado en /run/vanaheim/energia-estado.json (0644, tmpfs, renombrado atómico cada segundo), que vanaheimd lee para Vör.",
   "$defs": {
     "base": { "type": "object", "required": ["v", "tipo"], "properties": { "v": { "const": 1 }, "tipo": { "type": "string" } } },
     "uuid": { "type": "string", "format": "uuid" },
-    "severidad": { "enum": ["normal", "aviso", "degradada", "critica", "sin_datos"], "description": "Vör la muestra con color y con texto o símbolo (RNF-006)" },
-    "item": {
-      "type": "object", "additionalProperties": false, "required": ["id", "nombre", "severidad"],
+    "sondeo": {
+      "type": "object", "additionalProperties": false, "required": ["destino", "estado", "latencia_ms", "ultimo_contacto_s"],
       "properties": {
-        "id": { "type": "string", "maxLength": 80 },
-        "nombre": { "type": "string", "maxLength": 60 },
-        "severidad": { "$ref": "#/$defs/severidad" },
-        "texto": { "type": "string", "maxLength": 120 },
-        "edad_s": { "type": "integer", "minimum": 0, "description": "Antigüedad del dato; Vör atenúa si supera el umbral (AC-111)" }
+        "destino": { "enum": ["midgard", "nidavellir", "dns_midgard", "nornas", "internet_1", "internet_2"] },
+        "estado": { "enum": ["arriba", "caido", "desconocido", "sin_configurar"], "description": "desconocido también si el último sondeo tiene más de 30 s" },
+        "latencia_ms": { "type": ["number", "null"], "minimum": 0, "description": "Del último sondeo; null si falló" },
+        "ultimo_contacto_s": { "type": ["integer", "null"], "minimum": 0, "description": "Segundos desde la última respuesta; null si no ha respondido (AC-121)" }
       }
     },
 
@@ -24,32 +22,36 @@
       "properties": { "v": true, "tipo": { "const": "suscribir" } }, "additionalProperties": false
     },
     "estado": {
-      "description": "vanaheimd a vor",
+      "description": "vanaheimd a vor. Lleva los datos, no textos ya montados: cómo se enseñan lo decide Vör",
       "allOf": [ { "$ref": "#/$defs/base" } ],
-      "required": ["estado_global", "fuentes", "bloques", "version"],
+      "required": ["version", "hlidskjalf", "sondeo"],
       "additionalProperties": false,
       "properties": {
         "v": true, "tipo": { "const": "estado" },
-        "version": { "type": "string", "description": "versión y commit instalados (AC-007)" },
-        "estado_global": { "$ref": "#/$defs/severidad" },
-        "cabecera": { "type": "string", "maxLength": 120, "description": "p. ej. «midgard no responde (sondeo local)» (AC-121, AC-122)" },
-        "fuentes": {
+        "version": { "type": "string", "maxLength": 40, "description": "Versión instalada de Vanaheim (AC-007). El commit llega con T-020" },
+        "hlidskjalf": {
+          "description": "Lo mismo que enseña vanaheimd --resumen, con el último resumen aunque la petición más reciente fallara",
           "type": "object", "additionalProperties": false,
+          "required": ["cabecera", "fallo", "edad_s", "version", "aviso_version", "incompletas", "resumen"],
           "properties": {
-            "resumen": { "type": "object", "properties": { "ok": { "type": "boolean" }, "edad_s": { "type": "integer" } }, "additionalProperties": false },
-            "mimir": { "type": "object", "properties": { "ok": { "type": "boolean" } }, "additionalProperties": false },
-            "sondeo": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+            "cabecera": {
+              "type": "object", "additionalProperties": false, "required": ["estado", "texto", "motivo"],
+              "properties": {
+                "estado": { "enum": ["NORMAL", "DEGRADADA", "CRITICA", "SIN_DATOS", null], "description": "null: sin autorización (AC-112). SIN_DATOS si el resumen tiene más de 60 s (AC-110)" },
+                "texto": { "type": "string" },
+                "motivo": { "type": ["string", "null"] }
+              }
+            },
+            "fallo": { "enum": ["sin_configurar", "token_invalido", "sin_autorizacion", "sin_respuesta", "http", "ilegible", null] },
+            "edad_s": { "type": ["integer", "null"], "minimum": 0 },
+            "version": { "description": "La del resumen, tal como llega" },
+            "aviso_version": { "type": ["string", "null"], "description": "AC-113" },
+            "incompletas": { "type": "array", "items": { "type": "string" }, "description": "Partes del resumen que faltan o están mal formadas" },
+            "resumen": { "type": ["object", "null"], "description": "Resumen v2 de Hlidskjalf ya validado y saneado. null si no ha llegado ninguno, tras un 401 o si no cabe" }
           }
         },
-        "bloques": {
-          "type": "object", "additionalProperties": false, "required": ["red", "nodos", "alertas", "sensores"],
-          "properties": {
-            "red": { "type": "array", "items": { "$ref": "#/$defs/item" } },
-            "nodos": { "type": "array", "items": { "$ref": "#/$defs/item" } },
-            "alertas": { "type": "array", "items": { "$ref": "#/$defs/item" } },
-            "sensores": { "type": "array", "items": { "$ref": "#/$defs/item" } }
-          }
-        }
+        "resumen_omitido": { "const": true, "description": "Solo si el mensaje pasaba de 512 KiB: va sin el resumen" },
+        "sondeo": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/sondeo" }, "description": "Los seis destinos (AC-121, AC-122)" }
       }
     },
     "detalle": {
