@@ -2,7 +2,8 @@
 
 Comprueba los entregables de la reformulación X1: `.github/workflows/release.yml` (disparadores, permisos, cadena de
 suministro, secreto, compilación, empaquetado, firma, publicación y ensayo en los PR), `deploy/minisign.pub` y el
-runbook `docs/05-deployment/release.md`. El oráculo y su origen están en apoyo_t002.py.
+runbook `docs/05-deployment/release.md`. Desde la X1 del 2026-12-28, también la lista BINARIOS_AARCH64 contra los
+programas del código (b01 a b03, w01 a w05). El oráculo y su origen están en apoyo_t002.py.
 
 Qué corre en cada evento se decide evaluando los `if:` de trabajos y pasos, y los `needs`, en tres contextos
 simulados: push a main, push del tag vX.Y.Z (con la versión de Cargo.toml) y pull_request. Si una condición no se
@@ -13,6 +14,8 @@ github.ref_type, github.ref_name y needs.
 
 import os
 import re
+import shutil
+import tempfile
 import unittest
 
 import apoyo_t001 as T1
@@ -443,10 +446,7 @@ class V_Version(_ConRelease):
     def test_v01_comprueba_tag_contra_cargo_antes_de_publicar(self):
         publican = self.r.trabajos_que_publican()
         self.assertTrue(publican, "falta 'gh release create' en release.yml (X1)")
-        rx_tag = re.compile(r"GITHUB_REF_NAME|GITHUB_REF\b|github\.ref_name|github\.ref\b")
-        rx_cargo = re.compile(r"Cargo\.toml|cargo\s+(?:metadata|pkgid|read-manifest)")
-        pasos = [p for p in self.r.pasos if rx_tag.search(p.run_crudo) and rx_cargo.search(p.run_crudo)
-                 and self.r.estado_paso(p, "tag") is True]
+        pasos = [p for p in self.r.pasos if A.compara_tag_y_cargo(p.run_crudo) and self.r.estado_paso(p, "tag") is True]
         self.assertTrue(pasos, "falta, en el push del tag, un paso que compare el tag (GITHUB_REF_NAME o github.ref_name) "
                                "con la versión de Cargo.toml (X1)")
         for jid in publican:
@@ -557,6 +557,154 @@ class E_Empaquetado(_ConRelease):
     def test_e05_ni_pr_ni_main_publican(self):
         for c in ("pr", "pr-main", "main"):
             self.no_corren(A.RX_GH_RELEASE, c, "X1: solo el tag publica la release")
+
+
+# --------------------------------------------------------------------------------------------- guarda de binarios
+
+
+class B_Binarios(_ConRelease):
+    """X1 del 2026-12-28: la lista BINARIOS_AARCH64, comparada con el código en cada PR (reglas 1, 6 y 7), y la
+    comprobación del paquete en `compilar` (reglas 2 a 4; su comportamiento lo prueba el nivel 2, n10 a n18)."""
+
+    def test_b01_la_lista_es_la_del_codigo(self):
+        lista = A.leer_lista_binarios(self.r.wf)
+        self.assertEqual(len(lista), len(set(lista)), "%s repite nombres: %r" % (A.LISTA_BINARIOS, lista))
+        for n in A.FUERA_DEL_PAQUETE_DEL_PI:
+            self.assertNotIn(n, lista, "%s no va en el paquete del Pi (X1 2026-12-28, regla 7)" % n)
+        programas = A.programas_del_workspace()
+        olvidados, sobrantes = A.comparar_lista(lista, programas)
+        self.assertEqual((olvidados, sobrantes), ([], []),
+                         "%s de release.yml no coincide con los programas del código (X1 2026-12-28, regla 6). En el código y "
+                         "no en la lista: %r. En la lista y no en el código: %r" % (A.LISTA_BINARIOS, olvidados, sobrantes))
+
+    def test_b02_la_lista_solo_se_define_una_vez(self):
+        # Una redefinición en un trabajo, un paso o GITHUB_ENV dejaría sin efecto la que compara b01.
+        A.leer_lista_binarios(self.r.wf)
+        malos = []
+        for jid, job in self.r.jobs.items():
+            for donde, b in [("trabajo '%s'" % jid, job)] + [("trabajo '%s', paso %d" % (jid, k + 1), p)
+                                                             for k, p in enumerate(T1.pasos(job))]:
+                if A.LISTA_BINARIOS in (b.get("env") if isinstance(b.get("env"), dict) else {}):
+                    malos.append(donde + " (env)")
+                if re.search(r"\b%s\+?=" % A.LISTA_BINARIOS, str(b.get("run") or "")):
+                    malos.append(donde + " (run)")
+        self.assertEqual(malos, [], "%s se define solo en el env de nivel workflow (X1 2026-12-28, regla 1): %s"
+                         % (A.LISTA_BINARIOS, malos))
+
+    def test_b03_compilar_usa_la_lista_antes_de_firmar(self):
+        # El CI solo ejecuta el nivel estático: esto avisa en el PR si alguien quita la guarda.
+        A.leer_lista_binarios(self.r.wf)
+        self.assertIn(A.TRABAJO_COMPILAR, self.r.jobs, "falta el trabajo '%s' (X1 2026-12-28, regla 4)" % A.TRABAJO_COMPILAR)
+        empaqueta = [o.paso.indice for o, s in self.corren(A.RX_TAR, "tag")
+                     if o.jid == A.TRABAJO_COMPILAR and A.es_tar_que_crea(s)]
+        self.assertTrue(empaqueta, "en el tag, '%s' no crea el paquete" % A.TRABAJO_COMPILAR)
+        guarda = [p for p in self.r.pasos if p.jid == A.TRABAJO_COMPILAR and p.run_crudo
+                  and A.LISTA_BINARIOS in T1.volcado([p.run_crudo, p.paso.get("env")])
+                  and p.indice >= min(empaqueta) and self.r.estado_paso(p, "tag") is True]
+        self.assertTrue(guarda, "en el tag, ningún paso de '%s' usa %s después de empaquetar: falta la comprobación del "
+                                "paquete (X1 2026-12-28, reglas 2 a 4)" % (A.TRABAJO_COMPILAR, A.LISTA_BINARIOS))
+        for jid in sorted(set(self.r.trabajos_secretos()) | set(self.r.trabajos_que_publican())):
+            self.assertIn(A.TRABAJO_COMPILAR, self.r.ancestros(jid), "'%s' no depende (needs) de '%s': podría firmar o "
+                          "publicar un paquete incompleto (X1 2026-12-28, regla 4)" % (jid, A.TRABAJO_COMPILAR))
+
+
+class W_ProgramasDelWorkspace(unittest.TestCase):
+    """El lector de b01, probado con el árbol real y con árboles sintéticos: sin cargo, con las reglas de Cargo."""
+
+    def arbol(self, ficheros):
+        d = tempfile.mkdtemp(prefix="vanaheim-t002-ws-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        for nombre, texto in ficheros.items():
+            p = os.path.join(d, *nombre.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8", newline="") as h:
+                h.write(texto)
+        return d
+
+    @staticmethod
+    def paquete(nombre, resto=""):
+        return '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n%s' % (nombre, resto)
+
+    def completo(self):
+        """Un workspace con todas las formas de declarar un programa."""
+        return {
+            "Cargo.toml": '[workspace]\nresolver = "3"\nmembers = ["crates/*", "extra"]\nexclude = ["crates/fuera"]\n',
+            # [[bin]] con otro nombre sobre src/main.rs: el implícito no cuenta.
+            "crates/uno/Cargo.toml": self.paquete("uno", '[[bin]]\nname = "prog-uno"\npath = "src/main.rs"\n'),
+            "crates/uno/src/main.rs": "fn main() {}\n",
+            # src/main.rs implícito, src/bin/*.rs y src/bin/*/main.rs; src/bin/datos no lleva main.rs.
+            "crates/dos/Cargo.toml": self.paquete("dos"),
+            "crates/dos/src/main.rs": "fn main() {}\n",
+            "crates/dos/src/bin/dos-a.rs": "fn main() {}\n",
+            "crates/dos/src/bin/dos-b/main.rs": "fn main() {}\n",
+            "crates/dos/src/bin/datos/nota.txt": "",
+            # [[bin]] sin path, junto a los implícitos.
+            "crates/tres/Cargo.toml": self.paquete("tres", '[[bin]]\nname = "tres-a"\n'),
+            "crates/tres/src/lib.rs": "",
+            "crates/tres/src/bin/tres-a.rs": "fn main() {}\n",
+            "crates/tres/src/bin/tres-b.rs": "fn main() {}\n",
+            # autobins = false: solo los declarados.
+            "crates/cuatro/Cargo.toml": self.paquete("cuatro", 'autobins = false\n[[bin]]\nname = "cuatro-a"\n'
+                                                               'path = "otro/a.rs"\n'),
+            "crates/cuatro/otro/a.rs": "fn main() {}\n",
+            "crates/cuatro/src/bin/cuatro-b.rs": "fn main() {}\n",
+            # Una librería no aporta nada; su dependencia por ruta entra en el workspace sin estar en members.
+            "crates/lib/Cargo.toml": self.paquete("lib", '[dependencies]\noculto = { path = "../../oculto" }\n'),
+            "crates/lib/src/lib.rs": "",
+            "oculto/Cargo.toml": self.paquete("oculto"),
+            "oculto/src/lib.rs": "",
+            "oculto/src/main.rs": "fn main() {}\n",
+            # Excluido del workspace.
+            "crates/fuera/Cargo.toml": self.paquete("fuera"),
+            "crates/fuera/src/main.rs": "fn main() {}\n",
+            # El de los servidores no va en el paquete del Pi (regla 7).
+            "extra/Cargo.toml": self.paquete(A.BINARIO_ORDEN),
+            "extra/src/main.rs": "fn main() {}\n",
+        }
+
+    ESPERADOS = ["cuatro-a", "dos", "dos-a", "dos-b", "oculto", "prog-uno", "tres-a", "tres-b"]
+
+    def test_w01_arbol_real(self):
+        programas = A.programas_del_workspace()
+        for n in A.PROGRAMAS_X1:
+            self.assertIn(n, programas, "el lector no encuentra %s en el código (X1 2026-12-28, regla 1): %r"
+                          % (n, programas))
+        self.assertNotIn(A.BINARIO_ORDEN, programas)
+
+    def test_w02_todas_las_formas_de_declarar_un_programa(self):
+        self.assertEqual(A.programas_del_workspace(self.arbol(self.completo())), self.ESPERADOS)
+
+    def test_w03_detecta_un_programa_olvidado(self):
+        nuevos = {
+            "src/main.rs": ({"crates/vor/Cargo.toml": self.paquete("vor"), "crates/vor/src/main.rs": "fn main() {}\n"}, "vor"),
+            "[[bin]]": ({"crates/vor/Cargo.toml": self.paquete("pantalla", '[[bin]]\nname = "vor"\npath = "src/x.rs"\n'),
+                         "crates/vor/src/x.rs": "fn main() {}\n"}, "vor"),
+            "src/bin": ({"crates/lib/src/bin/vor.rs": "fn main() {}\n"}, "vor"),
+        }
+        for forma, (ficheros, nombre) in nuevos.items():
+            with self.subTest(forma):
+                d = self.arbol(dict(self.completo(), **ficheros))
+                self.assertEqual(A.comparar_lista(self.ESPERADOS, A.programas_del_workspace(d)), ([nombre], []))
+
+    def test_w04_detecta_un_programa_que_ya_no_existe(self):
+        arbol = self.completo()
+        del arbol["crates/dos/src/bin/dos-a.rs"]
+        d = self.arbol(arbol)
+        self.assertEqual(A.comparar_lista(self.ESPERADOS, A.programas_del_workspace(d)), ([], ["dos-a"]))
+        # Y uno que cambia de nombre sale en los dos lados.
+        arbol["crates/dos/src/bin/dos-c.rs"] = "fn main() {}\n"
+        d = self.arbol(arbol)
+        self.assertEqual(A.comparar_lista(self.ESPERADOS, A.programas_del_workspace(d)), (["dos-c"], ["dos-a"]))
+
+    def test_w05_formato_de_la_lista(self):
+        self.assertEqual(A.leer_lista_binarios({"env": {A.LISTA_BINARIOS: "vanaheim-instalar vanaheimd"}}),
+                         ["vanaheim-instalar", "vanaheimd"])
+        for mala in (None, "", "a,b", "a, b", "${{ vars.LISTA }}", ["a", "b"], "a\nb"):
+            with self.subTest(repr(mala)):
+                with self.assertRaises(AssertionError):
+                    A.leer_lista_binarios({"env": {A.LISTA_BINARIOS: mala}})
+        with self.assertRaises(AssertionError):
+            A.leer_lista_binarios({"jobs": {"compilar": {"env": {A.LISTA_BINARIOS: "vanaheimd"}}}})
 
 
 # --------------------------------------------------------------------------------------------- publicación
