@@ -31,6 +31,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ### Cambiado
 
+- ADR-0002 1.3.0 y contrato `ipc-v1` (T-012, HIG-287): reglas del socket de estado. El mensaje de `vanaheimd` a Vör lleva
+  el resumen completo y puede llegar a 512 KiB. Sigue siendo la versión 1, porque aún no lo usa ningún programa.
 - Plan 0.2.14, ADR-0006 1.3.0, ADR-0002 1.2.1 y contrato de métricas 0.2.1, X1 de T-011 (Jeremi, 2026-12-27): nueve
   reglas del sondeo local desde el Pi, que abre `:9472/metrics`.
 - La RTM de `vanaheim.yaml` lleva por AC sus tareas (`task`), sus issues (`linear`) y el carril más estricto de

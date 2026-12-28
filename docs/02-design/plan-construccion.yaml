@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.15
+version: 0.2.16
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -144,6 +144,17 @@ cambios:
     direcciones del propio Pi, de difusión y de multidifusión no valen como destino. ADR-0006 pasa a 1.3.1 y
     contratos/metricas.md a 0.2.2.'
   carga: '2026-12-27: comentario en HIG-284'
+- fecha: '2026-12-27'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-012: nueve reglas del socket de estado, escritas en ADR-0002. El contrato ipc-v1 se corrige sin pasar a
+    v2, porque aún no lo usa ningún programa: el mensaje de estado lleva el resumen completo en vez de textos de 120
+    caracteres, con los que Vör no podía enseñar las columnas de cada WAN (AC-102) ni las alertas de un incidente (AC-130), y
+    puede llegar a 512 KiB, porque el resumen real ya ocupa 9 KB. La tarea depende también de T-011, publica
+    vanaheim_sesiones_vor y crea el crate ipc, con rustix para leer el uid del otro extremo sin código unsafe. Entran en el
+    alcance el arranque, el sondeo, el resumen y las métricas de vanaheimd, las dependencias, los documentos y las pruebas de
+    T-011, que hoy exigen que esa métrica no exista. Quedan fuera las series del detalle (T-013) y el commit instalado
+    (AC-007), que se propondrá con T-020. ADR-0002 pasa a 1.3.0 y contratos/metricas.md a 0.2.3.'
+  carga: '2026-12-27: X1 de HIG-287 en un comentario; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -844,6 +855,7 @@ issues:
   asignado: Jeremi
   depende_de:
   - T-010
+  - T-011
   duplicado_de: null
   contrato:
     refs:
@@ -851,6 +863,7 @@ issues:
     - AC-153
     - ADR-0002
     - contrato ipc-v1
+    - contrato metricas
     spec: docs/01-requirements/vanaheim.md
     diseno:
     - docs/02-design/architecture.md
@@ -865,7 +878,20 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/vanaheimd/src/socket/**
+    - crates/vanaheimd/src/main.rs
+    - crates/vanaheimd/src/resumen/**
+    - crates/vanaheimd/src/sondeo/mod.rs
+    - crates/vanaheimd/src/metricas/**
+    - crates/vanaheimd/Cargo.toml
     - crates/ipc/**
+    - Cargo.toml
+    - Cargo.lock
+    - docs/02-design/adr/ADR-0002-procesos-y-separacion-de-privilegios.md
+    - docs/02-design/contratos/ipc-v1.schema.json
+    - docs/02-design/contratos/metricas.md
+    - docs/02-design/plan-construccion.yaml
+    - CHANGELOG.md
+    - tests/aceptacion/US-012/**
     - tests/aceptacion/US-015/**
     alcance_prohibido:
     - .github/**
