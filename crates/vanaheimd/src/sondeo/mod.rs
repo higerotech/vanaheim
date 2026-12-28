@@ -5,7 +5,6 @@ mod dns;
 mod ping;
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
-use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -80,7 +79,6 @@ fn al_azar() -> u64 {
 }
 
 /// Lo que se sabe de los destinos, en el orden de [`DESTINOS`].
-#[derive(Default)]
 pub struct Sondeo([Vigilado; DESTINOS.len()]);
 
 #[derive(Default)]
@@ -96,28 +94,63 @@ struct Vigilado {
 /// Lo que se publica de un destino.
 pub struct Medida {
     pub destino: &'static str,
-    /// `None` si no se sabe.
-    pub arriba: Option<bool>,
+    /// Tiene a quién llamar en `vanaheimd.conf`.
+    pub configurado: bool,
+    pub estado: Estado,
     pub latencia: Option<Duration>,
+    /// Cuánto hace que respondió por última vez.
+    pub ultimo_contacto: Option<Duration>,
 }
 
 impl Sondeo {
-    /// Lo que se puede publicar en el instante `ahora`. Un dato caducado es como no saber nada.
+    /// Sin ningún sondeo todavía, pero sabiendo ya qué destinos están configurados.
+    pub fn nuevo() -> Self {
+        let mut sondeo = Self(Default::default());
+        sondeo.preparar(&objetivos());
+        sondeo
+    }
+
+    /// Lo que se puede publicar en el instante `ahora`, de los seis. De un dato caducado solo queda el último contacto.
     pub fn medidas(&self, ahora: Duration) -> impl Iterator<Item = Medida> {
-        let vigentes = DESTINOS
-            .iter()
-            .zip(&self.0)
-            .filter(move |(_, v)| ahora.saturating_sub(v.medido) <= VIGENCIA);
-        vigentes.map(|(destino, v)| Medida {
-            destino,
-            arriba: match v.histeresis.estado() {
-                Estado::Desconocido => None,
-                Estado::Arriba => Some(true),
-                Estado::Caido => Some(false),
-            },
-            latencia: v.latencia,
+        DESTINOS.iter().zip(&self.0).map(move |(destino, v)| {
+            let vigente = ahora.saturating_sub(v.medido) <= VIGENCIA;
+            Medida {
+                destino,
+                configurado: v.objetivo.is_some(),
+                estado: if vigente {
+                    v.histeresis.estado()
+                } else {
+                    Estado::Desconocido
+                },
+                latencia: v.latencia.filter(|_| vigente),
+                ultimo_contacto: v
+                    .histeresis
+                    .ultimo_contacto()
+                    .map(|c| ahora.saturating_sub(c)),
+            }
         })
     }
+
+    /// Olvida lo que se sabía de los destinos cuyo objetivo ha cambiado: era de otra máquina.
+    fn preparar(&mut self, objetivos: &Objetivos) {
+        for (vigilado, objetivo) in self.0.iter_mut().zip(objetivos) {
+            if vigilado.objetivo.as_ref() != objetivo.as_ref().ok() {
+                *vigilado = Vigilado {
+                    objetivo: objetivo.as_ref().ok().cloned(),
+                    ..Vigilado::default()
+                };
+            }
+        }
+    }
+}
+
+/// A quién se llama en cada destino, o por qué no se puede.
+type Objetivos = [Result<Objetivo, String>; DESTINOS.len()];
+
+/// Los que diga ahora mismo la configuración.
+fn objetivos() -> Objetivos {
+    let conf = Conf::leer();
+    DESTINOS.map(|d| Objetivo::de(d, &conf))
 }
 
 /// Sondea para siempre.
@@ -125,9 +158,8 @@ pub fn servicio(comun: &Comun) -> ! {
     let mut registrados = [""; DESTINOS.len()];
     loop {
         let inicio = Instant::now();
-        let conf = Conf::leer();
-        let objetivos = DESTINOS.map(|d| Objetivo::de(d, &conf));
-        preparar(&comun.sondeo, &objetivos);
+        let objetivos = objetivos();
+        bloquear(&comun.sondeo).preparar(&objetivos);
         thread::scope(|s| {
             for (i, objetivo) in objetivos.iter().enumerate() {
                 if let Ok(objetivo) = objetivo {
@@ -162,33 +194,23 @@ pub fn servicio(comun: &Comun) -> ! {
     }
 }
 
-/// Olvida lo que se sabía de los destinos cuyo objetivo ha cambiado: era de otra máquina.
-fn preparar(sondeo: &Mutex<Sondeo>, objetivos: &[Result<Objetivo, String>; DESTINOS.len()]) {
-    for (vigilado, objetivo) in bloquear(sondeo).0.iter_mut().zip(objetivos) {
-        if vigilado.objetivo.as_ref() != objetivo.as_ref().ok() {
-            *vigilado = Vigilado {
-                objetivo: objetivo.as_ref().ok().cloned(),
-                ..Vigilado::default()
-            };
-        }
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
     #[test]
     fn un_sondeo_bloqueado_deja_de_publicarse() {
-        let mut sondeo = Sondeo::default();
+        let mut sondeo = Sondeo(Default::default());
         sondeo.0[0].medido = Duration::from_secs(100);
         sondeo.0[0]
             .histeresis
             .anotar(Duration::from_secs(100), true);
-        let arriba = |t| {
+        let visto = |t| {
             let mut m = sondeo.medidas(Duration::from_secs(t));
-            m.find(|m| m.destino == "midgard").and_then(|m| m.arriba)
+            let m = m.find(|m| m.destino == "midgard").expect("está");
+            (m.estado, m.ultimo_contacto.map(|c| c.as_secs()))
         };
-        assert_eq!((arriba(130), arriba(131)), (Some(true), None));
+        assert_eq!(visto(130), (Estado::Arriba, Some(30)));
+        assert_eq!(visto(131), (Estado::Desconocido, Some(31)));
     }
 }
