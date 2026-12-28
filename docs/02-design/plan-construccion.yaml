@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.21
+version: 0.2.22
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -213,6 +213,13 @@ cambios:
     lleva su propio commit. Entran en el alcance ratatui, Cargo.toml y Cargo.lock, vor en BINARIOS_AARCH64 y los documentos.
     No se publica otra versión hasta tener T-021 y T-022. vanaheim_build_info sigue pendiente.'
   carga: '2026-12-28: comentario en HIG-291; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020: validadas las 50 pruebas protegidas con las 16 decisiones del evaluador, que están en
+    tests/aceptacion/US-010/README.md. Entra en el alcance tests/aceptacion/US-015/prueba_t012_estatica.py: su test_e12 admite
+    ahora la ruta del socket también en crates/vor/src. La revisión independiente repite las mutaciones de m15, t16 y t18, que
+    el evaluador relajó después de mutarlas.'
+  carga: '2026-12-28: comentario en HIG-291'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1088,6 +1095,7 @@ issues:
     - tests/aceptacion/US-001/**
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
+    - tests/aceptacion/US-015/prueba_t012_estatica.py (solo test_e12)
     alcance_prohibido:
     - el resto de .github/**
     - AGENTS.md

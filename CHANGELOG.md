@@ -10,7 +10,7 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ### Cambiado
 
-- Plan 0.2.21, X1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
+- Plan 0.2.22, X1 y CP-2.1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
   En `ipc-v1`, Vör ignora los campos que no conoce del mensaje de estado, y el commit instalado lo pone Vör.
 - Plan 0.2.20 y contrato de métricas 0.2.4, X1 y CP-2.1 de T-030 (Jeremi, 2026-12-28): siete reglas y seis decisiones para
   que Mimir lea `vanaheimd` y avise si cae. Los demás puertos se leen cuando exista su servicio.
