@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.17
+version: 0.2.18
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -170,6 +170,15 @@ cambios:
     una pausa del proceso no se envían los mensajes atrasados; que el servidor cierre sin leer es un cierre normal; y un
     nombre que no sea UTF-8 en /etc/passwd o /etc/group no deja fuera a los miembros declarados.'
   carga: '2026-12-28: comentario en HIG-287'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de la guarda de binarios de T-002, decidida el 2026-12-26: siete reglas. release.yml declara la lista de
+    programas del paquete del Pi (hoy vanaheim-instalar y vanaheimd; vor se añade con T-020) y, con un tag, el trabajo compilar
+    falla antes de firmar si el .tar.gz final no lleva exactamente esos programas, cada uno un fichero normal, ejecutable, no
+    vacío y para ARM de 64 bits. main y los PR siguen igual. Una prueba estática compara en cada PR la lista con los programas
+    del código. vanaheim-orden queda fuera hasta su tarea. Cambian pruebas protegidas de T-002, que ajusta el evaluador
+    independiente. Plan, pruebas y código van en un solo PR, carril Rojo.'
+  carga: '2026-12-28: X1 en un comentario de HIG-272; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
