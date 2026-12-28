@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::sys::signal::{SigSet, Signal};
 use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::cursor::{Hide, Show};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -20,11 +21,6 @@ use rustix::process::getpgrp;
 use rustix::termios::{
     OptionalActions, QueueSelector, Termios, tcflush, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
 };
-use signal_hook::consts::signal::{
-    SIGALRM, SIGCONT, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2, SIGVTALRM, SIGWINCH,
-    SIGXCPU,
-};
-use signal_hook::iterator::Signals;
 
 use crate::comun::COMUN;
 
@@ -40,9 +36,18 @@ const DESPEDIDA: Duration = Duration::from_millis(300);
 /// Más allá se deja en blanco: el tamaño lo dice la terminal, y cada celda ocupa memoria.
 const MAXIMO: (u16, u16) = (600, 250);
 /// Las que otro programa puede enviar para terminar este, y dos que avisan de un cambio en la terminal.
-const SENALES: [i32; 11] = [
-    SIGALRM, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2, SIGVTALRM, SIGXCPU, SIGCONT,
-    SIGWINCH,
+const SENALES: [Signal; 11] = [
+    Signal::SIGALRM,
+    Signal::SIGHUP,
+    Signal::SIGINT,
+    Signal::SIGQUIT,
+    Signal::SIGTERM,
+    Signal::SIGUSR1,
+    Signal::SIGUSR2,
+    Signal::SIGVTALRM,
+    Signal::SIGXCPU,
+    Signal::SIGCONT,
+    Signal::SIGWINCH,
 ];
 
 fn bloquear() -> MutexGuard<'static, Option<(File, Termios)>> {
@@ -64,8 +69,11 @@ pub fn abrir() -> io::Result<Pantalla> {
         .custom_flags((OFlags::NONBLOCK | OFlags::NOCTTY).bits().cast_signed())
         .open("/dev/tty")?;
     let antes = tcgetattr(&tty)?;
-    let senales = Signals::new(SENALES)?;
-    thread::spawn(|| atender(senales));
+    // Bloqueadas en todos los hilos, que heredan esto, y esperadas en el suyo: la que llega antes de tiempo queda
+    // pendiente. Con un manejador, la que llega mientras se instala se puede perder.
+    let senales: SigSet = SENALES.into_iter().collect();
+    senales.thread_block()?;
+    thread::spawn(move || atender(&senales));
     let avisar = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |fallo| {
         // Con la terminal retenida hasta el final, el hilo que dibuja no puede acabar antes de que salga la causa.
@@ -199,18 +207,18 @@ impl Write for Salida {
     }
 }
 
-fn atender(mut senales: Signals) {
-    for senal in senales.forever() {
+fn atender(senales: &SigSet) {
+    while let Ok(senal) = senales.wait() {
         match senal {
-            SIGWINCH => COMUN.anotar(|v| v.repintar = true),
+            Signal::SIGWINCH => COMUN.anotar(|v| v.repintar = true),
             // Al volver de una parada, la pantalla y los modos pueden ser los de otro programa.
-            SIGCONT => {
+            Signal::SIGCONT => {
                 if let Some((tty, antes)) = &*bloquear() {
                     let _ = en_crudo(tty, antes);
                 }
                 COMUN.anotar(|v| v.repintar = true);
             }
-            _ => COMUN.salir(u8::try_from(128 + senal).unwrap_or(1)),
+            _ => COMUN.salir(u8::try_from(128 + senal as i32).unwrap_or(1)),
         }
     }
 }

@@ -88,11 +88,14 @@ fn limpiar(texto: &str) -> String {
         .collect()
 }
 
-/// Caracteres de formato: dirección del texto, ancho cero, selectores de variación y etiquetas.
+/// Los que Unicode manda no dibujar (`Default_Ignorable_Code_Point`), entre ellos los de dirección del texto, y las
+/// anotaciones entre líneas.
 const fn invisible(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{feff}'
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
         | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
-        | '\u{fe00}'..='\u{fe0f}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+        | '\u{fe00}'..='\u{fe0f}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// Un estado que no se conoce no se puede enseñar como si nada: el mensaje es ilegible.

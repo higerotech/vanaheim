@@ -12,8 +12,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 - **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
   versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
-  deja la terminal como estaba. Los otros tres bloques siguen vacíos hasta T-021 y T-022. Usa `ratatui` 0.30.2, y `vor`
-  entra en el paquete del Pi.
+  deja la terminal como estaba. Los otros tres bloques siguen vacíos hasta T-021 y T-022. Usa `ratatui` 0.30.2 y `nix` 0.32,
+  y `vor` entra en el paquete del Pi.
 
 ### Cambiado
 
