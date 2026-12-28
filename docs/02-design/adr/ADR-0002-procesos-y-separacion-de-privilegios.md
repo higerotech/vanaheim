@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.3.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -32,8 +32,9 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - `vanaheim-energia`: los pines GPIO;
    - `urd`: el puerto serie;
    - `vanaheim-gna`: la lectura del journal.
-2. **Comunicación local por sockets Unix** en `/run/vanaheim/` (`RuntimeDirectory=` de systemd), con JSON por líneas
-   y un tamaño máximo de 8 KiB por mensaje ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
+2. **Comunicación local por sockets Unix** en `/run/vanaheim/`, con JSON por líneas
+   y un tamaño máximo de 8 KiB por mensaje, o 512 KiB en los que envía `vanaheimd`
+   ([contrato IPC](../contratos/ipc-v1.schema.json)). Cada servidor:
    - lee el uid y el pid del cliente con `SO_PEERCRED`, que da el kernel y el cliente no puede falsificar;
    - decide con permisos de grupo y una lista de uids:
 
@@ -41,25 +42,60 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
      |---|---|---|---|
      | `estado.sock` | 0660 | `vanaheim-lectura` | `vor` y `jalcala` |
      | `acciones.sock` | 0660 | `vanaheim-actores` | `vor` y `jalcala` |
-     | `energia.sock` | 0600 | dueño `vanaheim-energia` | además, solo el uid de `vanaheim-acciones` (doble comprobación) |
+     | `energia.sock` | 0660 | `vanaheim-energia-cliente` (solo `vanaheim-acciones` y el propio servidor) | además, solo el uid de `vanaheim-acciones` (doble comprobación) |
+
+     **Corrección del 2026-12-25** (CP-2.1 de T-004, decidida por Jeremi): con modo 0600 y dueño `vanaheim-energia`,
+     `acciones` no podía ni conectarse. El grupo dedicado `vanaheim-energia-cliente` le da el permiso de conexión
+     solo a `acciones`, y `SO_PEERCRED` sigue comprobando su uid. Por la misma revisión: `/dev/gpiochip0` llega al Pi
+     como `root:gpio`, y una regla udev (T-071) lo pasa a `vanaheim-gpio` para que solo `energia` lo abra.
+
+   - **El directorio** lo crea tmpfiles, no `RuntimeDirectory=`: es de root, con modo 1755 y una ACL que deja crear
+     sockets solo a los tres servidores. El bit sticky impide que un servidor borre el socket de otro. Cada servidor
+     pone a su socket el modo y el grupo de la tabla, y por eso su filtro de llamadas al sistema admite `@chown`.
+   - **El cliente también comprueba al servidor:** antes de enviar nada, lee con `SO_PEERCRED` el uid del otro
+     extremo y corta si no es el esperado (`estado.sock` de `vanaheim`, `acciones.sock` de `vanaheim-acciones`,
+     `energia.sock` de `vanaheim-energia`). El bit sticky no basta: si `acciones` está caído, otro servicio puede
+     crear antes un `acciones.sock` falso y recibir el PIN que teclea Vör (THR-027). Revisión del PR #8 de T-004,
+     decidida por Jeremi el 2026-12-25.
 
 3. **El origen de una acción lo decide `acciones`, nunca Vör.** El uid `vor` es la consola: pide PIN. Un uid de
    `vanaheim-actores` con una sesión de logind de tipo remoto, cuyo líder es `sshd`, es ssh: no pide PIN (AC-205). La
    huella de la llave se saca del evento `Accepted publickey` de sshd en el journal, por el pid del líder de la sesión.
    No se lee de una variable de entorno, que el cliente podría fijar. Cualquier otro caso se rechaza y se audita.
+   Para leer la sesión del pid del cliente (`/proc/<pid>/cgroup`), `acciones` no lleva `ProtectProc=invisible`.
 4. **Endurecimiento de systemd en cada servicio:**
    - `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes` y `PrivateTmp=yes`;
-   - `CapabilityBoundingSet=` vacío, salvo que el sondeo necesite `CAP_NET_RAW`. Se evita fijando
-     `net.ipv4.ping_group_range` al grupo de `vanaheim`;
+   - `CapabilityBoundingSet=` vacío. El sondeo no necesita `CAP_NET_RAW`: el Pi ya permite el ping sin privilegios a
+     todos los grupos (`net.ipv4.ping_group_range`, visto el 2026-12-27);
    - `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `SystemCallFilter=@system-service`;
    - `ReadWritePaths=` limitado a su directorio de `/var/lib`, `MemoryMax=` según la tabla y `Restart=on-failure`;
    - `DevicePolicy=closed` con `DeviceAllow=`: `/dev/gpiochip0` solo para energía y `/dev/urd` solo para urd.
 5. **Vör es un cliente fino:** no abre conexiones de red ni lee ficheros de configuración sensibles. Recibe el estado
    por el socket cada 5 s (el núcleo empuja) y dibuja. Así, varias sesiones no multiplican las consultas a Yggdrasil:
    el núcleo consulta una vez para todas (AC-153).
+
+   Reglas del socket de estado (X1 de T-012, Jeremi, 2026-12-27):
+   - **Contenido:** la versión de Vanaheim, el resumen completo ya validado (con su estado, su antigüedad, el fallo si lo
+     hay y las partes incompletas) y los seis destinos del sondeo, con su latencia y el tiempo desde su último contacto.
+     Nunca el token.
+   - **Datos viejos:** si Nornas deja de responder, se sigue enviando el último resumen con su antigüedad, para que Vör
+     lo atenúe. Por encima de 60 s, el estado global es SIN DATOS. Tras un 401 no se envía ningún resumen.
+   - **Tamaño:** 8 KiB de Vör a `vanaheimd` y 512 KiB en sentido contrario, porque se aceptan resúmenes de hasta 256 KiB.
+     Si aun así no cabe, el mensaje sale sin el resumen y lo dice.
+   - **Ritmo:** el primer mensaje, al suscribirse; después, uno cada 5 s.
+   - **Quién entra:** los miembros declarados de `vanaheim-lectura` en `/etc/group`, por el uid que da el kernel. Los
+     demás no entran aunque los permisos del socket se lo permitan, tampoco root.
+   - **Sesiones independientes:** 8 por usuario como máximo, para que las de ssh no dejen sin sitio a la consola. Si una
+     no se suscribe en 2 s, envía algo no previsto o deja de leer, se cierra solo esa.
+   - **Si el socket no se puede abrir:** el sondeo y las métricas siguen, el registro lo dice y se reintenta. Un socket
+     abandonado se sustituye; uno que contesta es de otro proceso y no se toca.
+   - **Métrica:** `vanaheim_sesiones_vor`, por origen: `consola` es el usuario `vor` y `ssh`, los demás.
+   - **Lo que le toca a Vör:** si pasan más de 10 s sin un mensaje, el dato ya no es actual aunque el socket siga
+     abierto. Lo enseña como tal y se reconecta (T-020).
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
    el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
-   modo 600 (AC-241), y rechaza los PIN triviales (AC-243).
+   modo 600 (AC-241), y rechaza los PIN triviales (AC-243). Por esos 19 MiB, el `MemoryMax` de `acciones` es 32 MB
+   (con 20 MB quedaban 144 KB libres al verificar un PIN; decisión de Jeremi del 2026-12-25).
 
 ## Alternativas consideradas
 
@@ -81,5 +117,5 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
     instalador lo hace porque reemplaza la versión completa.
   - La huella de la llave depende del formato del log de sshd. Hay una prueba de contrato contra la versión de
     OpenSSH del Pi, y si el formato cambia, el origen queda como `ssh (huella desconocida)` y se avisa.
-- **Impacto en el threat model:** cubre THR-003, THR-004, THR-005, THR-010 (suplantar a Vör en un socket) y THR-017
-  (huella falsificada en la auditoría).
+- **Impacto en el threat model:** cubre THR-003, THR-004, THR-005, THR-010 (suplantar a Vör en un socket), THR-017
+  (huella falsificada en la auditoría) y THR-027 (servidor falso en un socket).

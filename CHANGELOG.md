@@ -8,6 +8,101 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+Primera versión con programas para el Pi: `vanaheim-instalar` y `vanaheimd`. Es una versión intermedia del Gate 2, que
+sigue abierto y cortará la 0.3.0. También es la primera release firmada. Vör todavía no existe.
+
+### Añadido
+
+- **Plan de construcción** (`docs/02-design/plan-construccion.yaml`, dimensionamiento-linear): 50 tareas y
+  170 puntos en la escala Fibonacci de HIG (1, 2, 3, 5), con carril de riesgo, contrato de tarea y dependencias.
+  Los 111 AC quedan cubiertos. CP-1.1 y CP-1.2 los aprobó Jeremi el 2026-12-25.
+- Issues de Linear HIG-271 a HIG-320: 43 en el proyecto VANAHEIM, con los hitos R1 a R4, y 7 en YGGDRASIL,
+  sin hito, que bloquean su tarea de VANAHEIM. T-001 a T-005 y T-031 entran en el Cycle 7. Label nuevo
+  `Componente › Vanaheim`.
+- T-007 (HIG-321): `vanaheim-instalar` instala sysusers, tmpfiles y unidades. Sale de T-004, que queda con los
+  ficheros de deploy y sin dependencias.
+- T-034 (HIG-322, YGGDRASIL): Thor publica los reinicios (NRestarts) de cada unidad. Es la mitad de AC-014 que
+  ninguna tarea cubría.
+- T-010 (HIG-283): `vanaheimd` lee cada 5 s el resumen de Hlidskjalf y registra los cambios de estado. Con más de 60 s sin
+  un resumen nuevo, SIN DATOS; con un 401, «sin autorización». El token no sale en ningún mensaje. `vanaheimd --resumen`
+  hace una sola petición y enseña el resultado. Necesita en el Pi `/etc/vanaheim/vanaheimd.conf` (ejemplo en
+  `deploy/vanaheimd/`) y `/etc/vanaheim/hlidskjalf.token`.
+- T-011 (HIG-284): `vanaheimd` sondea cada 10 s desde el Pi midgard, nidavellir, el DNS de midgard, Nornas y dos
+  direcciones de internet: caído tras 3 fallos seguidos, arriba con uno bueno. Publica el resultado, la antigüedad del
+  resumen, la memoria y la CPU en `:9472/metrics`. Las direcciones van en `vanaheimd.conf`: `midgard`, `nidavellir`,
+  `internet_1`, `internet_2` y `dns_nombre`.
+- T-012 (HIG-287): `vanaheimd` envía cada 5 s a cada sesión de Vör, por `/run/vanaheim/estado.sock`, el último resumen y el
+  estado de los seis destinos. Solo entran los miembros de `vanaheim-lectura`, con 8 sesiones por usuario como máximo.
+  `vanaheim_sesiones_vor` cuenta las abiertas. El crate `ipc` trae la conexión de cliente, que comprueba quién es el
+  servidor antes de enviar nada. Vör todavía no existe (T-020).
+- Guarda de binarios en `release.yml` (T-002, HIG-272): un tag `v*` ya no puede firmar ni publicar un paquete del Pi
+  incompleto. El run falla antes de firmar si el `.tar.gz` no lleva exactamente los programas de `BINARIOS_AARCH64`, hoy
+  `vanaheim-instalar` y `vanaheimd`. Una prueba compara la lista con el código en cada PR.
+
+### Cambiado
+
+- ADR-0002 1.3.0 y contrato `ipc-v1` (T-012, HIG-287): reglas del socket de estado. El mensaje de `vanaheimd` a Vör lleva
+  el resumen completo y puede llegar a 512 KiB. Sigue siendo la versión 1, porque aún no lo usa ningún programa.
+- Plan 0.2.14, ADR-0006 1.3.0, ADR-0002 1.2.1 y contrato de métricas 0.2.1, X1 de T-011 (Jeremi, 2026-12-27): nueve
+  reglas del sondeo local desde el Pi, que abre `:9472/metrics`.
+- La RTM de `vanaheim.yaml` lleva por AC sus tareas (`task`), sus issues (`linear`) y el carril más estricto de
+  ellas (`carril`). `tools/prd.py` los toma del plan y falla si un AC no tiene tarea, si el plan cita un AC que
+  no existe o si una tarea no tiene issue.
+- El CI de requisitos también corre cuando cambia el plan de construcción.
+- Plan 0.2.2, corrección tras CP-1.2 que decidió Jeremi el 2026-12-25: 52 tareas y 176 puntos. Toda tarea con AC
+  tiene pruebas protegidas (`tests/aceptacion/<US>/**` en vanaheim, las pruebas de su árbol en yggdrasil); las
+  tareas Rust que dependían de T-004 dependen también de T-001; las rutas de yggdrasil se corrigen contra su árbol
+  real (`rules`, `docker-compose.yml`, `nornas/hlidskjalf`, `sleipnir`). Linear actualizado y verificado.
+- CP-2.1 de T-004 (Jeremi, 2026-12-25), plan 0.2.3:
+  - `energia.sock` pasa a 0660 con el grupo `vanaheim-energia-cliente`; con 0600, `acciones` no podía conectarse
+    (ADR-0002 1.1.0);
+  - la regla udev que pasa `/dev/gpiochip0` (en el Pi, `root:gpio`) a `vanaheim-gpio` entra en el alcance de T-071
+    (HIG-310), y THR-005 la cita como control;
+  - la shell de login de `vor` es `/opt/vanaheim/actual/bin/vor`, sin `--consola`, porque passwd no admite
+    argumentos (ADR-0003 1.0.1, architecture.md 0.2.1).
+- Revisión independiente del PR #8 de T-004 (Jeremi, 2026-12-25), plan 0.2.4:
+  - cada cliente comprueba con `SO_PEERCRED` el uid del servidor antes de enviar, y `/run/vanaheim` lleva bit
+    sticky: amenaza nueva THR-027, servidor falso en un socket (ADR-0002 1.2.0, threat-model 0.2.2). Lo implementan
+    T-012 (crate `ipc`), T-020 y T-057 (Vör) y T-052 (`acciones` hacia energía);
+  - el `MemoryMax` de `acciones` sube a 32 MB para argon2id con m = 19 MiB. AC-011 se demuestra con el RSS medido
+    (T-006), no con la suma de los topes (architecture.md 0.2.2);
+  - el Pi arranca con `cgroup_disable=memory` y sin él se ignoran todos los `MemoryMax`: T-005 (HIG-280) añade
+    `cgroup_enable=memory` a `cmdline.txt`, y T-007 (HIG-321) se niega a arrancar los servicios sin el
+    controlador `memory` y comprueba el UID 470 de `vor` y que `jalcala` existe.
+- Plan 0.2.5, X1 de T-001 (Jeremi, 2026-12-25): `Cargo.lock` entra en el alcance de T-001 (HIG-271), porque
+  RNF-105 exige versionarlo.
+- Plan 0.2.6, X1 de T-003 (Jeremi, 2026-12-26): `Cargo.toml` y `Cargo.lock` entran en el alcance de T-003 (HIG-275)
+  para añadir el crate `instalar`. T-003 instala solo con `--desde`; la descarga de la release queda como deuda de
+  ADR-0001, y la comprobación de salud es solo `active` en 30 s, con vuelta atrás sola.
+- Plan 0.2.7, X1 de T-005 (Jeremi, 2026-12-26): `--preparar` amplía el alcance de T-005 (HIG-280) a `main.rs`,
+  `args.rs`, `fallo.rs`, `deploy/sysctl/**`, `deploy/watchdog/**` y sus pruebas protegidas. La red real sale de
+  `/etc/vanaheim/red.conf` en el Pi, y sshd y nftables se aplican con reversión automática a los 120 s salvo
+  confirmación desde una sesión ssh nueva.
+- Plan 0.2.8 y ADR-0003 1.0.2, CP-2.1 de T-005 (Jeremi, 2026-12-26): lo no confirmado de sshd y nftables se deshace
+  también al arrancar, se vuelve al último estado confirmado y el cortafuegos acepta mDNS desde la LAN. Corrige el plan
+  0.2.7: Prometheus está en midgard, no en nidavellir.
+- Plan 0.2.9 y ADR-0003 1.0.3 (Jeremi, 2026-12-26): el cortafuegos del Pi acepta ssh desde las direcciones IPv6 de
+  enlace local, para que `nodepi.local` no tarde 20 s en conectar. `--preparar` enmascara también
+  `triggerhappy.socket`, que dejaba dos errores en cada arranque.
+- Plan 0.2.10 y ADR-0001 1.0.1, X1 de T-007 (Jeremi, 2026-12-26): instalar una versión crea también usuarios y directorios,
+  instala las unidades cuyo binario trae el paquete y las arranca. Amplía el alcance de la tarea y aplaza sus pruebas en
+  el Pi y en una VM a la primera versión con servicios.
+- Plan 0.2.11 y ADR-0006 1.0.1, X1 de T-031 (Jeremi, 2026-12-26): la puerta de Vanaheim en midgard va en su propia red,
+  está cerrada mientras no se le dé la IP del Pi y limita las consultas a Mimir. La tarea pasa a tener pruebas
+  protegidas y puede tocar el CI de yggdrasil que las ejecuta.
+- ADR-0006 1.1.0, lo que cambió al construir la puerta (T-031, yggdrasil #204, validado por Jeremi el 2026-12-26 y el
+  2026-12-27): a Mimir solo pasan consultas sencillas; a Loki, JSON sin comprimir; y un temporizador repone el vecino
+  fijo del Pi. Obliga a T-013 (`vanaheimd`) y a T-040 (Gná). Los límites en Loki van en HIG-328, antes que Gná.
+- Plan 0.2.12, ADR-0006 1.2.0 y contratos 0.2.2, X1 de T-010 (Jeremi, 2026-12-27): reglas con las que `vanaheimd` lee el
+  resumen de Hlidskjalf. Un campo desconocido u otra versión ya no descartan el resumen (AC-113), y sin un estado global
+  válido la cabecera es SIN DATOS. La dirección de Nornas se escribe en el Pi. La tarea (HIG-283) puede crear el crate
+  `vanaheimd`.
+- Plan 0.2.13, ADR-0006 1.2.1 y contratos 0.2.3, CP-2.1 de T-010 (Jeremi, 2026-12-27): los textos del resumen pierden
+  también los caracteres invisibles, un fallo del token o de la configuración no queda tapado por un 401 anterior, y un
+  campo desconocido en la versión 2 se ignora sin aviso.
+
 ## [0.2.0] - 2026-12-25
 
 **Gate 1 aprobado por Jeremi**, que acepta los riesgos residuales RR-01 (pulso alargado por un cuelgue del kernel del Pi) y RR-02
@@ -69,6 +164,7 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0

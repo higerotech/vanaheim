@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.0
+* **Versión:** 0.2.3
 * **Gate:** 1
 * **Entrada:** `docs/01-requirements/vanaheim.yaml` (Gate 0, v0.1.0), `docs/00-project/data-classification.md`
 * **Decisiones:** [ADR-0001](adr/ADR-0001-placement-edge-y-despliegue.md) a [ADR-0008](adr/ADR-0008-radio-sdr-preliminar.md)
@@ -79,11 +79,11 @@ C4Container
 
 | Contenedor | Usuario de systemd | Lo que puede tocar | Interfaz | `MemoryMax` | Historias |
 |---|---|---|---|---|---|
-| Vör (consola) | `vor`, sin shell ni sudo | Solo los sockets de estado y de acciones | tty1 (getty con autologin) | 35 MB, en `user-<uid de vor>.slice` | US-010 a US-015, US-021 |
+| Vör (consola) | `vor`, sin shell interactiva ni sudo: su shell de login es Vör (`/opt/vanaheim/actual/bin/vor`) | Solo los sockets de estado y de acciones | tty1 (getty con autologin) | 35 MB, en `user-<uid de vor>.slice` | US-010 a US-015, US-021 |
 | Vör (ssh) | `jalcala`, la sesión del usuario | Igual que en la consola | Terminal ssh | — (proceso de la sesión) | US-015, US-020 |
 | vanaheimd | `vanaheim` | Token de Hlidskjalf, `/run/vanaheim/estado.sock` | Socket de estado y `:9472/metrics` | 30 MB | US-010 a US-013, US-003 |
-| acciones | `vanaheim-acciones` | Hash del PIN, llaves ssh, estado del bloqueo, `/run/vanaheim/acciones.sock` | Socket de acciones y `:9473/metrics` | 20 MB | US-020 a US-024 |
-| energia | `vanaheim-energia`, único miembro de `vanaheim-gpio` | `/dev/gpiochip0`, `/run/vanaheim/energia.sock` | Socket de energía (solo el uid de `acciones`) y `:9474/metrics` | 15 MB | US-040 a US-045 |
+| acciones | `vanaheim-acciones` | Hash del PIN, llaves ssh, estado del bloqueo, `/run/vanaheim/acciones.sock` | Socket de acciones y `:9473/metrics` | 32 MB (argon2id con m = 19 MiB, ADR-0002) | US-020 a US-024 |
+| energia | `vanaheim-energia`, único miembro de `vanaheim-gpio` (una regla udev le da ese grupo a `gpiochip0`) | `/dev/gpiochip0`, `/run/vanaheim/energia.sock` | Socket de energía (grupo `vanaheim-energia-cliente` y solo el uid de `acciones`) y `:9474/metrics` | 15 MB | US-040 a US-045 |
 | urd | `urd`, en el grupo `dialout` | `/dev/urd` y `/var/lib/urd` | `:9475/metrics` | 30 MB | EP-003 (Urd RF01 a RF09) |
 | gná | `vanaheim-gna`, en el grupo `systemd-journal` | Lectura del journal y su cursor | `:9476/metrics` | 15 MB | US-003 (AC-024), AC-234 |
 | radio | `vanaheim-radio` | El dongle RTL2832 | ADR-0008 | Fuera del presupuesto (AC-011) | EP-005 y EP-006 |
@@ -356,7 +356,7 @@ del Gate 0. Las pruebas de aceptación protegidas se escriben contra estos tipos
 | Concepto | Presupuesto | Cómo se garantiza |
 |---|---|---|
 | RSS de Vör | 30 MB o menos (AC-010) | `MemoryMax=35M` en el slice del usuario `vor`: la sesión de autologin cuelga de él, no de la unidad getty. Más una prueba de RSS con los 4 bloques llenos en el CI de aarch64 |
-| RSS de los servicios | 150 MB o menos en total, sin rtl_433 (AC-011) | Suma de los `MemoryMax` de la tabla de contenedores: 145 MB (35 + 30 + 20 + 15 + 30 + 15). Son topes, no consumo: el consumo real se mide en el primer Bolt. Las sesiones ssh de Vör son de `jalcala` y no cuentan |
+| RSS de los servicios | 150 MB o menos en total, sin rtl_433 (AC-011) | El RSS medido en el Pi (T-006). Los `MemoryMax` son topes por servicio, no consumo: suman 157 MB (35 + 30 + 32 + 15 + 30 + 15) y no se usan como evidencia de AC-011 (decisión de Jeremi del 2026-12-25). Hacen falta `cgroup_enable=memory` en el Pi, que lo fija T-005, y que T-007 se niegue a arrancar sin el controlador `memory`. Las sesiones ssh de Vör son de `jalcala` y no cuentan |
 | CPU de Vör | 10 % de un núcleo o menos (AC-012) | Redibujo incremental; el estado llega cada 5 s por el socket, sin sondear |
 | Escrituras en la SD | 50 MB al día o menos (AC-013) | journald con tope de 64 MB y sin depuración; SQLite con una escritura por minuto; `/run` y `/tmp` en RAM. Se mide en el primer Bolt de R1 con `/sys/block/mmcblk0/stat` |
 | USB | Ethernet, Arduino y RTL2832 comparten el bus USB 2.0 del Pi 3B | Hub USB alimentado, ya pendiente de compra; Urd va a 12 Mbit/s y el RTL2832 hasta unos 32 Mbit/s en ADS-B |
@@ -366,9 +366,9 @@ del Gate 0. Las pruebas de aceptación protegidas se escriben contra estos tipos
 El diseño necesita cambios en **yggdrasil**. Cada uno va con su issue y su PR en ese repo:
 
 1. **Puerta de Vanaheim en midgard** (ADR-0006): un nginx con dos servidores:
-   - `192.0.2.1:9090`, que solo admite `GET /api/v1/query` y `GET /api/v1/query_range` hacia Mimir. Mimir arranca
-     con `--web.enable-lifecycle`, así que un socat lo dejaría apagar con `POST /-/quit`;
-   - `192.0.2.1:3101`, que solo admite `POST /loki/api/v1/push` hacia Loki.
+   - `192.0.2.1:9090`, que solo admite `GET /api/v1/query` y `GET /api/v1/query_range` hacia Mimir, con consultas
+     sencillas. Mimir arranca con `--web.enable-lifecycle`, así que un socat lo dejaría apagar con `POST /-/quit`;
+   - `192.0.2.1:3101`, que solo admite `POST /loki/api/v1/push` hacia Loki, en JSON sin comprimir.
 
    Los dos aceptan solo a la IP del Pi.
 2. **Retención por flujo en Loki:** 9600 h (400 días) para `{host="vanaheim", clase="confidencial"}`. El resto sigue
@@ -379,6 +379,7 @@ El diseño necesita cambios en **yggdrasil**. Cada uno va con su issue y su PR e
    Lo manda `vanaheim-orden` con `docker kill --signal=USR1`.
 5. **Tarjeta VANAHEIM en Hlidskjalf** (AC-023).
 6. **Vecino ARP estático del Pi en midgard,** para que nadie en la LAN suplante su IP ante la puerta (THR-026).
+7. **Límites en Loki** (HIG-328), para que un envío masivo de registros desde el Pi no lo tumbe. Va antes que Gná (T-040).
 
 En **midgard y nidavellir** se instala `vanaheim-orden`, el usuario `vanaheim` y la regla de sudoers (ADR-0004), con
 el instalador de este repo.

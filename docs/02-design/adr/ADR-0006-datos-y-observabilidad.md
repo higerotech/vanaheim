@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.3.1 (revisión del 2026-12-27, T-011)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -34,17 +34,45 @@ Los requisitos piden:
 
 ## Decisión
 
-1. **Puerta de Vanaheim en midgard:** un nginx en el compose de yggdrasil, con `read_only`, `cap_drop: ALL`, 32 MB y
+1. **Puerta de Vanaheim en midgard:** un nginx en el compose de yggdrasil, con `read_only`, `cap_drop: ALL`, 64 MB y
    el digest fijado. Tiene dos servidores, y los dos admiten solo a `192.0.2.171`:
 
    | Escucha | Admite | Hacia | Todo lo demás |
    |---|---|---|---|
-   | `192.0.2.1:9090` | `GET /api/v1/query` y `GET /api/v1/query_range` | `mimir:9090` | 403 |
-   | `192.0.2.1:3101` | `POST /loki/api/v1/push`, con cuerpo de 1 MB como máximo | `loki:3100` | 403 |
+   | `192.0.2.1:9090` | `GET /api/v1/query` y `GET /api/v1/query_range`, con consultas sencillas | `mimir:9090` | 403 |
+   | `192.0.2.1:3101` | `POST /loki/api/v1/push`, en JSON sin comprimir y 1 MB como máximo | `loki:3100` | 403; más de 1 MB, 413 |
 
    Desde la red, el Pi **lee Mimir sin poder apagarlo** y **escribe en Loki sin poder leerlo**. Así, un Pi
    comprometido no saca de Loki los eventos de puertas ni la auditoría (MU-008). La `loki-puerta` de nidavellir no se
    toca.
+
+   Precisiones del X1 de T-031 (Jeremi, 2026-12-26):
+   - **Red:** llega a Mimir por una red propia que solo comparten las dos, y a Loki por `yggdrasil_loki_entrada`. No
+     alcanza a Grafana, Alertmanager ni al resto de `heimdall`.
+   - **Origen:** la IP admitida sale del `.env` de midgard. Sin ella, la puerta arranca y no deja entrar a nadie.
+   - **Consultas:** 5 por segundo, con ráfagas de 10, y 10 s de plazo, para que un fallo del Pi no sature Mimir. Lo que
+     pase del límite recibe un 429. Los envíos a Loki no se limitan aquí: ya lo hace Loki.
+   - **Reinicios:** resuelve `mimir` y `loki` en cada petición, no solo al arrancar, y arranca aunque no estén.
+   - **Vecino ARP fijo del Pi (THR-026):** se aplica sin recargar la red de midgard y queda guardado para los arranques.
+     La MAC se toma de la reserva de dnsmasq del propio midgard y no se publica. No protege de quien clone también la
+     MAC, y si se cambia la placa del Pi hay que repetir la instalación.
+
+   Cambios al construirla (Jeremi, 2026-12-26 y 2026-12-27). La segunda revisión tumbó Mimir y Loki con peticiones que
+   la puerta dejaba pasar, así que ahora también limita qué se pide:
+   - **Consultas sencillas:** una métrica con etiquetas exactas (`=`) y, como mucho, una función de tiempo (`rate`,
+     `increase`, `avg_over_time`, `max_over_time` o `min_over_time`) de hasta 1 h. Los parámetros son `query`, `start`,
+     `end`, `step`, `time` y `timeout`. Lo demás da 403: operadores, agregaciones, regex, subconsultas y funciones
+     anidadas. Lo que Vör necesite más complejo se calcula con una regla de grabación en yggdrasil, y él lee el resultado.
+   - **Envíos en JSON sin comprimir:** con `Content-Encoding`, protobuf u otro tipo, 403. Un envío comprimido de 1 MB se
+     convierte en mucho más dentro de Loki.
+   - **Envíos grandes a la vez:** caben unos 2 MB en vuelo; lo que no cabe recibe un 500, y con más de 64 envíos a la vez,
+     un 429. Quien envía tiene que reintentar.
+   - **Mimir** limita cada consulta a 500 000 muestras y 30 s, y pasa de 512 a 768 MB.
+   - **Configuración:** la puerta aplica sola sus ficheros nuevos en 30 s. Si no valen, sigue con los anteriores.
+   - **Vecino fijo:** un temporizador lo repone cada minuto, porque un corte de cable lo borra. Además pide
+     `dhcp-broadcast` en dnsmasq: sin esa opción, la respuesta de DHCP al Pi suelta el vecino.
+   - **Queda abierto:** cientos de MB de registros normales seguidos todavía pueden tumbar Loki. Se cierra en yggdrasil
+     (HIG-328) antes de que Gná empiece a enviar (T-040).
 2. **Etiquetas de Loki**, de cardinalidad baja y fija:
    - `host="vanaheim"`;
    - `servicio`: `acciones`, `energia`, `urd`, `vanaheimd` o `radio`;
@@ -56,7 +84,8 @@ Los requisitos piden:
 4. **Gná del Pi:** un binario de Rust de unos 5 MB que:
    - sigue el journal de las unidades `vanaheim-*` y `urd`;
    - toma solo los registros con el campo `VANAHEIM_CLASE`, que los servicios escriben con `sd_journal` nativo;
-   - los envía a Loki por lotes, cada 5 s o cada 500 líneas;
+   - los envía a Loki por lotes, cada 5 s o cada 500 líneas, en JSON sin comprimir y sin pasar de 1 MB por lote;
+   - reintenta si la puerta contesta 429 o 5xx;
    - guarda su **cursor de journald** en `/var/lib/vanaheim-gna/cursor` solo tras un envío confirmado.
 
    Si Loki o midgard caen, los eventos esperan en el journal persistente (ADR-0003) y Gná reanuda desde el cursor
@@ -71,10 +100,54 @@ Los requisitos piden:
 6. **Lecturas de `vanaheimd`:**
    - **Resumen de Hlidskjalf:** el token vive en `/etc/vanaheim/hlidskjalf.token`, de `root:vanaheim` con modo 640.
      Se pide cada 5 s con 3 s de plazo, y si el resumen tiene más de 60 s o no responde, se marca la antigüedad
-     (AC-111 y RNF-108). Se valida contra el esquema v2 de yggdrasil
-     (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`).
+     (AC-111 y RNF-108). Sigue el esquema v2 de yggdrasil
+     (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`), con las reglas de abajo para lo que se aparte de él.
    - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
-     sesiones.
+     sesiones. Solo consultas sencillas, las que admite la puerta (punto 1).
+
+   Reglas del cliente del resumen (X1 y CP-2.1 de T-010, Jeremi, 2026-12-27):
+   - **Petición:** cada 5 s, con 3 s de plazo y 256 KB como máximo. No sigue redirecciones ni usa los proxies del
+     entorno, para que el token solo llegue a Nornas.
+   - **Estado global:** el mismo valor que `estado_global.estado`. Si falta o no se reconoce, SIN DATOS, nunca NORMAL.
+   - **Antigüedad:** desde que llegó el último resumen bueno, como en la tablet y sin usar la hora del Pi. Con 60 s
+     justos todavía vale; por encima, SIN DATOS con la antigüedad. Un resumen con el mismo `generado` que el anterior
+     se muestra, pero no renueva la antigüedad.
+   - **Fallo de red, 5xx o respuesta ilegible, o falta la dirección o un token válido:** se conserva el último resumen
+     hasta los 60 s, con el motivo del fallo.
+   - **401:** «sin autorización» desde la primera respuesta, sin estado global. Se recupera solo cuando el token vuelve a
+     valer. Un fallo de red no lo tapa; si lo que falla es el fichero del token o la dirección, se dice esa causa, con
+     SIN DATOS. El estado de antes del 401 no vuelve a salir.
+   - **Campos desconocidos u otra versión (AC-113):** se usa lo que se entiende. Con otra versión, se avisa. Un campo
+     desconocido en la versión 2 se ignora sin aviso, porque Nornas puede añadir campos sin cambiar de versión. Una parte
+     que falta o está mal formada queda marcada como incompleta, nunca como vacía, y el resto sigue.
+   - **Token:** se lee en cada petición, así que se cambia sin reiniciar. Se rechaza si tiene menos de 32 caracteres o si
+     lo puede leer cualquier usuario. Nunca sale en registros, errores ni pantalla. Viaja sin cifrar por la LAN, igual
+     que el de la tablet.
+   - **Textos:** sin caracteres de control, invisibles ni de cambio de dirección, y con 300 caracteres como máximo, para
+     que un texto del resumen no pueda manipular la terminal de Vör ni engañar a quien lo lee.
+   - **Configuración:** la dirección de Nornas vive en `/etc/vanaheim/vanaheimd.conf`, que escribe Jeremi en el Pi; el
+     repositorio solo lleva un ejemplo. Si falta la dirección o el token, el servicio sigue en marcha y lo dice.
+   - **Registro:** solo los cambios de estado, para no gastar la SD.
+   - **Comprobación a mano:** `vanaheimd --resumen` hace una sola petición y enseña el resultado, sin el token.
+
+   Reglas del sondeo local (X1 de T-011, Jeremi, 2026-12-27):
+   - **Destinos (AC-120):** ping a `midgard`, `nidavellir`, `internet_1` e `internet_2`; consulta DNS a midgard
+     (`dns_midgard`); y conexión TCP a Nornas (`nornas`), sin petición ni token.
+   - **Direcciones:** en `/etc/vanaheim/vanaheimd.conf`, como IP y no como nombre, para no depender del DNS que se prueba.
+     La de Nornas es la de `resumen`, y el DNS que se prueba es el de la dirección de midgard. Un destino sin dirección no
+     se sondea, y el registro lo dice. Tampoco si es una dirección del propio Pi (loopback o `0.0.0.0`), que siempre
+     respondería.
+   - **Ritmo:** cada 10 s, con 2 s de plazo y todos a la vez. Uno caído no retrasa a los demás ni al resumen.
+   - **DNS:** se pregunta por un nombre de la casa, que también está en la configuración. Así un corte de internet no
+     parece un fallo de midgard. Solo vale una respuesta con dirección.
+   - **Caído o recuperado (AC-124):** caído tras 3 fallos seguidos y arriba con 1 bueno. Al arrancar es «desconocido»
+     hasta tener 1 bueno o 3 fallos; nunca sale arriba por defecto.
+   - **Último contacto:** se guarda el momento de la última respuesta de cada destino, para que Vör lo enseñe (AC-121).
+   - **Métricas:** en `:9472/metrics`, según el contrato. Un destino desconocido o sin configurar no publica estado, y
+     uno cuyo último sondeo falló no publica latencia. Si el sondeo se bloquea y lleva más de 30 s sin acabar, tampoco se
+     publica nada de ese destino: un «arriba» viejo no vale.
+   - **Puerto 9472 ocupado:** el servicio sigue sondeando, lo registra y lo reintenta.
+   - **Registro:** solo los cambios de estado, para no gastar la SD.
 7. **SQLite de Urd en la SD:**
    - modo WAL, `synchronous=NORMAL` y una escritura por minuto (Urd RNF03);
    - 400 días de muestras por minuto son unas 576 000 filas, del orden de 40 MB. Una purga diaria borra lo que pase de

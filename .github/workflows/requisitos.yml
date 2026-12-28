@@ -4,10 +4,10 @@ name: Requisitos
 
 on:
   pull_request:
-    paths: ["docs/01-requirements/**", "tools/prd.py"]
+    paths: ["docs/01-requirements/**", "docs/02-design/plan-construccion.yaml", "tools/prd.py"]
   push:
     branches: [develop]
-    paths: ["docs/01-requirements/**", "tools/prd.py"]
+    paths: ["docs/01-requirements/**", "docs/02-design/plan-construccion.yaml", "tools/prd.py"]
 
 permissions:
   contents: read

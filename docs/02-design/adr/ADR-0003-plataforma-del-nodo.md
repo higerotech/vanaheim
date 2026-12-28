@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.0
+* **Versión:** 1.0.3
 * **ID:** ADR-0003
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración insegura), A07 (autenticación)
@@ -37,8 +37,9 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
    - root no tiene contraseña utilizable y sshd pasa a `PermitRootLogin no` y `AllowUsers jalcala`;
    - el usuario `vanaheim` de los hosts no entra en el Pi: es al revés, el Pi entra en los hosts.
 2. **Consola física:**
-   - `getty@tty1` lleva un override con autologin del usuario `vor`, cuya shell es `/opt/vanaheim/actual/bin/vor
-     --consola`, no una shell interactiva. Si Vör termina, getty la relanza (AC-141), con `RestartSec=2s`;
+   - `getty@tty1` lleva un override con autologin del usuario `vor`, cuya shell es `/opt/vanaheim/actual/bin/vor`,
+     no una shell interactiva (passwd no admite argumentos: Vör sabe que está en la consola porque su entrada es
+     una tty; corrección del 2026-12-25, CP-2.1 de T-004). Si Vör termina, getty la relanza (AC-141), con `RestartSec=2s`;
    - `NAutoVTs=0` y `ReserveVT=0` en logind: no hay tty2 a tty6, así que Ctrl+Alt+F2 no lleva a ninguna parte
      (AC-143);
    - Vör de la consola ignora Ctrl+C y Ctrl+Z (modo raw de la terminal) y no ofrece ninguna tecla que lance un proceso;
@@ -47,16 +48,22 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
      encaje los cuatro bloques en el monitor HDMI (AC-144), fijada en `/etc/default/console-setup`;
    - sin PIN fijado, la consola queda en solo lectura (AC-242).
 3. **Servicios que sobran:**
-   - se enmascaran ModemManager, bluetooth, triggerhappy, wpa_supplicant y pigpiod. ModemManager sondea con comandos
+   - se enmascaran ModemManager, bluetooth, triggerhappy (también su socket, que sin el servicio deja dos errores en cada
+     arranque; corrección del 2026-12-26), wpa_supplicant y pigpiod. ModemManager sondea con comandos
      AT el puerto del Mega, como se vio en midgard (anexo de Urd), y pigpiod tocaría los mismos pines que
      `energia`;
    - en `config.txt`: `dtoverlay=disable-wifi`, `dtoverlay=disable-bt` y `dtparam=audio=off`;
    - avahi se queda: sirve `nodepi.local` si falla el DNS de midgard, lo que ayuda a diagnosticar justo cuando midgard
      cae.
 4. **Cortafuegos nftables en el Pi**, en su propia tabla `inet vanaheim`, sin `flush ruleset`:
-   - entrada: `22/tcp` desde `192.0.2.0/24`; `9471` a `9476/tcp` solo desde `192.0.2.1` (Prometheus);
-     ICMP; tráfico ya establecido;
-   - el resto se descarta. La salida no se filtra.
+   - entrada: `22/tcp` desde `192.0.2.0/24` y desde las direcciones IPv6 de enlace local (`fe80::/10`), que solo
+     existen dentro de la LAN: `nodepi.local` se resuelve también a una de ellas y, sin la regla, ssh tardaba unos
+     20 s en pasar a IPv4 (corrección del 2026-12-26, medida en el Pi); `9471` a `9476/tcp` solo desde `192.0.2.1` (Prometheus);
+     `5353/udp` (mDNS) desde `192.0.2.0/24`, porque sin él avahi no serviría `nodepi.local` (corrección del
+     2026-12-26, CP-2.1 de T-005); ICMP; tráfico ya establecido;
+   - el resto se descarta. La salida no se filtra;
+   - la subred y la IP reales salen de `/etc/vanaheim/red.conf`, que escribe Jeremi en el Pi. Sin ese fichero no se
+     toca el cortafuegos (X1 de T-005).
 5. **Arranque y fiabilidad:**
    - `RuntimeWatchdogSec=15s` en systemd, con el watchdog hardware del BCM2835, para que un cuelgue del kernel
      reinicie el Pi;
@@ -67,7 +74,11 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
    - `vanaheim-instalar --preparar` lo hace la primera vez y es idempotente;
    - cada cambio en `/etc` deja su copia en `/root/respaldos-config/`, nunca dentro de un directorio `*.d`;
    - las cuentas, sshd y el cortafuegos se aplican con una sesión ssh de respaldo abierta y con una prueba de acceso
-     antes de cerrarla.
+     antes de cerrarla;
+   - los cambios de sshd y nftables se deshacen solos a los 120 s, o en el siguiente arranque, si no se confirman con
+     `--preparar --confirmar` desde una sesión ssh nueva, abierta por IPv4: por IPv6 de enlace local entraría aunque la
+     `lan` de `red.conf` estuviera mal. Se vuelve al último estado confirmado (X1 y CP-2.1 de T-005,
+     2026-12-26).
 
 ## Alternativas consideradas
 

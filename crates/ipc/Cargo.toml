@@ -1,0 +1,16 @@
+[package]
+name = "ipc"
+description = "Sockets Unix entre los procesos de Vanaheim: conectar, comprobar quién está al otro lado y leer mensajes (ADR-0002)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# SO_PEERCRED y un connect con plazo, que la biblioteca estándar no ofrece, sin código unsafe nuestro.
+rustix = { version = "1.1", default-features = false, features = ["net", "std"] }

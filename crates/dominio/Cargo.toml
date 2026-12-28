@@ -1,0 +1,15 @@
+[package]
+name = "dominio"
+description = "Reglas de Vanaheim sin E/S: se prueban sin hardware (architecture.md, principio 2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Sin dependencias de E/S (tokio, red, SQLite, GPIO, serie...): la E/S vive en los adaptadores del borde.
+[dependencies]

@@ -3,7 +3,8 @@
 
 El YAML es la fuente de verdad. Este script:
   1. valida la trazabilidad (IDs únicos, sin huérfanos hacia arriba, sin referencias rotas);
-  2. reescribe la sección `rtm` del YAML (una fila por AC);
+  2. reescribe la sección `rtm` del YAML (una fila por AC, con sus tareas e issues de Linear tomadas de
+     docs/02-design/plan-construccion.yaml cuando existe);
   3. reescribe en cada PRD el bloque entre `<!-- generado:inicio -->` y `<!-- generado:fin -->`.
 
 Uso: python tools/prd.py            (escribe)
@@ -17,6 +18,8 @@ import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
 YAML = RAIZ / "docs/01-requirements/vanaheim.yaml"
+PLAN = RAIZ / "docs/02-design/plan-construccion.yaml"
+ORDEN_CARRIL = {"verde": 0, "amarillo": 1, "rojo": 2}
 PRD_POR_EPICA = {
     "EP-000": "vor.md",
     "EP-001": "vor.md",
@@ -68,7 +71,32 @@ def valida(d):
         for x in r["ac"]:
             if x not in acs:
                 errores.append(f"{r['id']}: AC {x} no existe")
+    plan = carga_plan()
+    if plan:
+        en_plan = {r for i in plan["issues"] for r in i["contrato"]["refs"] if r.startswith("AC-")}
+        for x in sorted(en_plan - acs):
+            errores.append(f"plan de construcción: {x} no existe")
+        for x in sorted(acs - en_plan):
+            errores.append(f"plan de construcción: {x} sin tarea")
+        for i in plan["issues"]:
+            if not i.get("linear"):
+                errores.append(f"plan de construcción: {i['ref_local']} sin issue de Linear")
     return errores
+
+
+def carga_plan():
+    """Plan de construcción (dimensionamiento-linear); None antes de cargarlo."""
+    return yaml.safe_load(PLAN.read_text(encoding="utf-8")) if PLAN.exists() else None
+
+
+def tareas_por_ac(plan):
+    """AC -> tareas del plan que lo citan, en el orden del plan."""
+    out = {}
+    for i in (plan or {}).get("issues", []):
+        for r in i["contrato"]["refs"]:
+            if r.startswith("AC-"):
+                out.setdefault(r, []).append(i)
+    return out
 
 
 def ac_de_rnf(d):
@@ -91,17 +119,25 @@ def rtm(d):
     for m in d["seguridad"]["escenarios_abuso"]:
         abuso.setdefault(m["historia_afectada"], []).append(m["id"])
     obligacion = {o["ac"] for o in d["obligaciones_prueba"]}
+    tareas = tareas_por_ac(carga_plan())
     filas = []
     for u in d["historias"]:
         for a in u["criterios"]:
-            filas.append({
+            fila = {
                 "ac": a["id"], "us": u["id"], "epica": u["epica"],
                 "objetivos": epicas[u["epica"]]["objetivos"],
                 "rnf": sorted(r for r, s in rnf_ac.items() if a["id"] in s),
                 "abuso": abuso.get(u["id"], []),
                 "obligacion_prueba": a["id"] in obligacion,
-                "estado": "planificado",
-            })
+            }
+            ts = tareas.get(a["id"], [])
+            if ts:
+                # Un AC puede repartirse entre tareas; el carril es el más estricto de ellas.
+                fila["task"] = [t["ref_local"] for t in ts]
+                fila["linear"] = [t["linear"] for t in ts]
+                fila["carril"] = max((t["contrato"]["carril_riesgo"] for t in ts), key=ORDEN_CARRIL.get)
+            fila["estado"] = "planificado"
+            filas.append(fila)
     return filas
 
 

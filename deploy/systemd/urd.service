@@ -1,0 +1,55 @@
+# urd: lee las tramas URD1 del Mega del tanque por /dev/urd y sirve :9475/metrics. T-004, HIG-279 (AC-006, AC-014;
+# endurecimiento de ADR-0002; enlace de ADR-0007).
+[Unit]
+Description=Urd, monitor del tanque de agua
+Documentation=https://github.com/higerotech/vanaheim/blob/develop/docs/02-design/adr/ADR-0007-enlace-al-tanque-usb-activo.md
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+ExecStart=/opt/vanaheim/actual/bin/urd
+User=urd
+Group=urd
+UMask=0027
+
+# AC-014: con el límite superado, el kernel mata el proceso (sin swap) y systemd lo reinicia; NRestarts lo cuenta.
+MemoryMax=30M
+MemorySwapMax=0
+OOMPolicy=stop
+Restart=on-failure
+RestartSec=5s
+
+# Endurecimiento (ADR-0002 punto 4, más lo compatible con el servicio para una exposición de 2.0 o menos).
+# Sin PrivateDevices: necesita el /dev real para /dev/urd, y DevicePolicy cierra el resto.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/urd rw
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/urd
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+
+[Install]
+WantedBy=multi-user.target
