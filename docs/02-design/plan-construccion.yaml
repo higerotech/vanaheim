@@ -139,7 +139,10 @@ cambios:
   decidido_por: Jeremi
   cambio: 'CP-2.1 de T-011: validadas las 57 pruebas protegidas (5ee3519) con las decisiones del evaluador. La que más se
     nota: la dirección de resumen tiene que llevar una IPv4 para que se sondee Nornas. Las pruebas de T-010 admiten las
-    líneas nuevas del registro, y entran en el alcance de la tarea.'
+    líneas nuevas del registro, y entran en el alcance de la tarea. El mismo día valida las 3 pruebas (1150d78) de los dos
+    casos que encontró la revisión independiente: un sondeo que lleva más de 30 s sin acabar deja de publicarse, y las
+    direcciones del propio Pi, de difusión y de multidifusión no valen como destino. ADR-0006 pasa a 1.3.1 y
+    contratos/metricas.md a 0.2.2.'
   carga: '2026-12-27: comentario en HIG-284'
 equipo: HIG
 convencion_epicas: hito
