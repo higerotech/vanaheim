@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.17
+version: 0.2.19
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -170,6 +170,24 @@ cambios:
     una pausa del proceso no se envían los mensajes atrasados; que el servidor cierre sin leer es un cierre normal; y un
     nombre que no sea UTF-8 en /etc/passwd o /etc/group no deja fuera a los miembros declarados.'
   carga: '2026-12-28: comentario en HIG-287'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de la guarda de binarios de T-002, decidida el 2026-12-26: siete reglas. release.yml declara la lista de
+    programas del paquete del Pi (hoy vanaheim-instalar y vanaheimd; vor se añade con T-020) y, con un tag, el trabajo compilar
+    falla antes de firmar si el .tar.gz final no lleva exactamente esos programas, cada uno un fichero normal, ejecutable, no
+    vacío y para ARM de 64 bits. main y los PR siguen igual. Una prueba estática compara en cada PR la lista con los programas
+    del código. vanaheim-orden queda fuera hasta su tarea. Cambian pruebas protegidas de T-002, que ajusta el evaluador
+    independiente. Plan, pruebas y código van en un solo PR, carril Rojo.'
+  carga: '2026-12-28: X1 en un comentario de HIG-272; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de la guarda de binarios de T-002: validadas las 66 pruebas protegidas (4ad0361) con las nueve decisiones del
+    evaluador, que están en tests/aceptacion/US-001/README.md. Cada tarea que añade un programa para el Pi (vor, urd,
+    vanaheim-acciones, vanaheim-pin, vanaheim-energia, vanaheim-gna) añade su nombre a BINARIOS_AARCH64 en release.yml, en el
+    mismo PR: esa línea es la única que puede tocar de .github/** si su contrato lo prohíbe. T-050 tiene que dejar
+    vanaheim-orden fuera del paquete del Pi, porque el workflow compila todo el workspace para aarch64 y el tag fallaría
+    porque sobra; para eso, y solo para eso, puede cambiar release.yml.'
+  carga: '2026-12-28: comentario en HIG-272'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1975,7 +1993,9 @@ issues:
     plan_rollback: obligatorio en el PR
     definicion_de_hecho:
       hereda: US-020
-      adicional: []
+      adicional:
+      - release.yml deja vanaheim-orden fuera del paquete aarch64 y decide si un tag exige su paquete x86_64 (guarda de binarios
+        de T-002)
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'

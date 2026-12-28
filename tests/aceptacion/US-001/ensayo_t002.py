@@ -10,11 +10,16 @@ Ejecuta los trabajos del workflow que corren en un evento simulado (push a main,
   GITHUB_PATH, GITHUB_OUTPUT y las salidas de los trabajos.
 - Lo que no se puede ejecutar aquí se sustituye por imitaciones en /runner/imitaciones, delante en el PATH:
   `cargo zigbuild` (deja en target/<triple>/release/ la salida de una compilación: la librería `dominio` y, según el
-  caso, binarios falsos de verdad: ELF aarch64 que piden GLIBC <= 2.36 o 2.38, y un ELF x86_64 estático),
+  caso, binarios falsos de verdad: ELF aarch64 que piden GLIBC <= 2.36 o 2.38, y ELF estáticos x86_64 y ARM de 32
+  bits; para la guarda de binarios, también un guion de shell, un fichero vacío o uno sin permiso de ejecución),
   `rustup`, `pip` y `python -m pip` (no hacen nada), `apt-get` (no hace nada: minisign ya está en la imagen),
   `sudo` (ejecuta la orden: el contenedor ya es root) y `gh` (anota la llamada; `gh release create` comprueba que
   cada asset existe y lo copia a /runner/publicado). `minisign` es el real (el que instale el workflow, o el 0.11
   de Debian 12, el del Pi); una envoltura anota cada llamada.
+- Solo si el caso pide una AVERÍA, una envoltura de `tar` cambia el paquete al crearlo (el resto de llamadas van al tar
+  real): le quita un programa, lo vacía, le quita el permiso de ejecución, lo cambia por un enlace o por otra
+  arquitectura, o añade uno. El empaquetado de hoy no produce esas averías: es un fallo INYECTADO, para probar que la
+  guarda mira el .tar.gz final y no target/ ni la carpeta de preparación. Cada avería hecha queda en el registro.
 - El secreto MINISIGN_SECRET_KEY es una clave EFÍMERA que genera la prueba, y solo llega a los trabajos con
   environment release en el evento tag, como en GitHub. Un trabajo con environment release fuera del tag falla:
   el environment está limitado a tags v*.
@@ -48,7 +53,11 @@ FALSOS = {
                                                "size_t (*volatile f)(char *, const char *, size_t) = strlcpy;",
                                                "int main(void){char b[8]; return (int)f(b, \"ab\", sizeof b) - 2;}"]),
     "x86_64-musl": ("x86_64-linux-musl", ["#include <stdio.h>", "int main(void){puts(\"orden\"); return 0;}"]),
+    # ARM de 32 bits: el error de target más fácil de cometer para un Raspberry Pi.
+    "arm-musl": ("arm-linux-musleabihf", ["#include <stdio.h>", "int main(void){puts(\"arm\"); return 0;}"]),
 }
+#: Contenidos falsos que no se compilan: los escribe la imitación de cargo.
+SIN_COMPILAR = {"vacio": "", "guion": "#!/bin/sh\necho vanaheim\n"}
 
 
 def dockerfile():
@@ -201,10 +210,14 @@ def compilar(args):
         h.write("%s/libdominio.rlib: crates/dominio/src/lib.rs\n" % d)
     with open("/runner/caso.json") as h:
         caso = json.load(h)
-    for nombre, fuente in caso.get("binarios", {}).get(triple, []):
+    for nombre, fuente, *modo in caso.get("binarios", {}).get(triple, []):
         destino = os.path.join(d, nombre)
-        shutil.copyfile("/opt/falsos/" + fuente, destino)
-        os.chmod(destino, 0o755)
+        if fuente in caso.get("sin_compilar", {}):
+            with open(destino, "w") as h:
+                h.write(caso["sin_compilar"][fuente])
+        else:
+            shutil.copyfile("/opt/falsos/" + fuente, destino)
+        os.chmod(destino, modo[0] if modo else 0o755)
     registrar("cargo", {"orden": "zigbuild", "target": target, "dir": d, "cwd": os.getcwd()})
 
 args = sys.argv[1:]
@@ -308,6 +321,87 @@ registrar("minisign", reg)
 sys.exit(p.returncode)
 ''',
 }
+#: Envoltura de tar que solo se instala en los casos con avería: {"tipo", "programa", "otro"}.
+TAR_CON_AVERIA = _COMUN + r'''
+import gzip, io, re, tarfile
+
+REAL = "/usr/bin/tar"
+a = sys.argv[1:]
+
+def crea(a):
+    if "--create" in a:
+        return True
+    if any(x.startswith("-") and not x.startswith("--") and "c" in re.split("[CfTXbHVI]", x[1:])[0] for x in a):
+        return True
+    return bool(a) and re.fullmatch("[A-Za-z]+", a[0]) is not None and "c" in a[0]
+
+def destino(a):
+    for i, x in enumerate(a):
+        if x.startswith("--file="):
+            return x.split("=", 1)[1]
+        corta = x.startswith("-") and not x.startswith("--") and x.endswith("f")
+        if (corta or x == "--file" or (i == 0 and re.fullmatch("[A-Za-z]*f", x))) and i + 1 < len(a):
+            return a[i + 1]
+    return "-"
+
+def averiar(datos, av):
+    comprimido = datos[:2] == bytes([0x1F, 0x8B])
+    crudo = gzip.decompress(datos) if comprimido else datos
+    salida, hecho = io.BytesIO(), False
+    with tarfile.open(fileobj=io.BytesIO(crudo), mode="r:") as t:
+        ms = [(m, t.extractfile(m).read() if m.isreg() else None) for m in t.getmembers()]
+    partes = [m.name.split("/") for m, _d in ms]
+    if not any(p[-2:-1] == ["bin"] or p[-1] == "bin" for p in partes):
+        return datos, False
+    with tarfile.open(fileobj=salida, mode="w", format=tarfile.GNU_FORMAT) as n:
+        for m, d in ms:
+            if m.name.split("/")[-2:] == ["bin", av["programa"]]:
+                hecho = True
+                if av["tipo"] == "quitar":
+                    continue
+                if av["tipo"] == "sin-permiso":
+                    m.mode &= ~0o111
+                elif av["tipo"] == "vaciar":
+                    d, m.size = b"", 0
+                elif av["tipo"] == "otra-arquitectura":
+                    d = open("/opt/falsos/x86_64-musl", "rb").read()
+                    m.size = len(d)
+                elif av["tipo"] == "enlace":
+                    m.type, m.linkname, m.size, d = tarfile.SYMTYPE, av["otro"], 0, None
+                elif av["tipo"] == "ajeno":
+                    x = tarfile.TarInfo(m.name.rsplit("/", 1)[0] + "/" + av["otro"])
+                    x.mode, x.mtime, x.size = m.mode, m.mtime, len(d)
+                    n.addfile(x, io.BytesIO(d))
+                else:
+                    sys.exit("tar (ensayo): averia desconocida " + av["tipo"])
+            n.addfile(m, io.BytesIO(d) if d is not None else None)
+    if not hecho:
+        return datos, False
+    r = salida.getvalue()
+    return (gzip.compress(r, mtime=0) if comprimido else r), True
+
+if not crea(a):
+    os.execv(REAL, [REAL] + a)
+with open("/runner/caso.json") as h:
+    av = json.load(h)["averia"]
+f = destino(a)
+p = subprocess.run([REAL] + a, stdout=subprocess.PIPE if f == "-" else None)
+if p.returncode:
+    sys.exit(p.returncode)
+if f == "-":
+    datos, hecho = averiar(p.stdout, av)
+    sys.stdout.buffer.write(datos)
+    sys.stdout.buffer.flush()
+else:
+    # -C y -f: tar abre el fichero de -f desde el directorio inicial.
+    with open(f, "rb") as h:
+        datos, hecho = averiar(h.read(), av)
+    with open(f, "wb") as h:
+        h.write(datos)
+if hecho:
+    registrar("averia", av)
+'''
+
 #: Alias que apuntan a la misma imitación.
 ALIAS = {"cargo-zigbuild": None, "pip3": "pip", "apt": "apt-get", "python": "python3"}
 
@@ -327,8 +421,9 @@ class Resultado:
         self.trabajos = {}
         self.log = []
         self.violaciones = []
+        self.fallos = []  # pasos que fallaron, en orden: {"trabajo", "indice", "paso" (el del YAML), "salida"}
         self.estado_pasos = []  # textos de GITHUB_ENV, GITHUB_OUTPUT y GITHUB_STEP_SUMMARY
-        self.registros = {"gh": [], "minisign": [], "cargo": [], "pip": [], "apt": [], "rustup": []}
+        self.registros = {"gh": [], "minisign": [], "cargo": [], "pip": [], "apt": [], "rustup": [], "averia": []}
         self.dir = None
 
     @property
@@ -345,6 +440,10 @@ class Resultado:
     def texto_log(self, cola=6000):
         t = "\n".join(self.log)
         return t[-cola:]
+
+    def primer_fallo(self):
+        """El primer paso que falló en el run, o None: es la causa; lo que venga después es consecuencia."""
+        return self.fallos[0] if self.fallos else None
 
     def publicaciones(self):
         return [g for g in self.registros["gh"] if g.get("orden", "").startswith("release ")]
@@ -387,12 +486,13 @@ class Ensayo:
     """Un run simulado de release.yml.
 
     contexto: 'main', 'tag' o 'pr'. version: la de Cargo.toml en la copia (None: la del árbol). tag: nombre del tag
-    (solo en 'tag'). binarios: {triple: [(nombre, falso)]} que deja `cargo zigbuild`. secreto: texto de la clave
-    secreta efímera (solo llega a environment release en 'tag'). clave_publica: texto que sustituye a
-    deploy/minisign.pub en la copia.
+    (solo en 'tag'). binarios: {triple: [(nombre, falso[, modo])]} que deja `cargo zigbuild` (modo 0o755 si no se da).
+    secreto: texto de la clave secreta efímera (solo llega a environment release en 'tag'). clave_publica: texto que
+    sustituye a deploy/minisign.pub en la copia. averia: {"tipo", "programa", "otro"} que se inyecta al crear el tar.
     """
 
-    def __init__(self, release, contexto, version=None, tag=None, binarios=None, secreto=None, clave_publica=None):
+    def __init__(self, release, contexto, version=None, tag=None, binarios=None, secreto=None, clave_publica=None,
+                 averia=None):
         self.r = release
         self.c = contexto
         self.version = version
@@ -400,6 +500,7 @@ class Ensayo:
         self.binarios = binarios or {}
         self.secreto = secreto
         self.clave_publica = clave_publica
+        self.averia = averia
         self.res = Resultado()
         self.salidas = {}
 
@@ -415,7 +516,10 @@ class Ensayo:
             _escribir(os.path.join(self.arbol, *A.CLAVE_PUBLICA), self.clave_publica)
         self.runner = os.path.join(self.res.dir, "runner")
         _escribir(os.path.join(self.runner, "lanzar.py"), LANZADOR)
-        _escribir(os.path.join(self.runner, "caso.json"), json.dumps({"binarios": self.binarios}))
+        _escribir(os.path.join(self.runner, "caso.json"),
+                  json.dumps({"binarios": self.binarios, "sin_compilar": SIN_COMPILAR, "averia": self.averia}))
+        if self.averia:
+            _escribir(os.path.join(self.runner, "imitaciones", "tar"), TAR_CON_AVERIA)
         for nombre, codigo in IMITACIONES.items():
             _escribir(os.path.join(self.runner, "imitaciones", nombre), codigo)
         for alias, destino in ALIAS.items():
@@ -587,7 +691,7 @@ class Ensayo:
                 continue
             con = {str(k): self._sustituir(T1.a_texto(v), raiz_ctx, donde)
                    for k, v in (paso.get("with") or {}).items()} if isinstance(paso.get("with"), dict) else {}
-            salidas, ok = {}, True
+            salidas, ok, salida = {}, True, ""
             if paso.get("uses"):
                 ok = self._accion(nombre, jid, donde, str(paso["uses"]), con)
             elif isinstance(paso.get("run"), str):
@@ -618,12 +722,13 @@ class Ensayo:
                     env_github.update(_leer_fichero_de_variables(datos["env"]))
                     caminos += [l.strip() for l in datos["path"].splitlines() if l.strip()]
                     salidas = _leer_fichero_de_variables(datos["output"])
-                    ok = datos["rc"] == 0
+                    ok, salida = datos["rc"] == 0, out[:pos]
             if pid:
                 pasos_ctx[pid] = A.Ctx(None, {"outputs": A.Ctx(None, salidas), "outcome": "success" if ok else "failure",
                                               "conclusion": "success" if ok else "failure"})
             if not ok:
                 fallo = True
+                self.res.fallos.append({"trabajo": jid, "indice": i, "paso": paso, "salida": salida})
         raiz_fin = self._raiz(jid, env_base, fila, pasos_ctx, None, needs)
         outs = job.get("outputs") if isinstance(job.get("outputs"), dict) else {}
         self.salidas[jid] = {str(k): self._sustituir(T1.a_texto(v), raiz_fin, "outputs del trabajo '%s'" % jid)
@@ -794,6 +899,35 @@ def miembros(p):
     import tarfile
     with tarfile.open(p, "r:gz") as t:
         return [(m.name, m.mode, m.isfile()) for m in t.getmembers()]
+
+
+def programas_del_tar(p):
+    """{nombre: descripción} de lo que hay en bin/ del paquete (sin directorios). La descripción es "ok" si es un
+    fichero normal, ejecutable, no vacío y ELF de 64 bits para ARM (X1 2026-12-28, regla 3); si no, el motivo."""
+    import tarfile
+    res = {}
+    with tarfile.open(p, "r:gz") as t:
+        for m in t.getmembers():
+            partes = [x for x in m.name.split("/") if x not in ("", ".")]
+            if len(partes) < 2 or partes[0] != "bin" or m.isdir():
+                continue
+            nombre = "/".join(partes[1:])
+            if nombre in res:
+                res[nombre] = "repetido"
+                continue
+            if not m.isreg():
+                res[nombre] = "no es un fichero normal"
+                continue
+            cabecera = t.extractfile(m).read(20)
+            if not m.mode & 0o100:
+                res[nombre] = "sin permiso de ejecución (%o)" % m.mode
+            elif m.size == 0:
+                res[nombre] = "vacío"
+            elif cabecera[:6] != b"\x7fELF\x02\x01" or int.from_bytes(cabecera[18:20], "little") != A.EM_AARCH64:
+                res[nombre] = "no es un ELF de 64 bits para ARM"
+            else:
+                res[nombre] = "ok"
+    return res
 
 
 def sha256(p):

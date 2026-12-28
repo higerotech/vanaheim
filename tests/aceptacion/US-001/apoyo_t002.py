@@ -16,6 +16,8 @@ El oráculo sale de:
   en los PR, permisos, GLIBC 2.36, contenido de los paquetes, formato de la clave pública, runbook);
 - ADR-0001 (decisiones 1 y 2: cargo-zigbuild, targets, nombres de los assets, firma desde el environment `release`,
   `/etc/vanaheim/minisign.pub`), AC-001 y RNF-105 (vanaheim.yaml), THR-008 y THR-016 (threat-model.md);
+- la X1 de la guarda de binarios, confirmada por Jeremi el 2026-12-28 (siete reglas: lista BINARIOS_AARCH64, paquete
+  exacto en los tags, comprobación del .tar.gz final en `compilar`, main y los PR sin cambios, lista contra el código);
 - las reglas de cadena de suministro que T-001 exige a ci.yml, que X1 extiende a release.yml.
 
 Nunca de una implementación: cuando se escribió no existía ninguna. Las decisiones del evaluador donde X1 no llega
@@ -29,6 +31,7 @@ VANAHEIM_IMAGEN_RUST). VANAHEIM_RAIZ no necesita ser un repositorio git en esta 
 import base64
 import binascii
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -92,6 +95,17 @@ PAQUETE_ORDEN = "vanaheim-orden-{v}-x86_64.tar.gz"
 SUMAS = "SHA256SUMS"
 FIRMA = "SHA256SUMS.minisig"
 BINARIO_ORDEN = "vanaheim-orden"
+#: Guarda de binarios (X1 del 2026-12-28). Variable `env` de nivel workflow con los programas que debe llevar el
+#: paquete del Pi, separados por espacios (regla 1), y trabajo donde va la comprobación (regla 4).
+LISTA_BINARIOS = "BINARIOS_AARCH64"
+TRABAJO_COMPILAR = "compilar"
+#: Los programas que ya existían al escribir la regla 1. La lista crece con el código (vor, T-020): lo que manda es la
+#: comparación con el workspace (b01), y esto solo prueba que el lector del workspace los encuentra.
+PROGRAMAS_X1 = ("vanaheim-instalar", "vanaheimd")
+#: Programas del workspace que no van en el paquete del Pi (regla 7).
+FUERA_DEL_PAQUETE_DEL_PI = {BINARIO_ORDEN}
+#: e_machine de ELF para ARM de 64 bits (EM_AARCH64) y clase ELF de 64 bits (regla 3).
+EM_AARCH64 = 183
 #: El paquete aarch64 lleva deploy/: unidades de systemd, sysusers.d y tmpfiles.d (X1).
 DIRS_DEPLOY = ("systemd", "sysusers.d", "tmpfiles.d")
 
@@ -1017,6 +1031,12 @@ RX_HERRAMIENTAS = (r"(?:^|[\s/])(?:minisign|sha256sum|shasum|cargo|cargo-zigbuil
                    r"rustup|python3?|pip3?|install)(?:\s|$)")
 
 
+def compara_tag_y_cargo(run):
+    """¿Menciona el `run:` el tag del evento y la versión de Cargo.toml? (v01 y n06)."""
+    return bool(re.search(r"GITHUB_REF_NAME|GITHUB_REF\b|github\.ref_name|github\.ref\b", run)
+                and re.search(r"Cargo\.toml|cargo\s+(?:metadata|pkgid|read-manifest)", run))
+
+
 def es_tar_que_crea(seg):
     toks = tokens_shell(seg)
     for i, t in enumerate(toks):
@@ -1069,6 +1089,127 @@ def unir(d, p):
     if not d or p.startswith(("$", "/", "~")):
         return p
     return d.rstrip("/") + "/" + p
+
+
+# --------------------------------------------------------------------------------------------- programas del workspace
+
+
+def _leer_manifiesto(p):
+    try:
+        with open(p, "rb") as h:
+            return tomllib.load(h)
+    except (OSError, ValueError) as e:
+        raise AssertionError("no se puede leer %s: %s" % (p.replace(os.sep, "/"), e))
+
+
+def _dependencias_por_ruta(manifiesto, directorio, base, comunes):
+    """Directorios de las dependencias `path = "..."` de un manifiesto, también las heredadas del workspace."""
+    tablas = [manifiesto] + [t for t in (manifiesto.get("target") or {}).values() if isinstance(t, dict)]
+    res = []
+    for t in tablas:
+        for clave in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for nombre, espec in (t.get(clave) or {}).items():
+                donde = directorio
+                if isinstance(espec, dict) and espec.get("workspace") is True:
+                    espec, donde = comunes.get(nombre), base
+                if isinstance(espec, dict) and isinstance(espec.get("path"), str):
+                    res.append(os.path.join(donde, espec["path"]))
+    return res
+
+
+def paquetes_del_workspace(base):
+    """Directorios de los paquetes del workspace de `base`, con las reglas de Cargo: la raíz si tiene [package], los
+    `members` (con comodines) menos los `exclude`, y las dependencias por ruta de los miembros que estén dentro."""
+    base = os.path.abspath(base)
+    raiz_ = _leer_manifiesto(os.path.join(base, "Cargo.toml"))
+    ws = raiz_.get("workspace") or {}
+    excluidos = [os.path.normpath(os.path.join(base, str(x))) for x in ws.get("exclude") or []]
+    pendientes = [base] if isinstance(raiz_.get("package"), dict) else []
+    explicitos = set()
+    for m in ws.get("members") or []:
+        hallados = sorted(glob.glob(os.path.join(base, str(m))))
+        if not hallados:
+            raise AssertionError("el miembro %r del workspace no existe en %s" % (m, base.replace(os.sep, "/")))
+        for d in hallados:
+            if os.path.isfile(os.path.join(d, "Cargo.toml")):
+                pendientes.append(d)
+                if not any(c in str(m) for c in "*?["):
+                    explicitos.add(os.path.normpath(d))
+    res = []
+    while pendientes:
+        d = os.path.normpath(pendientes.pop(0))
+        dentro = d == base or d.startswith(base + os.sep)
+        excluido = any(d == e or d.startswith(e + os.sep) for e in excluidos) and d not in explicitos
+        if d in res or not dentro or excluido or not os.path.isfile(os.path.join(d, "Cargo.toml")):
+            continue
+        res.append(d)
+        pendientes += _dependencias_por_ruta(_leer_manifiesto(os.path.join(d, "Cargo.toml")), d, base,
+                                             ws.get("dependencies") or {})
+    return res
+
+
+def programas_del_paquete_cargo(directorio):
+    """Nombres de los programas (targets bin) de un paquete de Cargo, sin ejecutar cargo: los [[bin]] del manifiesto
+    más, salvo `autobins = false`, los que Cargo descubre solo: src/main.rs (con el nombre del paquete),
+    src/bin/X.rs y src/bin/X/main.rs, si ningún [[bin]] usa ya ese nombre o ese fichero."""
+    manifiesto = _leer_manifiesto(os.path.join(directorio, "Cargo.toml"))
+    paquete = manifiesto.get("package") or {}
+    declarados = manifiesto.get("bin") or []
+    nombres, ficheros = [], set()
+    for b in declarados:
+        if not isinstance(b, dict) or not b.get("name"):
+            raise AssertionError("[[bin]] sin name en %s" % directorio.replace(os.sep, "/"))
+        if b.get("required-features"):
+            # Sin esas features, `cargo zigbuild --workspace` no lo compila: aquí no se adivina, se pregunta.
+            raise AssertionError("[[bin]] %s de %s usa required-features y esta prueba no sabe si se compila: decídelo en "
+                                 "CP-2.1" % (b["name"], directorio.replace(os.sep, "/")))
+        nombres.append(str(b["name"]))
+        if b.get("path"):
+            ficheros.add(os.path.normpath(os.path.join(directorio, str(b["path"]))))
+    if paquete.get("autobins") is not False:
+        descubiertos = [(str(paquete.get("name") or ""), os.path.join(directorio, "src", "main.rs"))]
+        carpeta = os.path.join(directorio, "src", "bin")
+        for x in sorted(os.listdir(carpeta)) if os.path.isdir(carpeta) else []:
+            if x.startswith("."):
+                continue
+            if x.endswith(".rs"):
+                descubiertos.append((x[:-3], os.path.join(carpeta, x)))
+            else:
+                descubiertos.append((x, os.path.join(carpeta, x, "main.rs")))
+        for nombre, fichero in descubiertos:
+            if os.path.isfile(fichero) and nombre not in nombres and os.path.normpath(fichero) not in ficheros:
+                nombres.append(nombre)
+    return nombres
+
+
+def programas_del_workspace(base=None):
+    """Programas que `cargo zigbuild --workspace` compila en el árbol `base` (por defecto, VANAHEIM_RAIZ), ordenados,
+    sin los que no van en el paquete del Pi (regla 7)."""
+    res = set()
+    for d in paquetes_del_workspace(base or raiz()):
+        res.update(programas_del_paquete_cargo(d))
+    return sorted(res - FUERA_DEL_PAQUETE_DEL_PI)
+
+
+def comparar_lista(lista, programas):
+    """(olvidados, sobrantes): programas del código que faltan en la lista, y nombres de la lista sin programa."""
+    return sorted(set(programas) - set(lista)), sorted(set(lista) - set(programas))
+
+
+_RE_LISTA = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?: +[A-Za-z0-9_][A-Za-z0-9_-]*)*")
+
+
+def leer_lista_binarios(wf):
+    """Nombres de BINARIOS_AARCH64, del `env` de nivel workflow. AssertionError si falta o no tiene el formato."""
+    env = wf.get("env") if isinstance(wf.get("env"), dict) else {}
+    if LISTA_BINARIOS not in env:
+        raise AssertionError("falta %s en el env de nivel workflow de release.yml: la lista de programas que debe llevar el "
+                             "paquete del Pi (X1 2026-12-28, regla 1)" % LISTA_BINARIOS)
+    v = env[LISTA_BINARIOS]
+    if not isinstance(v, str) or not _RE_LISTA.fullmatch(v.strip()):
+        raise AssertionError("%s debe ser un texto literal con los nombres separados por espacios (X1 2026-12-28); es %r"
+                             % (LISTA_BINARIOS, v))
+    return v.split()
 
 
 # --------------------------------------------------------------------------------------------- ficheros del árbol

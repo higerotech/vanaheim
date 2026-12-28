@@ -179,7 +179,8 @@ Aquí `VANAHEIM_RAIZ` no necesita ser un repositorio git.
   Comprueba disparadores (t01), permisos (p01, p02), cadena de suministro (s01 a s07), el secreto (k01 a k04), la
   firma (f01 a f03), la comprobación del tag (v01), la compilación y GLIBC (c01, c02), el empaquetado y los
   artefactos de `main` (e01 a e05), la publicación (g01 a g03), el ensayo de los PR (r01 a r03), el formato de la clave
-  pública (m01), el runbook (d01 a d06) y que no haya datos reales ni claves secretas en el árbol (x01, x02).
+  pública (m01), el runbook (d01 a d06) y que no haya datos reales ni claves secretas en el árbol (x01, x02). También
+  la guarda de binarios (b01 a b03, w01 a w05; ver abajo).
 - **Nivel 2:** ensaya `release.yml` de verdad, sin GitHub (`ensayo_t002.py`). Cada trabajo corre en un contenedor
   nuevo; los artefactos se pasan por un almacén emulado; `actions/checkout` copia el árbol. Se imitan `cargo
   zigbuild` (deja la salida de una compilación con binarios ELF falsos pero reales: aarch64 con GLIBC 2.36 o 2.38 y
@@ -187,8 +188,8 @@ Aquí `VANAHEIM_RAIZ` no necesita ser un repositorio git.
   lo demás es real: `tar`, `sha256sum`, `readelf`, `curl` y minisign (el que instale el workflow). El secreto del
   tag es una clave **efímera** que genera la prueba y solo llega a los trabajos con environment `release`; su clave
   pública sustituye a `deploy/minisign.pub` en la copia del ensayo, nunca en el repo. La clave real nunca hace falta
-  y no se publica nada. Pruebas n01 a n07 y n09 (ver el docstring del fichero) y n08, que pide a minisign que lea el
-  `deploy/minisign.pub` real.
+  y no se publica nada. Pruebas n01 a n07 y n09 a n18 (ver el docstring del fichero) y n08, que pide a minisign que lea
+  el `deploy/minisign.pub` real. Los casos que esperan un fallo comprueban también qué paso falla primero.
 
 ## Añadidas en CP-2.1 (Jeremi, 2026-12-26)
 
@@ -201,6 +202,51 @@ evaluador:
   nada.
 - **g03:** `gh release create` lleva `--verify-tag`.
 - **s07:** cada `actions/checkout` de `release.yml` lleva `persist-credentials: false`.
+
+## Guarda de binarios (X1 confirmada por Jeremi el 2026-12-28)
+
+`release.yml` declara en `BINARIOS_AARCH64` (`env` de nivel workflow, nombres separados por espacios) los programas que
+debe llevar el paquete del Pi. Con un tag, el trabajo `compilar` falla si el `.tar.gz` final no lleva exactamente esos
+programas, cada uno un fichero normal, ejecutable, no vacío y para ARM de 64 bits. En `main` y en los PR no se exige.
+
+| Regla de X1 | Pruebas |
+|---|---|
+| 1. Lista explícita en `release.yml` | b01, b02, w05, n18 |
+| 2. Con un tag, exactamente esa lista | n04, n05, n11, n12, n13 |
+| 3. Se mira el paquete ya hecho | n14 (otra arquitectura), n15 (vacío), n16 (sin permiso de ejecución), n17 |
+| 4. Falla en `compilar`, antes de firmar | b03, n11 a n17 |
+| 5. `main` y los PR siguen como hoy | n01, n02, n07, n10 |
+| 6. La lista se compara con el código en cada PR | b01, w01 a w04 |
+| 7. `vanaheim-orden` queda fuera | b01, w02, n02, n05 |
+
+- **Los programas del código** se leen sin cargo (`programas_del_workspace` en `apoyo_t002.py`), con las reglas de Cargo:
+  `[[bin]]`, `src/main.rs`, `src/bin/X.rs`, `src/bin/X/main.rs`, `autobins`, `members` con comodines, `exclude` y
+  dependencias por ruta. w02 a w04 lo prueban con árboles sintéticos. El nivel 2 usa esos programas, no una lista fija:
+  al añadir `vor`, n04 y los demás lo incluyen solos.
+- **Casos que cambian:** n04, n05, n06 y n09 compilan ahora todos los programas. Así n06 falla por el tag y n09 por la
+  clave, y las dos lo comprueban, igual que n03 con GLIBC. n01 y n02 comprueban además el contenido exacto de `bin/`.
+- **n16 y n17:** el empaquetado de hoy solo copia ficheros normales y ejecutables. Un programa sin permiso de ejecución no
+  llega al paquete y el run falla porque falta (n16). Que el `.tar.gz` lleve un enlace, un programa sin permiso o algo
+  distinto de lo compilado no puede pasar hoy por sí solo: n17 lo **inyecta** con una envoltura de `tar`, para probar
+  que la guarda abre el `.tar.gz` final y no mira `target/` ni la carpeta de preparación.
+- **Mientras falte la lista**, n07 y el PR de n10 fallan también: el trabajo `ensayo` del PR ejecuta el nivel estático, y
+  con él b01 a b03.
+
+### Decisiones del evaluador donde X1 no llega (validadas en CP-2.1, Jeremi, 2026-12-28)
+
+- El paso que falla tiene que nombrar algún programa afectado: el que falta, el que sobra o el que está mal (n11 a n17).
+- «Programa del paquete» es todo lo que hay en `bin/` y no es un directorio (n04, n05, n13).
+- `BINARIOS_AARCH64` es un texto literal en una línea lógica, sin comas ni expresiones `${{ }}`, sin nombres repetidos, y no
+  se redefine en ningún trabajo, paso ni `run:` (b01, b02, w05). El orden no importa.
+- La comprobación no lleva otra lista escrita dentro: añadir un programa es cambiar `BINARIOS_AARCH64` (n18).
+- Un paso de `compilar` que corre en el tag nombra `BINARIOS_AARCH64` después de empaquetar o en el propio paso de empaquetar
+  (b03). Es la única señal de que la guarda sigue ahí en los PR, porque el CI no ejecuta el nivel 2.
+- «ARM de 64 bits» es un ELF de 64 bits con `e_machine` AArch64. Se rechazan x86_64, ARM de 32 bits y un guion de shell
+  (n14).
+- En `main` y en los PR un programa de más también pasa y va en el paquete (n10).
+- No se exige que la comprobación vaya antes de subir el artefacto `vanaheim-dist`: basta con que `compilar` falle, porque
+  `firmar` y `publicar` dependen de él.
+- Un `[[bin]]` con `required-features` hace fallar b01 con un mensaje propio: sin ejecutar cargo no se sabe si se compila.
 
 ## Decisiones del evaluador donde X1 no llega (validadas en CP-2.1, Jeremi, 2026-12-26)
 
