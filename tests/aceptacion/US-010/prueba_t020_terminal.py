@@ -37,7 +37,7 @@ for _s, (_antes, _luego, _servidor) in SITUACIONES.items():
                *([_servidor] if _servidor else []))
 
 # --- t13: una señal mientras arranca
-MOMENTOS = [{"al": "termios"}, {"al": "salida"}] + [{"al": "ms", "ms": x} for x in (0, 1, 2, 3, 5, 8, 12, 20, 40, 80)]
+MOMENTOS = [{"al": "termios"}] * 6 + [{"al": "salida"}] + [{"al": "ms", "ms": x} for x in (0, 1, 2, 3, 5, 8, 12, 20, 40, 80)]
 ARRANCANDO = [A.caso("arrancando-" + s, [ARRANCA] + [lanzar((100, 30), en="v%d" % i, matar=dict(m, senal=s)) for i, m in enumerate(MOMENTOS)] +
                      [paso("fin", plazo=4, en="v%d" % i) for i in range(len(MOMENTOS))], MANDA) for s in ("TERM", "HUP")]
 
@@ -79,12 +79,42 @@ for _c, _f in ((1, 1), (0, 0), (20, 5)):
     A.caso("nace-%dx%d" % (_c, _f), [ARRANCA, lanzar((_c, _f)), esperar(1.5), tam(110, 34), ver(TITULO), foto("final", calma=0.8)], MANDA)
 CHICA = A.caso("muere-chica", [ARRANCA, lanzar(), ver(TITULO), tam(1, 1), esperar(0.5)], MANDA)
 
+# Cambia y vuelve al mismo tamaño antes de que nadie pueda mirar: la terminal ya ha perdido lo que tenía.
+IDAS = [(109, 34), (110, 33), (1, 1), (240, 67)]
+IDA_Y_VUELTA = A.caso("ida-y-vuelta", [ARRANCA, lanzar((110, 34)), ver(TITULO), esperar(0.3)] +
+                      [p for i, (c, f) in enumerate(IDAS * 2) for p in (tam(c, f), tam(110, 34), foto("f%d" % i, calma=1))], MANDA)
+
 # --- t18: una terminal que no lee durante un rato, como un ssh atascado
 CAMBIOS = [mensaje("DEGRADADA", inc("wan2", "warning", ("Cambio %d " % i) * 20)) for i in range(40)] + [NUEVO]
 ATASCADA = A.caso("atascada", [ARRANCA, lanzar((240, 67)), ver(TITULO), paso("leer", si=False), orden("sigue")] +
                   [p for i in range(25) for p in (tam(240 - i % 2, 67), esperar(0.12))] + [esperar(1), paso("leer", si=True), ver("CRITICA", 5),
                                                                                            foto("f", calma=1)],
                   servidor([["leer"], ["mandar", VISTO], ["orden", "sigue"], ["todos", CAMBIOS, 0.08]]))
+
+# --- t22, t23: la terminal llena de verdad, y nadie que lea ni que cuelgue. Con algo nuevo que pintar y en reposo; y detenida, como la
+# consola con Bloq Despl, que ni tirando lo pendiente deja escribir.
+LLENA, DETENIDA = paso("llenar", detener=False), paso("llenar", detener=True)
+for _n, _p in SALIDAS.items():
+    for _k, _l in (("llena", LLENA), ("detenida", DETENIDA)):
+        A.caso("%s-%s" % (_k, _n), [ARRANCA, lanzar((100, 30)), ver(TITULO), foto("antes"), _l, orden("sigue"), esperar(1),
+                                    paso("marca", nombre="sale"), _p, FIN],
+               servidor([["leer"], ["mandar", VISTO], ["orden", "sigue"], ["mandar", NUEVO]]))
+    A.caso("quieta-" + _n, [ARRANCA, lanzar((100, 30)), ver(TITULO), foto("antes"), LLENA, paso("marca", nombre="sale"), _p, FIN], MANDA)
+for _n, _m in FALLOS.items():
+    for _k, _l in (("llena", LLENA), ("detenida", DETENIDA)):
+        A.caso("%s-fallo-%s" % (_k, _n), [ARRANCA, lanzar((100, 30), programa="vor-fallo"), ver(TITULO), foto("antes"), _l, orden("rompe"), FIN],
+               servidor([["leer"], ["mandar", VISTO], ["orden", "rompe"], ["mandar", _m]]))
+
+# --- t24: muere la shell que lanzó a Vör, y la de fuera recupera la terminal. No le llega ninguna señal.
+HUERFANO = A.caso("huerfano", [ARRANCA, lanzar(uid=A.UID_JALCALA, argv0="vor", capas=True), ver(TITULO), foto("antes"), paso("huerfano"),
+                               esperar(0.7), paso("medir", nombre="despues"), paso("fin", plazo=4)], MANDA)
+HUERFANO_SIN_DATOS = A.caso("huerfano-sin-datos", [lanzar(uid=A.UID_JALCALA, argv0="vor", capas=True), ver("SENSORES"), foto("antes"),
+                                                   paso("huerfano"), esperar(0.7), paso("medir", nombre="despues"), paso("fin", plazo=4)])
+
+# --- t25: lo paran (kill -STOP) y sigue más tarde; mientras, la shell vuelve a sus modos y escribe
+PARADO = A.caso("parado", [ARRANCA, lanzar(), ver(TITULO), foto("antes"), senal("STOP"), esperar(0.2),
+                           paso("ensuciar", texto=A.b64(b"\r\n[1]+  Stopped   vor\r\n$ fg\r\nvor\r\n")), esperar(0.3), senal("CONT"),
+                           foto("sigue", calma=1.2), teclas(b"x"), foto("tecla")], MANDA)
 
 # --- t19: sin terminal
 SIN_TERMINAL = {
@@ -176,6 +206,68 @@ class T_Terminal(A.ConVor):
                 self.assertEqual((f.columnas, f.filas), (110, 34))
                 self.assertEqual(f.quieta(), esperada.quieta(), "quedan restos o algo descolocado.\n%s\n%s" % (f, res.ver()))
         self.assertEqual(self.caso(CHICA).a.rc, 0)
+
+    def test_t22_salir_con_la_terminal_llena(self):
+        """Regla 8: no puede escribir ni un byte, y aun así termina en su plazo y deja los modos (termios) como estaban."""
+        for n in SALIDAS:
+            for ident in ("llena-" + n, "detenida-" + n, "quieta-" + n):
+                with self.subTest(ident):
+                    v = self.llena(ident)
+                    self.assertLess(v.fin - v.marcas["sale"][0], A.SALIR_S, "tarda en terminar.\n" + v.ver())
+
+    def test_t23_un_fallo_con_la_terminal_llena(self):
+        for n, m in FALLOS.items():
+            for k in ("llena", "detenida"):
+                with self.subTest("%s, %s" % (n, k)):
+                    v = self.llena("%s-fallo-%s" % (k, n))
+                    self.assertLess(v.fin - v.caso.enviado(m), A.SALIR_S, "tarda en terminar.\n" + v.ver())
+                    self.assertNotEqual(v.rc, 0, v.ver())
+
+    def llena(self, ident):
+        """La pantalla se queda a medias, porque nadie la lee; todo lo demás se exige igual."""
+        res = self.caso(ident, terminales=False)
+        v = res.a
+        self.assertIn("antes", v.fotos, res.ver())
+        self.assertEqual(v.llena[:1], [True], "entorno: la terminal no estaba llena.\n" + res.ver())
+        self.assertFalse(v.a_la_fuerza or v.pidio_salir, "no termina con la terminal llena.\n" + res.ver())
+        self.assertEqual(v.despues, v.antes, "los modos de la terminal (termios) no quedan como estaban.\n" + res.ver())
+        return v
+
+    def test_t24_se_queda_sin_su_terminal(self):
+        """Muere la shell que lo lanzó: nadie le avisa. Termina solo, sin gastar un núcleo, y deja la terminal bien a la de fuera."""
+        for ident in (HUERFANO, HUERFANO_SIN_DATOS):
+            with self.subTest(ident):
+                res = self.caso(ident, terminales=False)
+                v = res.a
+                self.assertIn("antes", v.fotos, res.ver())
+                m = v.muestras["despues"]
+                if "error" not in m and m["estado"] != "Z":
+                    self.assertLess(m["cpu"] - v.muestras["antes"]["cpu"], 0.2, "da vueltas sin parar.\n" + res.ver())
+                self.assertFalse(v.a_la_fuerza or v.pidio_salir, "sigue vivo sin terminal.\n" + res.ver())
+                self.assertLess(v.fin - v.marcas["huerfano"][0], A.SALIR_S + 1, "sigue vivo sin terminal.\n" + res.ver())
+                self.assertEqual(v.errores, [], res.ver())
+                self.restaurada(res, v, anade=True)
+
+    def test_t25_lo_paran_y_sigue(self):
+        """Tras SIGSTOP y SIGCONT recupera sus modos y repinta, aunque la shell haya escrito encima; `q` la sigue cerrando (`_sano`)."""
+        res = self.caso(PARADO)
+        antes = self.foto(res, "antes")
+        self.assertEqual(res.a.modos_antes_de_parar, res.a.muestras["antes"]["modos"])
+        self.assertNotEqual(res.a.modos_antes_de_parar, res.a.antes, "no estaba en modo raw")
+        for nombre in ("sigue", "tecla"):
+            f = self.foto(res, nombre)
+            self.assertEqual(res.a.muestras[nombre]["modos"], res.a.modos_antes_de_parar, "no recupera los modos.\n" + res.ver())
+            self.assertEqual(f.quieta(), antes.quieta(), "no repinta.\n%s\n%s" % (f, res.ver()))
+            self.assertEqual(f.cursor, antes.cursor, res.ver())
+
+    def test_t26_ida_y_vuelta_al_mismo_tamano(self):
+        """Dos cambios seguidos que acaban en el tamaño de partida: hay que repintar igual."""
+        res = self.caso(IDA_Y_VUELTA)
+        esperada = self.foto(self.caso(FRESCA), "f")
+        for i in range(len(IDAS) * 2):
+            with self.subTest("%d, %dx%d" % ((i,) + IDAS[i % len(IDAS)])):
+                f = self.foto(res, "f%d" % i)
+                self.assertEqual(f.quieta(), esperada.quieta(), "queda sin pintar lo que la terminal perdió.\n%s" % f)
 
     def test_t19_una_terminal_que_no_lee(self):
         res = self.caso(ATASCADA)

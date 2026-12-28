@@ -212,6 +212,7 @@ class Vista:
         self.t, self.columnas, self.filas = t, terminal.columnas, terminal.filas
         self.celdas = [list(f) for f in terminal.pantalla]
         self.alternativa, self.borrados = terminal.alternativa, terminal.borrados
+        self.cursor = terminal.modos[25]
         self.previa = terminal.lineas(False)
         self.lineas = ["".join(c[0] for c in f) for f in self.celdas]
         self.texto = "\n".join(x.rstrip() for x in self.lineas)
@@ -297,7 +298,7 @@ class Vor:
     def __init__(self, caso_, nombre, d):
         self.caso, self.nombre, self.d = caso_, nombre, d
         for k in ("t", "fin", "rc", "senal", "colgado", "a_la_fuerza", "pidio_salir", "antes", "despues", "marcas", "muestras", "vistos",
-                  "deja"):
+                  "deja", "llena", "modos_antes_de_parar"):
             setattr(self, k, d[k])
         self.salidas = {k: base64.b64decode(v) for k, v in d["salidas"].items()}
         self.sucesos = [[x[0], x[1], base64.b64decode(x[2])] if x[1] == "s" else x for x in d["sucesos"]]

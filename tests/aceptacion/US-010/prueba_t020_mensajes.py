@@ -102,6 +102,8 @@ ATAQUES = {
     "borrar": "\x1b[2J\x1b[H", "titulo": "\x1b]0;tomado\x07", "portapapeles": "\x1b]52;c;YQ==\x1b\\", "pregunta": "\x1b[6n\x1bZ\x05",
     "c1": "\x9b2J\x9d0;x\x9c\x90q\x85", "control": "\r\n\t\b\x7f\x00\x0e\x0c", "direccion": "\u202e\u2066\u2067\u200b\u200f\u061c",
     "raro": "\x1bc\x1b(0\x1b[?1049l\x1b[?25h", "suelta": "\x1b", "saltos": "\u2028\u2029\u0085",
+    "invisibles": "\u200b\u200c\u200d\u2060\u2063\u00ad\ufeff\U000e0041\U000e007f",
+    "variantes": "\ufe0f\ufe0e\ufe00\U000e0100",
 }
 HOSTILES = []
 for _n, _x in ATAQUES.items():
@@ -114,8 +116,15 @@ _PASOS = [p for i in range(len(HOSTILES)) for p in (orden("o%d" % i), foto("f%d"
 _GUION = [["leer"]] + [x for i, m in enumerate(HOSTILES) for x in (["orden", "o%d" % i], ["mandar", m])]
 HOSTIL = A.caso("hostil", [ARRANCA, lanzar((160, 50))] + _PASOS, servidor(_GUION))
 HOSTIL_80 = A.caso("hostil80", [ARRANCA, lanzar((80, 24), env=CONSOLA)] + _PASOS, servidor(_GUION))
+#: Invisibles que no son de formato: el relleno del hangul, los selectores del mongol y el unidor de grafemas.
+RELLENOS = "\u3164\u115f\u1160\uffa0\u180b\u180e\u034f"
+RELLENO = A.caso("relleno", [ARRANCA, lanzar(), ver("antes"), foto("f")],
+                 servidor(fijo(linea(objeto("DEGRADADA", inc("wan2", "warning", "antes%sdespues" % RELLENOS))))))
 TEXTO_HOSTIL = A.caso("texto-hostil", [ARRANCA, lanzar(), foto("f", calma=1.5)],
                       servidor(fijo(linea(objeto("DEGRADADA", texto="".join(ATAQUES[x] for x in ("suelta", "c1", "saltos", "direccion")) + " DEGRADADA " + ATAQUES["direccion"])))))
+
+#: No ocupan sitio ni se ven: al quitarlos, lo de antes y lo de después quedan juntos.
+SIN_HUECO = ("direccion", "invisibles", "variantes")
 
 # --- títulos difíciles
 
@@ -126,6 +135,20 @@ _PASOS = [p for i in range(len(TITULOS)) for p in (orden("o%d" % i), foto("f%d" 
 _GUION = [["leer"]] + [x for i, m in enumerate(TITULOS_MENSAJES) for x in (["orden", "o%d" % i], ["mandar", m])]
 DIFICILES = A.caso("titulos", [ARRANCA, lanzar()] + _PASOS, servidor(_GUION))
 DIFICILES_81 = A.caso("titulos81", [ARRANCA, lanzar((81, 25))] + _PASOS, servidor(_GUION))
+
+#: (tamaño, lo que mide el título): con el nombre de la WAN y la gravedad delante, cabe de sobra en una línea o en dos.
+CON_SITIO = [((240, 67), 90), ((119, 67), 90), ((120, 40), 40), ((80, 24), 50)]
+ENTERO_HASTA = "Principio del título " + "larguísimo y con eñes " * 3 + "que no acaba nunca."
+
+
+def titulo_de(n):
+    """Un título de `n` caracteres que acaba en «fin»: si se corta, no se ve."""
+    return ENTERO_HASTA[:n - 4].strip().ljust(n - 4, "x") + " fin"
+
+
+for (_c, _f), _n in CON_SITIO:
+    A.caso("con-sitio-%d" % _c, [ARRANCA, lanzar((_c, _f)), ver("Principio"), foto("f")],
+           servidor(fijo(mensaje("DEGRADADA", inc("wan2", "warning", titulo_de(_n))))))
 
 # --- tamaños y ritmos
 
@@ -182,8 +205,15 @@ class M_Mensajes(A.ConVor):
                     self.assertIn("antes", f.bloque("RED"), "%s" % f)
                     self.assertIn("despues", f.bloque("RED"), "se pierde el texto que va detrás.\n%s" % f)
                     self.assertIn("9.9", f.pie, "%s" % f)
+                    if nombre in SIN_HUECO:
+                        self.assertIn("antesdespues", f.bloque("RED"), "queda algo en su sitio.\n%s" % f)
         res = self.caso(TEXTO_HOSTIL)
         self.dice(self.foto(res, "f"), "DEGRADADA", res)
+
+    def test_m20_todos_los_invisibles(self):
+        """ADR-0002, punto 5: también los que Unicode da por invisibles sin ser de formato (Default_Ignorable_Code_Point)."""
+        res = self.caso(RELLENO)
+        self.assertIn("antesdespues", self.foto(res, "f").bloque("RED"), res.ver())
 
     def test_m15_titulos_dificiles(self):
         """Larguísimos, con acentos, de doble ancho o vacíos: se cortan donde toca y no descolocan nada."""
@@ -200,6 +230,13 @@ class M_Mensajes(A.ConVor):
                     self.assertIn("wan2", visto, "%s" % f)
                     if t.strip():
                         self.assertIn(A.plano(t)[:6], visto, "no se ve el principio del título.\n%s" % f)
+
+    def test_m19_un_titulo_que_cabe_se_ve_entero(self):
+        """Solo se corta lo que no cabe."""
+        for (c, _filas), n in CON_SITIO:
+            with self.subTest("%d columnas, %d caracteres" % (c, n)):
+                res = self.caso("con-sitio-%d" % c)
+                self.marcada(self.foto(res, "f"), "wan2", titulo_de(n), res)
 
     def test_m16_cabe_justo_y_a_trozos(self):
         """Casi 512 KiB; y el mismo mensaje partido en 300 trozos durante 6 s."""

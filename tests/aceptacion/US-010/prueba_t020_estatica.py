@@ -93,7 +93,7 @@ class E_Oraculo(unittest.TestCase):
         t.escribir(b"\x1b[?25l\x1b[?1049l")
         self.assertEqual((t.reposo()["alternativa"], t.reposo()["modos"], t.lineas()), (False, {25: False}, ["", ""]))
         for malo in (b"\x07", b"\x1b]0;x\x07", b"\x1bc", b"\x1b[5i", b"\x1b[?9999h", b"\xc2\x9b2J", "\u202e".encode(), b"\x7f", b"\xff", b"\x1b[3;4r",
-                     b"\x1b[77m", b"\x1bPq\x1b\\", b"\x1b[3J", b"\x1b(0"):
+                     b"\x1b[77m", b"\x1bPq\x1b\\", b"\x1b[3J", b"\x1b(0", b"\x1b[?1049l", "\u200b".encode(), "\ufe0f".encode()):
             t = A.Terminal(10, 3)
             t.escribir(malo + b"a")
             self.assertTrue(t.errores, malo)

@@ -13,6 +13,7 @@ aparezca. También se apuntan los modos de la terminal (termios) antes y despué
 hijos, sus sockets y lo que deja en su carpeta.
 """
 
+import ctypes
 import fcntl
 import http.server
 import json
@@ -43,6 +44,7 @@ PREVIO = b"linea previa uno\r\nlinea previa dos\r\n$ vor "
 LECTURA = 985  # vanaheim-lectura, en el /etc/group del caso
 TIC = os.sysconf("SC_CLK_TCK")
 MS_BIND = 1 << 12
+PR_SET_CHILD_SUBREAPER = 36
 
 
 def montar(que, donde, tipo=None, modo=0):
@@ -225,7 +227,8 @@ class Vor:
         self._winsize(columnas, filas)
         self.terminal = Terminal(columnas or 80, filas or 24, lambda x: os.write(self.maestro, x))
         self._apuntar("s", PREVIO)
-        self.antes = self._modos()
+        self.antes, self.originales = self._modos(), termios.tcgetattr(self.esclavo)
+        self.llena, self.modos_antes_de_parar = [], None
         env = {"HOME": self.casa, "PATH": "/usr/local/bin:/usr/bin:/bin"}
         env.update(d["env"])
         if d.get("reloj"):
@@ -253,14 +256,27 @@ class Vor:
             for x in cerrar:
                 os.close(x)
 
+        orden, programa = [d.get("argv0", "vor")] + d["args"], d["programa"]
+        aviso = None
+        if d.get("capas"):  # la terminal es de otra shell, y Vör lo lanza una intermedia
+            aviso = os.path.join(caso.tmp, "capas-" + nombre)
+            orden, programa = [sys.executable, "-B", os.path.abspath(__file__), "--capas", aviso, programa] + orden, sys.executable
+            os.close(os.open(aviso, os.O_CREAT | os.O_WRONLY))
+            os.chown(aviso, d["uid"], d["uid"])
         self.t = caso.reloj()
-        self.p = subprocess.Popen([d.get("argv0", "vor")] + d["args"], executable=d["programa"], env=env, cwd=self.casa,
+        self.p = subprocess.Popen(orden, executable=programa, env=env, cwd=self.casa,
                                   stdin=sitios["entrada"], stdout=sitios["salida"], stderr=sitios["errores"], user=d["uid"], group=d["uid"],
                                   extra_groups=[LECTURA],
                                   start_new_session=True, preexec_fn=antes_de_ejecutar)
         for k, x in sitios.items():
             if x is not None and x != self.esclavo:
                 os.close(x)
+        self.pid, self.intermedia = self.p.pid, None
+        if aviso:
+            hasta = time.monotonic() + 10
+            while not (x := open(aviso).read()).endswith("\n") and time.monotonic() < hasta:
+                time.sleep(0.01)
+            self.intermedia, self.pid = map(int, x.split())
         self.salidas = {k: b"" for k in self.tuberias}
         for f in (self._leer, self._vigilar) + ((self._disparar,) if d.get("matar") else ()):
             threading.Thread(target=f, daemon=True).start()
@@ -305,7 +321,18 @@ class Vor:
     # --- el proceso
 
     def _vigilar(self):
-        rc = self.p.wait()
+        if self.pid == self.p.pid:
+            rc = self.p.wait()
+        else:  # hasta que muere la shell intermedia, no es hijo de este proceso
+            while True:
+                try:
+                    pid, estado = os.waitpid(self.pid, os.WNOHANG)
+                    if pid:
+                        rc = os.waitstatus_to_exitcode(estado)
+                        break
+                except ChildProcessError:
+                    pass
+                time.sleep(0.01)
         self.fin, self.rc = self.caso.reloj(), rc
 
     def _disparar(self):
@@ -324,19 +351,69 @@ class Vor:
     def mandar_senal(self, nombre):
         if self.fin is None:
             self.senal = self.caso.reloj()
-            self.p.send_signal(getattr(signal, "SIG" + nombre))
+            try:
+                os.kill(self.pid, getattr(signal, "SIG" + nombre))
+            except ProcessLookupError:
+                pass
+
+    def huerfano(self):
+        """Muere la shell intermedia que lanzó a Vör, y la de fuera recupera la terminal."""
+        self.marcar("huerfano")
+        os.kill(self.intermedia, signal.SIGKILL)
+
+    def _escribible(self):
+        """Si cabe un byte más en la terminal, visto desde un descriptor propio: el de Vör no se toca."""
+        if self.colgado:
+            return False
+        x = os.open(os.ttyname(self.esclavo), os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            return os.write(x, b"\r") == 1  # lo único que no cambia nada: Vör coloca el cursor antes de escribir
+        except BlockingIOError:
+            return False
+        finally:
+            os.close(x)
+
+    def llenar(self, detener):
+        """Deja la terminal sin leer y llena: quien escriba ahora se queda esperando. Con `detener`, además no saca nada aunque se
+        tire lo pendiente, como la consola con Bloq Despl."""
+        self.leyendo = False
+        time.sleep(0.12)  # lo que tarda en enterarse el hilo que lee
+        x = os.open(os.ttyname(self.esclavo), os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        seguidas = 0
+        while seguidas < 10:  # el kernel la vacía a ratos en su propia cola
+            for n in (4096, 256, 1):  # cuando ya no cabe un trozo grande, todavía cabe uno pequeño
+                try:
+                    while True:
+                        os.write(x, b"\r" * n)
+                        seguidas = 0
+                except BlockingIOError:
+                    pass
+            seguidas += 1
+            time.sleep(0.01)
+        os.close(x)
+        if detener:
+            termios.tcflow(self.esclavo, termios.TCOOFF)
+        self.marcar("llena")
+        self.llena = [not self._escribible()]
+
+    def ensuciar(self, texto):
+        """Lo que hace una shell con la terminal mientras Vör está parado: vuelve a sus modos y escribe."""
+        self.modos_antes_de_parar = self._modos()
+        termios.tcsetattr(self.esclavo, termios.TCSANOW, self.originales)
+        os.write(self.esclavo, texto)
 
     def muestra(self):
         """Lo que se ve del proceso desde fuera."""
-        d, base = {"t": self.caso.reloj()}, "/proc/%d/" % self.p.pid
+        d, base = {"t": self.caso.reloj()}, "/proc/%d/" % self.pid
         try:
+            d["modos"] = None if self.colgado else self._modos()
             with open(base + "status") as h:
                 estado = dict(x.split(":", 1) for x in h.read().splitlines() if ":" in x)
             with open(base + "stat") as h:
                 campos = h.read().rsplit(")", 1)[1].split()
             d.update(estado=campos[0], cpu=(int(campos[11]) + int(campos[12])) / TIC, hwm=int(estado.get("VmHWM", "0").split()[0]),
                      hilos=int(estado["Threads"]))
-            with open("/proc/%d/task/%d/children" % (self.p.pid, self.p.pid)) as h:
+            with open("/proc/%d/task/%d/children" % (self.pid, self.pid)) as h:
                 d["hijos"] = h.read().split()
             enlaces = []
             for x in os.listdir(base + "fd"):
@@ -368,6 +445,9 @@ class Vor:
 
     def despedir(self):
         """Si sigue vivo, `q`. Después, lo que queda de él."""
+        if self.llena:
+            self.llena.append(not self._escribible())
+            termios.tcflow(self.esclavo, termios.TCOON)
         self.leyendo = True
         self.muestras["final"] = self.muestra() if self.fin is None else None
         self.pidio_salir = None
@@ -378,16 +458,19 @@ class Vor:
         self.a_la_fuerza = self.fin is None
         if self.a_la_fuerza:
             self.muestras["colgado"] = self.muestra()
-            self.p.kill()
+            os.kill(self.pid, signal.SIGKILL)
             self.esperar_fin(3)
         time.sleep(0.2)
         self.acabar = True
         self.despues = None if self.colgado else self._modos()
+        if self.intermedia:
+            self.p.kill()  # la shell de fuera
 
     def volcar(self):
         return {"t": self.t, "fin": self.fin, "rc": self.rc, "senal": self.senal, "colgado": self.colgado, "a_la_fuerza": self.a_la_fuerza,
                 "pidio_salir": self.pidio_salir, "antes": self.antes, "despues": self.despues, "sucesos": self.sucesos,
                 "marcas": self.marcas, "muestras": self.muestras, "vistos": self.vistos, "tam": self.d["tam"],
+                "llena": self.llena, "modos_antes_de_parar": self.modos_antes_de_parar,
                 "deja": sorted(os.listdir(self.casa)), "salidas": {k: b64(v) for k, v in self.salidas.items()}}
 
 
@@ -512,8 +595,18 @@ class Caso:
             time.sleep(0.1)
             os.close(v.esclavo)
             os.close(v.maestro)
+        elif que == "marca":
+            v.marcar(x["nombre"])
+        elif que == "medir":
+            v.muestras[x["nombre"]] = v.muestra()
         elif que == "leer":
             v.leyendo = x["si"]
+        elif que == "llenar":
+            v.llenar(x["detener"])
+        elif que == "huerfano":
+            v.huerfano()
+        elif que == "ensuciar":
+            v.ensuciar(de_b64(x["texto"]))
         elif que == "fin":
             v.esperar_fin(x["plazo"])
         else:
@@ -540,7 +633,33 @@ class Caso:
 # --------------------------------------------------------------------------------------------- órdenes
 
 
+def capas(aviso, programa, *orden):
+    """Una shell de sesión que lanza otra, y esta a Vör, cada una en su grupo. Cuando la de en medio muere, la de fuera recupera la
+    terminal y sus modos, como hace bash. Así, Vör se queda en un grupo huérfano: no recibe ninguna señal y leer le da error."""
+    signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+    modos = termios.tcgetattr(0)
+    intermedia = os.fork()
+    if not intermedia:
+        os.setpgid(0, 0)
+        vor = os.fork()
+        if not vor:
+            os.setpgid(0, 0)
+            os.tcsetpgrp(0, os.getpid())
+            signal.signal(signal.SIGTTOU, signal.SIG_DFL)
+            os.execv(programa, orden)
+        with open(aviso, "w") as h:
+            h.write("%d %d\n" % (os.getpid(), vor))
+        while True:
+            signal.pause()
+    os.waitpid(intermedia, 0)
+    os.tcsetpgrp(0, os.getpgrp())
+    termios.tcsetattr(0, termios.TCSANOW, modos)
+    while True:
+        signal.pause()
+
+
 def un_caso():
+    ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)  # si muere quien lanzó a Vör, su padre pasa a ser este proceso
     try:
         res = Caso(json.load(sys.stdin)).ejecutar()
     except Exception:  # noqa: BLE001 - se enseña en la prueba
@@ -582,5 +701,7 @@ def todos():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--caso"]:
         un_caso()
+    elif sys.argv[1:2] == ["--capas"]:
+        capas(*sys.argv[2:])
     else:
         todos()

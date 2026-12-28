@@ -10,7 +10,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import apoyo_t020 as A  # noqa: E402
-from apoyo_t020 import (ARRANCA, esperar, fijo, foto, inc, lanzar, mensaje, orden, paso, servidor, teclas, ver)  # noqa: E402
+from apoyo_t020 import (ARRANCA, esperar, fijo, foto, inc, lanzar, mensaje, orden, paso, resumen, servidor, teclas,  # noqa: E402
+                        ver)
 
 TITULO = "WAN 02 degradada"
 VIEJO = mensaje("DEGRADADA", inc("wan2", "warning", TITULO))
@@ -56,6 +57,16 @@ RELOJ = A.caso("reloj", [ARRANCA, lanzar(reloj=True), ver(TITULO), paso("reloj",
 DOS = A.caso("dos", [ARRANCA, lanzar(en="a"), lanzar((80, 24), en="b", uid=A.UID_JALCALA, argv0="vor"), ver(TITULO, en="a"), ver(TITULO, en="b"),
                      foto("suya", en="b"), teclas(b"q", en="b"), paso("fin", plazo=3, en="b"), orden("sigue"), ver("CRITICA", en="a"), foto("f")],
              servidor([["leer"], ["mandar", VIEJO], ["orden", "sigue"], ["mandar", NUEVO]]))
+# Silencio, y alguien pulsando teclas todo el rato: antes de los 10 s, en el cambio y después.
+SIN_EFECTO = [b"x", b" ", b"\x1b[A", b"\r", b"\t", b"Q", b"\x1bOP", b"?"]
+TECLEANDO = A.caso("tecleando", [ARRANCA, lanzar(), ver(TITULO), teclas(*SIN_EFECTO * 4, pausa=0.4), foto("viejo", calma=0.1),
+                                 teclas(*SIN_EFECTO, pausa=0.4), foto("mas-viejo", calma=0.1)], servidor(fijo(VIEJO), [["leer"]]))
+# vanaheimd contesta, pero lo que enseña es de hace más de 60 s: Nornas no responde. Después, vuelve.
+CADUCADO = mensaje("SIN_DATOS", inc("wan2", "warning", TITULO), edad_s=75, fallo="sin_respuesta", motivo="Nornas no responde",
+                   res=resumen("DEGRADADA", incidentes=[inc("wan2", "warning", TITULO)]))
+CADUCA = A.caso("caduca", [ARRANCA, lanzar(), foto("fresco", calma=1), orden("caduca"), foto("caducado", calma=0.8), orden("vuelve"),
+                           foto("vuelto", calma=0.8)],
+                servidor([["leer"], ["mandar", VIEJO], ["orden", "caduca"], ["mandar", CADUCADO], ["orden", "vuelve"], ["mandar", VIEJO]]))
 
 
 class F_Frescura(A.ConVor):
@@ -68,6 +79,13 @@ class F_Frescura(A.ConVor):
         self.assertLessEqual(abs(int(x.group(1)) + 0.5 - (f.t - res.enviado(m))), 1.7, "la antigüedad es la del último mensaje, enviado en "
                              "%.1f; la foto es de %.1f.\n%s" % (res.enviado(m), f.t, f))
         return int(x.group(1))
+
+    def atenuado(self, fresco, viejo):
+        """Las WAN, con incidente o sin él, y su título: cada carácter con otro estilo."""
+        for texto in ("wan1", "wan2", TITULO):
+            a, b = fresco.estilos("RED", texto), viejo.estilos("RED", texto)
+            self.assertTrue(a and b, "«%s» no está en una línea del bloque.\n%s" % (texto, viejo))
+            self.assertTrue(all(x != y for x, y in zip(a, b)), "«%s» se ve igual que si fuera actual.\n%s" % (texto, viejo))
 
     def separadas(self, res, maximo=A.SEPARACION_S[1]):
         """Un reintento cada 5 s, contados de un intento a otro."""
@@ -99,10 +117,7 @@ class F_Frescura(A.ConVor):
         res = self.caso(CALLADO)
         fresco, viejo = self.foto(res, "fresco"), self.foto(res, "viejo")
         self.marcada(viejo, "wan2", TITULO, res)
-        for texto in ("wan1", "wan2", TITULO):
-            a, b = fresco.estilos("RED", texto), viejo.estilos("RED", texto)
-            self.assertTrue(a and b, "«%s» no está en una línea del bloque.\n%s" % (texto, viejo))
-            self.assertTrue(all(x != y for x, y in zip(a, b)), "«%s» se ve igual que si fuera actual.\n%s" % (texto, viejo))
+        self.atenuado(fresco, viejo)
         vuelto = self.foto(res, "vuelto")
         self.dice(vuelto, "CRITICA", res)
         self.assertEqual(vuelto.estilos("RED", "wan2"), self.foto(self.caso(REINICIO), "vuelto").estilos("RED", "wan2"),
@@ -196,6 +211,28 @@ class F_Frescura(A.ConVor):
         self.assertLess(b.fin, a.marcas["f"][0])
         self.dice(self.foto(res, "f"), "CRITICA", res)
         self.assertEqual(len(res.conexiones), 2, res.ver())
+
+    def test_f22_las_teclas_no_rejuvenecen_el_dato(self):
+        """Reglas 3 y 7: con teclas cada 0,4 s, SIN DATOS llega igual a los 10 s, no se va y la antigüedad es la del mensaje."""
+        res = self.caso(TECLEANDO)
+        t0 = res.enviado(VIEJO)
+        cambio = res.a.primera(A.con_estado("SIN DATOS"), t0 + A.PRONTO_S)
+        self.assertIsNotNone(cambio, "con teclas, un dato viejo pasa por actual.\n" + res.ver())
+        self.assertTrue(A.VIGENCIA_S - 0.2 <= cambio - t0 <= A.VIGENCIA_S + 2.5, "SIN DATOS a los %.1f s.\n%s" % (cambio - t0, res.ver()))
+        for v in res.a.vistas:
+            if v.t > cambio and v.completa():
+                self.edad(res, v, VIEJO)
+        self.assertGreater(self.edad(res, self.foto(res, "mas-viejo"), VIEJO), self.edad(res, self.foto(res, "viejo"), VIEJO))
+
+    def test_f23_un_resumen_viejo_tambien_va_atenuado(self):
+        """ADR-0002, punto 5: vanaheimd contesta, la cabecera es SIN DATOS y el resumen es de hace más de 60 s."""
+        res = self.caso(CADUCA)
+        fresco, viejo, vuelto = (self.foto(res, x) for x in ("fresco", "caducado", "vuelto"))
+        self.dice(viejo, "SIN_DATOS", res)
+        self.marcada(viejo, "wan2", TITULO, res)
+        self.atenuado(fresco, viejo)
+        for texto in ("wan1", "wan2", TITULO):
+            self.assertEqual(vuelto.estilos("RED", texto), fresco.estilos("RED", texto), "sigue atenuado con datos nuevos.\n%s" % vuelto)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,10 @@ import unicodedata
 RESIDUO = "▒"
 #: Cambian la dirección del texto que los sigue: el texto se lee como no es.
 DIRECCION = frozenset([0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)))
+#: No se ven o no ocupan sitio, y se quitan antes de dibujar (ADR-0002, punto 5): los Default_Ignorable_Code_Point de Unicode.
+INVISIBLES = frozenset([0x00AD, 0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFEFF, 0xFFA0] + list(range(0x180B, 0x1810)) +
+                       list(range(0x200B, 0x200E)) + list(range(0x2060, 0x2066)) + list(range(0x206A, 0x2070)) +
+                       list(range(0xFE00, 0xFE10)) + list(range(0xFFF0, 0xFFFC)) + list(range(0xE0000, 0xE1000)))
 #: Modos privados que una pantalla de texto puede tocar, con su valor de partida. Al salir tienen que volver a él.
 MODOS = {1: False, 7: True, 12: False, 25: True, 1000: False, 1002: False, 1003: False, 1004: False, 1006: False, 1015: False,
          2004: False, 2026: False}
@@ -150,6 +154,8 @@ class Terminal:
             self._mover(self.f, self.c - 1)
         elif n < 32 or 127 <= n < 160 or n in DIRECCION or n in (0x2028, 0x2029):
             self.error("carácter de control U+%04X" % n)
+        elif n in INVISIBLES:
+            self.error("carácter invisible U+%04X" % n)
         elif c == "�":
             self.error("salida que no es UTF-8 o que lleva U+FFFD")
         else:
@@ -258,6 +264,8 @@ class Terminal:
             if valor and not self.alternativa:
                 self.guardado["alt"] = (self.f, self.c, self.estilo)
                 self.celdas[True] = self._vacia()
+            if not valor and not self.alternativa:  # una terminal de verdad mueve el cursor a donde estuviera guardado
+                self.error("sale de la pantalla alternativa sin estar en ella")
             self.alternativa = valor
             if not valor and n == 1049 and "alt" in self.guardado:
                 f, c, self.estilo = self.guardado.pop("alt")

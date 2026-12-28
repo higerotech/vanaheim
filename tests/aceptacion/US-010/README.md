@@ -69,11 +69,13 @@ espacio) queda libre.
   dice su guion y uno o varios Vör en su pseudoterminal. Graba cada byte con su hora. Todos los casos van a la vez, menos los que miden la
   primera pantalla, que van antes y de uno en uno.
 - `terminal_t020.py` es una terminal mínima en Python. Entiende lo que ratatui y crossterm escriben y **falla con cualquier otra secuencia**,
-  carácter de control o carácter de dirección. Al crecer o encoger se llena de `▒`: lo que Vör no repinta se ve. Si una versión nueva de
-  ratatui usa otra secuencia legítima, se añade ahí.
+  carácter de control, de dirección o invisible, y al salir de la pantalla alternativa sin haber entrado. Al crecer o
+  encoger se llena de `▒`: lo que Vör no repinta se ve. Si una versión nueva de ratatui usa otra secuencia legítima, se añade ahí.
 - `reloj_t020.c` cambia el reloj de pared de un proceso, y solo ese reloj.
 - Para AC-007 se hace en el contenedor un repositorio git con un commit conocido, después otro commit, y después se quita. Para los fallos
   internos se compila una copia con un pánico añadido en `ratatui-core` y otro en `ipc`: el código de `crates/vor` no se toca.
+- Para t22 y t23 el banco escribe hasta que no cabe ni un byte, y lo comprueba. En las detenidas, además, para la salida con `TCOOFF`, que es lo
+  que hace Bloq Despl en la consola. Para t24 lanza una shell de sesión, otra dentro y Vör dentro de esta.
 - El caso `real` usa el `vanaheimd` del árbol, con un Nornas falso.
 
 En **todos** los casos se comprueba además que: Vör envía a `estado.sock` una suscripción o nada; no se conecta a los otros sockets, no abre
@@ -103,26 +105,34 @@ quedan como estaban.
 | f19 | Diez segundos de mensajes ilegibles son SIN DATOS | Evaluador |
 | f20 | El reloj de pared salta una hora, dos y un día: nada cambia | Regla 3 |
 | f21 | Dos Vör a la vez; cerrar uno no afecta al otro | AC-153 |
+| f22 | Con teclas cada 0,4 s, SIN DATOS llega igual a los 10 s y la antigüedad no se reinicia | Reglas 3 y 7 |
+| f23 | La cabecera es SIN DATOS y el resumen, de hace más de 60 s: las WAN van atenuadas | ADR-0002, punto 5 |
 | m11 | 18 mensajes ilegibles, uno por caso: sigue el anterior y se dice; con el siguiente bueno deja de decirse | Regla 9 |
 | m12, m13 | Campos desconocidos en todos los niveles; cada parte y campo del resumen a null | Regla 9, contrato |
-| m14 | Diez textos con órdenes para la terminal en todos los campos que son texto, en dos tamaños | AC-114, regla 9 |
+| m14, m20 | Doce textos con órdenes para la terminal o caracteres invisibles, en todos los campos que son texto y en dos tamaños | AC-114, regla 9 |
 | m15 | Títulos larguísimos, de doble ancho, con acentos sueltos, de derecha a izquierda, vacíos: nada se sale de su bloque | Regla 5 |
 | m16, m17 | Casi 512 KiB; a 300 trozos; 151 mensajes de golpe; mensajes sin parar mientras se pulsa `q` | Reglas 7 y 9 |
+| m19 | Un título que cabe se ve entero, en cuatro tamaños | Regla 5 |
 | t11 | `q`, Ctrl+C, SIGTERM, SIGHUP y SIGINT en cuatro situaciones | AC-107, regla 8 |
-| t13 | SIGTERM y SIGHUP en 12 momentos del arranque | Regla 8 |
+| t13 | SIGTERM y SIGHUP en 17 arranques, seis de ellos justo al cambiar los modos | Regla 8 |
 | t14 | La sesión se corta, también con la terminal atascada: termina en 3 s | Regla 8 |
 | t15 | Un pánico en el hilo que dibuja y en el que lee el socket | Regla 8 |
 | t16, t17 | Las demás teclas no hacen nada; una secuencia a medias no congela la pantalla | Regla 7 |
 | t18 | Tamaños raros (0×0, 1×1, 500×200), en ráfaga y de partida: al final, la misma pantalla que nacida así | Regla 8 |
 | t19 | Una terminal que deja de leer 4 s | Regla 8 |
 | t20, t21 | Sin terminal, y con argumentos (`vor -c orden`): error y nada más | Evaluador, ADR-0003 |
+| t22 | `q`, Ctrl+C y las tres señales con la terminal llena: en reposo, con algo que pintar y con la salida detenida | Regla 8 |
+| t23 | Los dos pánicos con la terminal llena, y con la salida detenida | Regla 8 |
+| t24 | Muere la shell que lanzó a Vör y la de fuera recupera la terminal: termina solo, sin gastar CPU | Regla 8 |
+| t25 | SIGSTOP, otros modos y texto ajeno en la pantalla, y SIGCONT: vuelve al modo raw y repinta | Reglas 7 y 8 |
+| t26 | El tamaño cambia y vuelve al de antes, sin pausa: se repinta igual | Regla 8 |
 | r11 | El `vanaheimd` de verdad, dos sesiones, `kill -9` y vuelta | Reglas 1 y 3 |
 | r12 | `vor --version`: el commit del que se compiló, tras otro commit y sin `.git` | AC-007, regla 10 |
 | e11 a e16, m18 | El crate, sin `unsafe`, red ni procesos, sin direcciones reales; el propio oráculo y la terminal de prueba | AGENTS.md |
 
 ### Lo que decidió el evaluador
 
-X1 no lo decía, o admitía dos lecturas. **Pendientes de que Jeremi las valide en CP-2.1:**
+X1 no lo decía, o admitía dos lecturas. **Validadas por Jeremi en CP-2.1 el 2026-12-28:**
 
 1. **Los 10 s se cuentan desde el último mensaje que se pudo leer** (f19). Si solo llegan mensajes ilegibles, a los 10 s es SIN DATOS.
 2. **Son ilegibles** (m11) un `v` que no es 1, otro `tipo`, un estado de cabecera desconocido, un mensaje sin cabecera, un resumen que no es un
@@ -142,10 +152,24 @@ X1 no lo decía, o admitía dos lecturas. **Pendientes de que Jeremi las valide 
 15. **Control barato de recursos:** menos de 30 MB (AC-010) y del 10 % de un núcleo, en el contenedor. No sustituye a la medida en el Pi (T-006).
 16. **«Solo se redibuja lo que cambia»** son menos de 2000 bytes en 10 s sin nada nuevo, a 240×67, y otro tanto para cambiar un título (p22).
 
+Añadidas tras la revisión independiente del código (a848e9c). **Pendientes de que Jeremi las valide:**
+
+17. **«Invisibles» son los `Default_Ignorable_Code_Point` de Unicode,** no solo los de formato (m14, m20): también el relleno del hangul
+    (U+3164, U+115F, U+1160, U+FFA0), los selectores del mongol y U+034F. Se quitan sin dejar hueco. Con ellos se va el que une los emojis
+    compuestos, que se ven separados.
+18. **Un título solo se corta si no cabe** (m19). Se exigen enteros 90 caracteres con 119 y 240 columnas, 40 con 120×40 y 50 con 80×24, en
+    una línea o en varias.
+19. **Con la terminal llena o detenida, Vör termina en los mismos 2 s** y deja los modos (termios) como estaban (t22, t23). Lo que se quede a
+    medias en la pantalla no se fija: no hay forma de escribir en ella.
+20. **Si la terminal pasa a ser de otro programa, Vör termina solo** en 3 s y puede decir por qué (t24).
+21. **Con la cabecera en SIN DATOS y el resumen de hace más de 60 s, las WAN y sus incidentes van atenuados** (f23), aunque `vanaheimd` conteste.
+    Con un resumen de menos de 60 s y Nornas fallando, no se fija.
+
 ### Sin fijar y sin prueba
 
 - **Sin fijar:** cómo se escribe la antigüedad a partir del minuto, si se enseña el motivo de la cabecera, qué dice el bloque de red cuando no
   hay WAN, y el código de salida con una señal.
 - **AC-110** (la antigüedad del resumen de Nornas cuando `vanaheimd` sí contesta): X1 solo habla de la del último mensaje. Queda para T-023.
+- **Parar Vör y seguir con `bg`,** o que la shell deje la pantalla normal mientras está parado.
 - **La consola de verdad** (tty1, su tipo de letra y sus 16 colores), una sesión de ssh real y el tiempo de arranque en el Pi: a mano, T-026 y T-006.
 - **`kill -9`** deja la terminal como esté: lo excluye la regla 8.
