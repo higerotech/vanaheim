@@ -77,9 +77,10 @@ Las reglas o la interfaz no lo decían, o admitían dos lecturas. **Jeremi lo va
 8. **El usuario y la clave de una URL rechazada** tampoco salen, igual que el token (t24).
 9. **El token se oculta después de limpiar y antes de cortar:** partido por caracteres de control o
    invisibles tampoco sale (t21).
-10. **El servicio no escribe en stdout,** y en stderr solo líneas `resumen:` (b11 a b47) y, desde T-011, las `sondeo:` y
-    `metricas:` bien formadas, que se comprueban en [`../US-012/`](../US-012/README.md). Se le admite una primera línea
-    `estado=SIN_DATOS fallo=ninguno` antes de la primera respuesta.
+10. **El servicio no escribe en stdout,** y en stderr solo líneas `resumen:` (b11 a b47) y, bien formadas, las `sondeo:` y
+    `metricas:` desde T-011 y la `socket:` desde T-012, que se comprueban en [`../US-012/`](../US-012/README.md) y
+    [`../US-015/`](../US-015/README.md). Se le admite una primera línea `estado=SIN_DATOS fallo=ninguno` antes de la primera
+    respuesta.
 11. **Holguras de tiempo:** el plazo de 3 s se acepta entre 2,5 y 5,5 s, la cadencia entre 4,5 y 5,9 s de media, y el
     paso a SIN DATOS hasta 67,5 s.
 

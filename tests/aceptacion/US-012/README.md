@@ -31,6 +31,8 @@ verdad. La compilación necesita red para bajar los crates; las pruebas, no.
 - **Registro (stderr), solo al cambiar:** `sondeo: destino=<destino> estado=<arriba|caido|desconocido|sin_configurar>` y
   `metricas: estado=<escuchando|sin_puerto>`, con texto libre opcional detrás.
 - **Métricas:** `GET /metrics` en el 9472, por todas las interfaces, en el formato de texto 0.0.4. Otra ruta, 404.
+- **Desde T-012** (US-015) se admiten también la línea `socket:` del registro y la métrica `vanaheim_sesiones_vor`. Aquí no se
+  exigen.
 - **Dominio:** `dominio::sondeo` con `Estado { Desconocido, Arriba, Caido }` e `Histeresis` (`nueva`, `anotar(ahora, bueno)`,
   `estado`, `ultimo_contacto`).
 
@@ -44,7 +46,7 @@ verdad. La compilación necesita red para bajar los crates; las pruebas, no.
   segundo.
 - `vanaheimd` corre como 990:990, sin grupos, sin capacidades y con `no_new_privs`.
 - En **todos** los casos del servicio se comprueba además: que sigue vivo, que stdout está vacío, que stderr solo lleva
-  líneas de las tres clases y ninguna repetida, que no sale nada hacia una dirección que no esté en la configuración, que
+  líneas de las clases conocidas y ninguna repetida, que no sale nada hacia una dirección que no esté en la configuración, que
   cada lectura de `/metrics` está bien formada y no lleva direcciones, y que el token no aparece.
 - A la vez, otro contenedor con systemd 252 ejecuta el mismo binario con `deploy/systemd/vanaheimd.service` **sin tocarla**.
   Ahí los pings los contesta el kernel.
@@ -105,9 +107,9 @@ Las reglas o la interfaz no lo decían, o admitían dos lecturas. **Validadas po
 15. **Holguras de tiempo:** el ciclo se acepta entre 8,7 y 11,3 s (de media, entre 9,5 y 10,5), «a la vez» es dentro de 1 s, y
     un cambio se registra como mucho 3,2 s después de empezar el sondeo.
 
-## Añadido tras la revisión independiente, pendiente de CP-2.1
+## Añadido tras la revisión independiente
 
-La revisión del código encontró dos casos sin cubrir. **Falta que Jeremi los valide:**
+La revisión del código encontró dos casos sin cubrir. **Validados por Jeremi en CP-2.1 el 2026-12-27:**
 
 1. **Sondeo bloqueado (l51).** Con más de 30 s sin terminar un sondeo de un destino, `/metrics` deja de publicar su estado y su
    latencia, y sigue respondiendo con lo demás. Vuelven con el sondeo. Se comprueba que a los 20 s del último sondeo

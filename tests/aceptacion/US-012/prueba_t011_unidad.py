@@ -56,7 +56,8 @@ class U10_Unidad(A.CasoBinario):
             m = A.RE_SONDEO.match(linea)
             if m and m.group(2) != "desconocido":
                 visto[m.group(1)].append(m.group(2))
-            self.assertTrue(m or A.RE_METRICAS.match(linea) or A.T10.RE_LINEA.match(linea), "línea que no se espera: %r" % linea)
+            otra = A.RE_METRICAS.match(linea) or A.RE_SOCKET.match(linea) or A.T10.RE_LINEA.match(linea)
+            self.assertTrue(m or otra, "línea que no se espera: %r" % linea)
         self.assertEqual(visto, dict({d: ["arriba"] for d in CONTESTAN}, nidavellir=["caido"]), self.contexto)
         self.assertIn("metricas: estado=escuchando", "\n".join(self.u["registro"]), self.contexto)
 
