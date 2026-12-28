@@ -63,6 +63,18 @@ sin("nornas-ausente", ("nornas",), A.conf("resumen"), nornas=_EN_80, tcp=set())
 sin("nornas-con-nombre", ("nornas",), A.conf(resumen="http://nornas.casa.example:1880/x"), tcp=set())
 A.CASOS["nornas-con-nombre"]["_trafico"]["dns"].add("127.0.0.1")
 
+# --- direcciones que son el propio Pi, o que no son de una máquina
+NO_SON_DE_OTRO = {"loopback": "127.0.0.1", "loopback-8": "127.8.9.10", "loopback-final": "127.255.255.254", "cero": "0.0.0.0",
+                  "difusion": "255.255.255.255", "multidifusion": "224.0.0.1", "multidifusion-239": "239.255.255.250"}
+for _n, _v in NO_SON_DE_OTRO.items():
+    sin("propia-" + _n, ("midgard", "dns_midgard", "internet_1"), A.conf(midgard=_v, internet_1=_v))
+    sin("propia-otras-" + _n, ("nidavellir", "internet_2"), A.conf(nidavellir=_v, internet_2=_v))
+    # Un Nornas en el propio Pi: el resumen lo usa y el sondeo no.
+    _ip = _v if _v.startswith("127.") else "127.0.0.1"
+    sin("resumen-en-" + _n, ("nornas",), A.conf(resumen="http://%s:%d/x" % (_v, A.PUERTO)),
+        tcp={(x, A.PUERTO) for x in (_v, _ip, A.PI, A.MIDGARD)},
+        nornas={"ip": _ip, "puerto": A.PUERTO, "respuestas": [A.r(A.T10.ejemplo())]})
+
 # --- sin fichero, o ilegible
 _NADA = {"ping": set(), "dns": set(), "tcp": set()}
 A.caso("fichero-ilegible", conf=A.crudo(b"\xff\xfe\x00midgard = 192.0.2.1\x80\n"), trafico=_NADA, fin={"en": 6})
@@ -170,6 +182,22 @@ class C10_Configuracion(A.CasoBinario):
         res = self.servicio("ejemplo")
         for destino in A.DESTINOS:
             self.seguir(res, destino, "B")
+
+    def test_c18_ni_el_propio_pi_ni_difusion_ni_multidifusion_son_un_destino(self):
+        # El Pi siempre se contesta a sí mismo: saldría arriba sin haber sondeado nada.
+        for ident in [x for x in SIN if x.startswith("propia-")]:
+            with self.subTest(caso=ident):
+                self.exigir_sin(ident)
+
+    def test_c19_un_resumen_en_el_propio_pi_se_pide_pero_no_se_sondea(self):
+        for n, v in NO_SON_DE_OTRO.items():
+            with self.subTest(servidor=v):
+                res = self.exigir_sin("resumen-en-" + n)
+                mudas = [x[:4] for x in res.trafico if x[1] == "tcp" and not x[4]]
+                self.assertEqual(mudas, [], "conexiones sin petición: es el sondeo.\n" + res.ver())
+                if v.startswith("127."):
+                    self.assertTrue(res.peticiones, "el resumen sí admite un servidor en loopback.\n" + res.ver())
+                    self.assertTrue(res.muestras[-1].edad is not None, "el resumen no llegó.\n" + res.ver())
 
 
 class C20_Cambios(A.CasoBinario):

@@ -22,6 +22,7 @@ import http.client
 import json
 import os
 import random
+import select
 import shutil
 import signal
 import socket
@@ -344,6 +345,50 @@ def peticion(ruta="/metrics", metodo="GET", version="1.1"):
 # --------------------------------------------------------------------------------------------- un caso
 
 
+class Tuberia:
+    """La stderr de `vanaheimd` cuando el caso necesita dejar de leerla, como un journald atascado."""
+
+    def __init__(self, reloj, errores):
+        self.r, self.w = os.pipe()
+        self.reloj, self.errores = reloj, errores
+        self.leyendo, self.turno = threading.Event(), threading.Lock()
+        self.leyendo.set()
+        self.resto, self.relleno = b"", 0
+
+    def leer(self):
+        while True:
+            self.leyendo.wait()
+            with self.turno:
+                if not self.leyendo.is_set() or not select.select([self.r], [], [], 0.05)[0]:
+                    continue
+                datos = os.read(self.r, 65536)
+            if not datos:
+                return
+            quitar = min(self.relleno, len(datos))  # lo que metió el banco sale antes que lo que esperaba el servicio
+            self.relleno -= quitar
+            self.resto += datos[quitar:]
+            while b"\n" in self.resto:
+                linea, self.resto = self.resto.split(b"\n", 1)
+                self.errores.append([self.reloj(), b64(linea + b"\n")])
+
+    def tapar(self):
+        """Deja de leer y la llena: la siguiente línea que escriba `vanaheimd` se queda esperando."""
+        self.leyendo.clear()
+        with self.turno:
+            # Otra apertura de la misma tubería: así solo es no bloqueante para el banco.
+            w = os.open("/proc/self/fd/%d" % self.r, os.O_WRONLY | os.O_NONBLOCK)
+            for bloque in (b"." * 4096, b"."):
+                try:
+                    while True:
+                        self.relleno += os.write(w, bloque)
+                except BlockingIOError:
+                    pass
+            os.close(w)
+
+    def destapar(self):
+        self.leyendo.set()
+
+
 class Caso(B.Caso):
     def __init__(self, d, binario, libs):
         super().__init__(d, binario, libs)
@@ -447,6 +492,11 @@ class Caso(B.Caso):
             self.abrir_nornas()
         elif que == "poner":
             self.poner(a["fichero"], a["f"])
+        elif que == "tapar":
+            self.tuberia.tapar()
+        elif que == "destapar":
+            self.tuberia.destapar()
+            self.ciclos_antes = len(self.casa.ciclos)
         elif que == "soltar":
             self.ocupante.close()
         elif que == "http":
@@ -493,20 +543,31 @@ class Caso(B.Caso):
     def _toca(self, cuando, casa, t):
         if "ciclo" in cuando:
             return len(casa.ciclos) >= cuando["ciclo"] and t >= casa.ciclos[cuando["ciclo"] - 1] + cuando.get("mas", 0)
+        if "callado" in cuando:  # segundos desde que empezó el último ciclo que se vio
+            return bool(casa.ciclos) and t >= casa.ciclos[-1] + cuando["callado"]
+        if "tras_destapar" in cuando:  # segundos desde que empezó el primer ciclo después de destapar
+            return len(casa.ciclos) > self.ciclos_antes and t >= casa.ciclos[self.ciclos_antes] + cuando["tras_destapar"]
         return t >= self.inicio + cuando["en"]
 
     def _correr_caso(self, casa):
-        d = self.d
+        d, self.casa = self.d, casa
+        salida, errores = [], []
+        self.tuberia = Tuberia(self.reloj, errores) if d.get("tapable") else None
         self.inicio = self.reloj()
         self.p = p = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "--lanzar", self.raiz]
                                       + (d.get("args") or []), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, env={"PATH": "/usr/bin:/bin"})
-        salida, errores = [], []
+                                      stderr=self.tuberia.w if self.tuberia else subprocess.PIPE,
+                                      env={"PATH": "/usr/bin:/bin"})
+        if self.tuberia:
+            os.close(self.tuberia.w)
 
         def leer_salida():
             salida.append(p.stdout.read())
 
         def leer_errores():
+            if self.tuberia:
+                self.tuberia.leer()
+                return
             for linea in iter(p.stderr.readline, b""):
                 errores.append([self.reloj(), b64(linea)])
 
@@ -531,6 +592,8 @@ class Caso(B.Caso):
         vivo, identidad, hwm = p.poll() is None, {}, 0
         final = self.reloj()
         self.terminado.set()
+        if self.tuberia:
+            self.tuberia.destapar()
         if vivo:
             _, hwm, _, st = self._proceso()
             identidad = {k: st.get(k, "").split() for k in ("Uid", "Gid", "Groups", "CapInh", "CapPrm", "CapEff", "CapBnd",

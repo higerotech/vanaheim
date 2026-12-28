@@ -60,6 +60,7 @@ FALLOS_CAIDO = 3  # AC-124
 CICLO_RESUMEN_S = 5  # ADR-0006, reglas del resumen
 MEMORIA_MAXIMA = 30 * 1024 * 1024  # MemoryMax de vanaheimd.service (AC-014)
 REINTENTO_PUERTO_S = 15  # interfaz
+BLOQUEADO_S = 30  # sin terminar un sondeo durante más tiempo, su estado y su latencia dejan de publicarse
 
 TIPOS = {"vanaheim_sondeo_arriba": "gauge", "vanaheim_sondeo_rtt_segundos": "gauge",
          "vanaheim_resumen_edad_segundos": "gauge", "process_resident_memory_bytes": "gauge",
@@ -695,6 +696,15 @@ class CasoBinario(ConDocker):
             acciones = [g[min(i, len(g) - 1)] for i in range(n)]
             self.seguir(res, destino, "".join("B" if es_buena(a) else "F" for a in acciones), retrasos=[retraso(a) for a in acciones])
         return res
+
+    def sin_huecos(self, res):
+        """Un destino que ya se publicó se sigue publicando en todas las lecturas, también a mitad de un ciclo."""
+        for destino in DESTINOS:
+            visto = False
+            for m in [m for m in res.muestras if m.buena]:
+                self.assertFalse(visto and m.arriba(destino) is None, "%s deja de publicarse en %.1f s, con los sondeos a su "
+                                 "ritmo.\n%s" % (destino, m.t, res.ver(destino)))
+                visto = visto or m.arriba(destino) is not None
 
     def exigir_ritmo(self, res, horas, cada, que):
         saltos = [b - a for a, b in zip(horas, horas[1:])]

@@ -64,6 +64,12 @@ A.caso("ajenas_y_despues_la_buena", {x: ["ajenas_y_buena"] for x in _NADIE}, fin
 #: El kernel no deja hacer ping sin privilegios (net.ipv4.ping_group_range).
 A.caso("sin_permiso_de_ping", ping_group_range="1 0", fin={"ciclo": 3, "mas": 5})
 
+#: Nadie lee el registro y su tubería se llena, como con journald atascado. Tras el ciclo 1 desaparece nidavellir, así que el
+#: siguiente ciclo tiene algo que registrar y se queda esperando. Se vuelve a leer 49 s después del último sondeo.
+A.caso("sondeo_bloqueado", tapable=True, tope=85, fin={"tras_destapar": 5}, acciones=[
+    A.tras(1, 4, "poner", fichero="vanaheimd.conf", f=A.conf("nidavellir")), A.tras(1, 4.5, "tapar"),
+    {"cuando": {"callado": 49}, "hacer": "destapar"}])
+
 IPS = {"midgard": A.MIDGARD, "nidavellir": A.NIDAVELLIR, "internet_1": A.INTERNET_1, "internet_2": A.INTERNET_2}
 
 
@@ -71,6 +77,7 @@ class L10_Guiones(A.CasoBinario):
 
     def test_l11_cada_destino_por_su_cuenta(self):
         res = self.seguir_guion("completo")
+        self.sin_huecos(res)
         for destino, ip in IPS.items():
             self.exigir_ritmo(res, res.envios("ping", ip), A.CICLO_S, "ping a " + destino)
             self.assertEqual(len(res.envios("ping", ip)), 9, "un solo ping por ciclo a %s.\n%s" % (destino, res.ver()))
@@ -110,6 +117,7 @@ class L20_Ritmo(A.CasoBinario):
 
     def test_l21_con_todos_caidos_el_ciclo_sigue_en_10_s(self):
         res = self.seguir_guion("todos_callan")
+        self.sin_huecos(res)
         self.a_la_vez(res)
         self.exigir_ritmo(res, res.ciclos, A.CICLO_S, "ciclo con todos caídos")
         # Las conexiones a Nornas, del resumen (cada 5 s) y del sondeo (cada 10 s), que nadie contesta.
@@ -123,6 +131,7 @@ class L20_Ritmo(A.CasoBinario):
 
     def test_l22_ni_el_sondeo_retrasa_al_resumen_ni_al_reves(self):
         res = self.seguir_guion("nornas_se_cuelga")
+        self.sin_huecos(res)
         self.a_la_vez(res)
         self.exigir_ritmo(res, res.ciclos, A.CICLO_S, "ciclo con Nornas colgado")
         self.exigir_ritmo(res, [p["t"] for p in res.peticiones], A.CICLO_RESUMEN_S, "petición del resumen con todos caídos")
@@ -178,6 +187,42 @@ class L40_SinPermiso(A.CasoBinario):
                 self.assertIn(m.arriba(destino), (None, 0), "%s sale arriba sin haber contestado.\n%s" % (destino, res.ver(destino)))
         self.seguir(res, "dns_midgard", "BBB")
         self.seguir(res, "nornas", "BBB")
+
+
+class L50_Bloqueado(A.CasoBinario):
+
+    def test_l51_un_sondeo_bloqueado_mas_de_30_s_deja_de_publicarse_y_vuelve(self):
+        res = self.crudo("sondeo_bloqueado")
+        self.assertIn("destapar", [x[1] for x in res.hechas], "entorno: el sondeo no se bloqueó con el registro sin leer, así "
+                      "que este caso no prueba nada. Hace falta otra forma de bloquearlo: avisa al evaluador.\n" + res.ver())
+        res = self.servicio("sondeo_bloqueado")
+        tapado, destapado = (next(t for t, q in res.hechas if q == x) for x in ("tapar", "destapar"))
+        primero, vuelta = res.ciclos[0], next(t for t in res.ciclos if t > destapado)
+        ultimo = max(t for t in res.ciclos if t < destapado)
+        seguro = max(primero, ultimo - A.CICLO_S)  # el último que terminó con seguridad: el siguiente pudo quedarse a medias
+        siguen = [d for d in A.DESTINOS if d != "nidavellir"]
+        lecturas = {"antes": 0, "bloqueado": 0, "vuelta": 0}
+        for m in res.muestras:
+            if m.t < primero + A.ASENTADO_S:
+                continue
+            self.assertTrue(m.buena, "/metrics dejó de responder en %.1f s, con el sondeo bloqueado desde %.1f.\n%s"
+                            % (m.t, tapado, res.ver()))
+            self.assertIsNotNone(m.edad, "falta la antigüedad del resumen en %.1f s.\n%s" % (m.t, res.ver()))
+            for d in siguen:
+                visto = (m.arriba(d), m.rtt(d) is not None)
+                if m.t + m.dt <= seguro + 20:
+                    self.assertEqual(visto, (1, True), "%s: a los %.1f s de su último sondeo todavía se publica.\n%s"
+                                     % (d, m.t - seguro, res.ver(d)))
+                    lecturas["antes"] += 1
+                elif ultimo + 45 <= m.t and m.t + m.dt < destapado:
+                    self.assertEqual(visto, (None, False), "%s: a los %.1f s de su último sondeo no se publica nada; el tope son "
+                                     "%d.\n%s" % (d, m.t - ultimo, A.BLOQUEADO_S, res.ver(d)))
+                    lecturas["bloqueado"] += 1
+                elif m.t >= vuelta + A.ASENTADO_S:
+                    self.assertEqual(visto, (1, True), "%s: vuelve el sondeo y no vuelven sus series.\n%s" % (d, res.ver(d)))
+                    lecturas["vuelta"] += 1
+        self.assertTrue(all(lecturas.values()), "entorno: faltan lecturas de alguna fase: %s.\n%s" % (lecturas, res.ver()))
+        self.exigir_ritmo(res, [p["t"] for p in res.peticiones], A.CICLO_RESUMEN_S, "petición del resumen con el sondeo bloqueado")
 
 
 if __name__ == "__main__":
