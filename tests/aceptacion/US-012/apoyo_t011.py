@@ -63,7 +63,7 @@ REINTENTO_PUERTO_S = 15  # interfaz
 BLOQUEADO_S = 30  # sin terminar un sondeo durante más tiempo, su estado y su latencia dejan de publicarse
 
 TIPOS = {"vanaheim_sondeo_arriba": "gauge", "vanaheim_sondeo_rtt_segundos": "gauge",
-         "vanaheim_resumen_edad_segundos": "gauge", "process_resident_memory_bytes": "gauge",
+         "vanaheim_resumen_edad_segundos": "gauge", "vanaheim_sesiones_vor": "gauge", "process_resident_memory_bytes": "gauge",
          "process_cpu_seconds_total": "counter"}
 CON_DESTINO = ("vanaheim_sondeo_arriba", "vanaheim_sondeo_rtt_segundos")
 
@@ -77,6 +77,7 @@ MARGEN_RTT_S = 0.7
 
 RE_SONDEO = re.compile(r"^sondeo: destino=(%s) estado=(arriba|caido|desconocido|sin_configurar)(?:\s.*)?$" % "|".join(DESTINOS))
 RE_METRICAS = re.compile(r"^metricas: estado=(escuchando|sin_puerto)(?:\s.*)?$")
+RE_SOCKET = re.compile(r"^socket: estado=(escuchando|sin_socket)(?:\s.*)?$")  # T-012: lo comprueba US-015
 RE_IPV4 = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}")
 
 
@@ -301,13 +302,15 @@ class Resultado:
         self.muestras = [Muestra(m, sec) for m in d["muestras"]]
         self.http = {k: Muestra(m, sec) if "enviados" not in m else m for k, m in d["http"].items()}
         self.sondeo = {x: [] for x in DESTINOS}
-        self.metricas, self.resumen, self.otras = [], [], []
+        self.metricas, self.socket, self.resumen, self.otras = [], [], [], []
         for t, linea in self.lineas:
-            s, m = RE_SONDEO.match(linea), RE_METRICAS.match(linea)
+            s, m, k = RE_SONDEO.match(linea), RE_METRICAS.match(linea), RE_SOCKET.match(linea)
             if s:
                 self.sondeo[s.group(1)].append((t, s.group(2)))
             elif m:
                 self.metricas.append((t, m.group(1)))
+            elif k:
+                self.socket.append((t, k.group(1)))
             elif T10.RE_LINEA.match(linea):
                 self.resumen.append((t, linea))
             else:
@@ -583,13 +586,14 @@ class CasoBinario(ConDocker):
                          % (CASOS[ident]["tope"], res.ver()))
         self.assertEqual(res.pendientes, 0, "entorno: quedaron acciones del guion sin hacer.\n" + res.ver())
         self.assertEqual(res.salida, "", "el servicio no escribe en stdout.\n" + res.ver())
-        self.assertEqual(res.otras, [], "líneas de stderr que no son «resumen:», «sondeo:» ni «metricas:».\n" + res.ver())
-        for que, lista in [(x, res.sondeo[x]) for x in DESTINOS] + [("metricas", res.metricas)]:
+        self.assertEqual(res.otras, [], "líneas de stderr que no son «resumen:», «sondeo:», «metricas:» ni «socket:».\n" + res.ver())
+        for que, lista in [(x, res.sondeo[x]) for x in DESTINOS] + [("metricas", res.metricas), ("socket", res.socket)]:
             for a, b in zip(lista, lista[1:]):
                 self.assertNotEqual(a[1], b[1], "%s: línea repetida sin cambio de estado.\n%s" % (que, res.ver()))
         self.assertFalse(res.fuga or any(m.fuga for m in res.muestras), "el token sale en el registro o en /metrics (%s)" % ident)
         i = res.identidad
-        self.assertEqual((i["Uid"], i["Gid"], i["Groups"]), (["990"] * 4, ["990"] * 4, []), "entorno: identidad del proceso")
+        grupos = [str(g) for g in CASOS[ident].get("grupos", [])]
+        self.assertEqual((i["Uid"], i["Gid"], i["Groups"]), (["990"] * 4, ["990"] * 4, grupos), "entorno: identidad del proceso")
         self.assertEqual({k: v for k, v in i.items() if k.startswith("Cap") and int(v[0], 16)}, {}, "entorno: capacidades")
         self.trafico_permitido(res)
         self.muestras_bien_formadas(res)
@@ -616,12 +620,14 @@ class CasoBinario(ConDocker):
             contexto = "%s%r = %r (caso %s)" % (nombre, etiquetas, valor, ident)
             self.assertIn(nombre, m.tipos, "serie sin # TYPE: " + contexto)
             if nombre.startswith("vanaheim_"):
-                self.assertIn(nombre, TIPOS, "serie que T-011 no publica: " + contexto)
+                self.assertIn(nombre, TIPOS, "serie que no está en el contrato: " + contexto)
             if nombre in TIPOS:
                 self.assertEqual(m.tipos[nombre], TIPOS[nombre], "tipo: " + contexto)
                 if nombre in CON_DESTINO:
                     self.assertEqual([k for k, _ in etiquetas], ["destino"], "etiquetas: " + contexto)
                     self.assertIn(etiquetas[0][1], DESTINOS, contexto)
+                elif nombre == "vanaheim_sesiones_vor":  # T-012: cuántas son lo comprueba US-015
+                    self.assertIn(etiquetas, ((("origen", "consola"),), (("origen", "ssh"),)), "etiquetas: " + contexto)
                 else:
                     self.assertEqual(etiquetas, (), "no lleva etiquetas: " + contexto)
                 self.assertTrue(valor in (0, 1) if nombre == "vanaheim_sondeo_arriba" else 0 <= valor < float("inf"), contexto)

@@ -3,6 +3,9 @@
 use std::fmt::Write;
 use std::fs;
 
+use dominio::sondeo::Estado;
+
+use crate::socket::ORIGENES;
 use crate::{Comun, bloquear};
 
 /// Los tiempos de CPU de `/proc` van en centésimas en todas las arquitecturas de Linux que usa Vanaheim.
@@ -11,7 +14,8 @@ const TICS_POR_SEGUNDO: f64 = 100.0;
 /// Todas las métricas, con los valores de este instante.
 pub fn metricas(comun: &Comun) -> String {
     let medidas: Vec<_> = bloquear(&comun.sondeo).medidas(comun.ahora()).collect();
-    let edad = bloquear(&comun.resumen).cabecera(comun.ahora()).edad;
+    let edad = bloquear(&comun.resumen).edad(comun.ahora());
+    let sesiones = bloquear(&comun.sesiones).suscritas();
     let destino = |d: &str| format!("{{destino=\"{d}\"}}");
     let sola = |v: Option<f64>| v.map(|v| (String::new(), v));
 
@@ -21,9 +25,14 @@ pub fn metricas(comun: &Comun) -> String {
         "vanaheim_sondeo_arriba",
         "gauge",
         "1 si el destino responde desde el Pi; 0 tras 3 sondeos fallidos seguidos",
-        medidas
-            .iter()
-            .filter_map(|m| Some((destino(m.destino), f64::from(u8::from(m.arriba?))))),
+        medidas.iter().filter_map(|m| {
+            let arriba = match m.estado {
+                Estado::Arriba => 1.0,
+                Estado::Caido => 0.0,
+                Estado::Desconocido => return None,
+            };
+            Some((destino(m.destino), arriba))
+        }),
     );
     familia(
         &mut t,
@@ -40,6 +49,16 @@ pub fn metricas(comun: &Comun) -> String {
         "gauge",
         "Antiguedad del ultimo resumen de Hlidskjalf",
         sola(edad.map(|e| e.as_secs_f64())),
+    );
+    familia(
+        &mut t,
+        "vanaheim_sesiones_vor",
+        "gauge",
+        "Sesiones suscritas al socket de estado: consola es el usuario vor; ssh, los demas",
+        ORIGENES
+            .iter()
+            .zip(sesiones)
+            .map(|(origen, n)| (format!("{{origen=\"{origen}\"}}"), f64::from(n))),
     );
     familia(
         &mut t,

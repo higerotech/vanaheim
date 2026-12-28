@@ -14,9 +14,13 @@ workspace = true
 # Todas con licencia MIT o Apache-2.0 (deny.toml).
 [dependencies]
 dominio = { path = "../dominio" }
+ipc = { path = "../ipc" }
+# Quién es el propio proceso y el tamaño de la cola de envío de cada sesión (socket/).
+rustix = { version = "1.1", default-features = false, features = ["net", "process", "std"] }
 # El resumen se lee campo a campo mientras llega (resumen/lectura.rs), sin construir lo que no se conoce.
 serde = { version = "1.0", default-features = false, features = ["std"] }
-serde_json = "1.0"
+# raw_value: el resumen se guarda ya escrito y se envía tal cual a todas las sesiones.
+serde_json = { version = "1.0", features = ["raw_value"] }
 # Solo para abrir el socket ICMP del ping, que la biblioteca estándar no ofrece.
 socket2 = "0.6"
 # Cliente HTTP bloqueante. Sin TLS, compresión, cookies ni proxies: habla http con Nornas por la LAN.

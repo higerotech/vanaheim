@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! vanaheimd             servicio: pide el resumen de Hlidskjalf cada 5 s, sondea los destinos cada 10 s, registra los
-//!                       cambios de estado y sirve :9472/metrics
+//!                       cambios de estado, sirve :9472/metrics y envía todo a Vör por /run/vanaheim
 //! vanaheimd --resumen   una sola petición; enseña el resultado en JSON, sin el token
 //! ```
 //!
@@ -13,6 +13,7 @@
 mod configuracion;
 mod metricas;
 mod resumen;
+mod socket;
 mod sondeo;
 
 use std::io::{self, Write};
@@ -21,13 +22,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dominio::estado::Seguimiento;
-
-/// Lo que comparten las tres partes del servicio.
+/// Lo que comparten las partes del servicio.
 struct Comun {
     origen: Instant,
-    resumen: Mutex<Seguimiento>,
+    resumen: Mutex<resumen::Visto>,
     sondeo: Mutex<sondeo::Sondeo>,
+    sesiones: Mutex<socket::Sesiones>,
 }
 
 impl Comun {
@@ -70,11 +70,13 @@ fn servicio() -> ! {
     let comun = Comun {
         origen: Instant::now(),
         resumen: Mutex::default(),
-        sondeo: Mutex::default(),
+        sondeo: Mutex::new(sondeo::Sondeo::nuevo()),
+        sesiones: Mutex::default(),
     };
     thread::scope(|s| {
         s.spawn(|| sondeo::servicio(&comun));
         s.spawn(|| metricas::servicio(&comun));
+        s.spawn(|| socket::servicio(&comun));
         resumen::servicio(&comun)
     })
 }

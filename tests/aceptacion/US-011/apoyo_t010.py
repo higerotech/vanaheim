@@ -91,10 +91,11 @@ IDENTIFICADORES = {"wan": "wan", "disco": "disco", "fs": "punto", "respaldo": "n
 
 RE_LINEA = re.compile(r"^resumen: estado=(NORMAL|DEGRADADA|CRITICA|SIN_DATOS|SIN_AUTORIZACION) "
                       r"fallo=(ninguno|%s)(?:\s.*)?$" % "|".join(FALLOS))
-#: Las líneas del sondeo local y de /metrics (T-011) comparten stderr con las del resumen. Aquí solo se mira su forma;
-#: lo que dicen lo comprueban las pruebas de US-012.
+#: Las líneas del sondeo local y de /metrics (T-011) y la del socket de estado (T-012) comparten stderr con las del resumen.
+#: Aquí solo se mira su forma; lo que dicen lo comprueban las pruebas de US-012 y US-015.
 RE_LINEA_T011 = re.compile(r"^(?:sondeo: destino=(?:midgard|nidavellir|dns_midgard|nornas|internet_1|internet_2) "
-                           r"estado=(?:arriba|caido|desconocido|sin_configurar)|metricas: estado=(?:escuchando|sin_puerto))"
+                           r"estado=(?:arriba|caido|desconocido|sin_configurar)|metricas: estado=(?:escuchando|sin_puerto)|"
+                           r"socket: estado=(?:escuchando|sin_socket))"
                            r"(?:\s.*)?$")
 
 # --------------------------------------------------------------------------------------------- ejemplos y esquema
@@ -637,7 +638,7 @@ class CasoBinario(ConDocker):
 
     def transiciones(self, ident):
         """[(instante, estado, fallo)] de un caso del servicio. Comprueba lo común a todos: sigue vivo, no escribe en
-        stdout, y en stderr solo hay líneas `resumen:`, ninguna repite a la anterior, y las de T-011 bien formadas."""
+        stdout, y en stderr solo hay líneas `resumen:`, ninguna repite a la anterior, y las de T-011 y T-012 bien formadas."""
         res = self.resultado(ident)
         self.assertTrue(res.vivo, "el servicio terminó por sí solo.\n" + res.ver())
         self.assertEqual(res.salida, "", "el servicio no escribe en stdout.\n" + res.ver())
