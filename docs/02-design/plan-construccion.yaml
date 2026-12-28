@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.19
+version: 0.2.20
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -188,6 +188,14 @@ cambios:
     vanaheim-orden fuera del paquete del Pi, porque el workflow compila todo el workspace para aarch64 y el tag fallaría
     porque sobra; para eso, y solo para eso, puede cambiar release.yml.'
   carga: '2026-12-28: comentario en HIG-272'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-030: siete reglas. Mimir lee vanaheimd en el 9472 cada 15 s con host="vanaheim" y servicio="vanaheimd". Los
+    puertos 9473 a 9476 no se leen hasta que exista su servicio, porque su alerta sonaría siempre: cada tarea que cree uno
+    añade su destino al job vanaheim en yggdrasil, y VanaheimServicioCaido ya vale para él. La alerta es warning, salta a los 5 min y calla si Mimir tampoco recibe el Thor del Pi. Una lectura con más de 500 series
+    se descarta. vanaheimd no entra en THOR_UNIDADES. Entran en el alcance las líneas de validar-configs.yml que nombran las
+    reglas y las pruebas nuevas, el CHANGELOG y la documentación de alertas de yggdrasil. AC-020 ya se cumple.'
+  carga: '2026-12-28: X1 en un comentario de HIG-285; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1574,9 +1582,12 @@ issues:
     alcance_permitido:
     - deploy/prometheus/prometheus.yml
     - deploy/prometheus/rules/vanaheim-alertas.yml
-    - deploy/prometheus/tests/vanaheim-alertas.test.yml
+    - deploy/prometheus/tests/**
+    - .github/workflows/validar-configs.yml (solo las líneas de las reglas y pruebas nuevas)
+    - CHANGELOG.md
+    - docs/04-testing/inventario-pruebas.md
     alcance_prohibido:
-    - .github/**
+    - el resto de .github/**
     - AGENTS.md
     pruebas_protegidas:
     - deploy/prometheus/tests/vanaheim-alertas.test.yml

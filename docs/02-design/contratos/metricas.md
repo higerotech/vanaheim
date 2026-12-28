@@ -1,14 +1,14 @@
 # Contrato de métricas de Vanaheim
 
 * **Estado:** approved
-* **Fecha:** 2026-12-25
+* **Fecha:** 2026-12-28
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.3
+* **Versión:** 0.2.4
 * **Requisitos:** AC-014, AC-021, AC-022, AC-123, AC-430, Urd RS07, RNF-005
 
 Formato de exposición de Prometheus en `/metrics`. Mimir lee cada puerto con `job="vanaheim"`, `host="vanaheim"` y la
-etiqueta `servicio`. Los nombres siguen la convención de Yggdrasil, con el prefijo `vanaheim_` y las unidades en el
+etiqueta `servicio`, desde que existe su servicio, y descarta una lectura con más de 500 series. Los nombres siguen la convención de Yggdrasil, con el prefijo `vanaheim_` y las unidades en el
 nombre. Ninguna métrica lleva en una etiqueta un secreto, un id de solicitud ni la huella de una llave.
 
 | Puerto | Servicio | Métrica | Tipo | Etiquetas | Para qué |
