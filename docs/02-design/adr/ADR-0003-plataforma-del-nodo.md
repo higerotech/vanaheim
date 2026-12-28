@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.0.3
+* **Versión:** 1.0.4
 * **ID:** ADR-0003
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración insegura), A07 (autenticación)
@@ -42,7 +42,8 @@ En la pregunta del Gate 1, Jeremi eligió **borrar `scpserver` y bloquear la con
      una tty; corrección del 2026-12-25, CP-2.1 de T-004). Si Vör termina, getty la relanza (AC-141), con `RestartSec=2s`;
    - `NAutoVTs=0` y `ReserveVT=0` en logind: no hay tty2 a tty6, así que Ctrl+Alt+F2 no lleva a ninguna parte
      (AC-143);
-   - Vör de la consola ignora Ctrl+C y Ctrl+Z (modo raw de la terminal) y no ofrece ninguna tecla que lance un proceso;
+   - en la consola, `q` y Ctrl+C terminan Vör y getty la relanza; Ctrl+Z no hace nada (modo raw de la terminal), y
+     ninguna tecla lanza un proceso (AC-143; corrección del 2026-12-28, X1 de T-020: antes decía que ignoraba Ctrl+C);
    - `ctrl-alt-del.target` enmascarado y `kernel.sysrq=0`: el teclado no reinicia el Pi ni manda órdenes al kernel;
    - `consoleblank=0` en `cmdline.txt` para que el monitor no se apague (AC-145), y fuente Terminus del tamaño que
      encaje los cuatro bloques en el monitor HDMI (AC-144), fijada en `/etc/default/console-setup`;
