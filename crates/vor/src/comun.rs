@@ -10,7 +10,7 @@ use crate::estado::Mensaje;
 pub const VIGENCIA: Duration = Duration::from_secs(10);
 
 /// Lo que hay que saber para dibujar.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Visto {
     /// El último mensaje que se entendió, y cuándo llegó.
     pub ultimo: Option<(Arc<Mensaje>, Instant)>,

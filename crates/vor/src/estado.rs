@@ -61,7 +61,7 @@ impl Incidente {
 }
 
 /// Un texto que ya se puede escribir en la terminal.
-#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(from = "String")]
 pub struct Texto(pub String);
 

@@ -97,9 +97,9 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - **Qué envía:** la suscripción, y nada más. Antes comprueba que el servidor corre como `vanaheim`.
    - **Reconexión:** un intento cada 5 s, contados de uno a otro. Un corte no se anuncia mientras lo último que se supo
      tenga 10 s o menos.
-   - **Mensaje ilegible:** el que lleva otro `v`, otro `tipo` o un estado que no se conoce. Se conserva el anterior y se
-     dice. Los campos de más se ignoran, para que una sesión abierta aguante una actualización de `vanaheimd`.
-   - **Texto recibido:** se le quitan los caracteres de control, los de formato y los de dirección antes de dibujarlo.
+   - **Mensaje ilegible:** el que está mal formado o lleva otro `v`, otro `tipo` o un estado que no se conoce. Se
+     conserva el anterior y se dice. Los campos de más se ignoran, para que una sesión abierta aguante una actualización de `vanaheimd`.
+   - **Texto recibido:** antes de dibujarlo se le quitan los caracteres de control, los de dirección y los invisibles.
    - **Como shell de la cuenta `vor`:** sin terminal, o con cualquier argumento que no sea `--version`, termina con un
      error. `vor -c orden` no ejecuta nada.
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe

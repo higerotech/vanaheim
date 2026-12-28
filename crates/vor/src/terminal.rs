@@ -16,10 +16,14 @@ use ratatui::crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::layout::Rect;
 use ratatui::{Terminal, TerminalOptions, Viewport};
 use rustix::fs::OFlags;
+use rustix::process::getpgrp;
 use rustix::termios::{
-    OptionalActions, QueueSelector, Termios, tcflush, tcgetattr, tcgetwinsize, tcsetattr,
+    OptionalActions, QueueSelector, Termios, tcflush, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
 };
-use signal_hook::consts::{SIGCONT, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGWINCH};
+use signal_hook::consts::signal::{
+    SIGALRM, SIGCONT, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2, SIGVTALRM, SIGWINCH,
+    SIGXCPU,
+};
 use signal_hook::iterator::Signals;
 
 use crate::comun::COMUN;
@@ -31,16 +35,22 @@ static TERMINAL: Mutex<Option<(File, Termios)>> = Mutex::new(None);
 
 /// Una terminal que no lee (un ssh atascado) se vuelve a probar pasado este tiempo.
 const ESPERA: Duration = Duration::from_millis(5);
-/// Lo que se espera a esa terminal al salir, antes de tirar lo que tenga pendiente.
+/// Lo que se espera a esa terminal al salir o al contar un fallo, antes de tirar lo que tenga pendiente.
 const DESPEDIDA: Duration = Duration::from_millis(300);
 /// Más allá se deja en blanco: el tamaño lo dice la terminal, y cada celda ocupa memoria.
 const MAXIMO: (u16, u16) = (600, 250);
+/// Las que otro programa puede enviar para terminar este, y dos que avisan de un cambio en la terminal.
+const SENALES: [i32; 11] = [
+    SIGALRM, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2, SIGVTALRM, SIGXCPU, SIGCONT,
+    SIGWINCH,
+];
 
 fn bloquear() -> MutexGuard<'static, Option<(File, Termios)>> {
     TERMINAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Prepara la terminal. Las señales y el aviso de pánico van antes que ningún cambio: desde aquí, todo final la restaura.
+/// Prepara la terminal. Las señales y el aviso de pánico van antes que ningún cambio, para que todo final la
+/// restaure, salvo `kill -9`.
 pub fn abrir() -> io::Result<Pantalla> {
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
         return Err(io::Error::other(
@@ -54,34 +64,51 @@ pub fn abrir() -> io::Result<Pantalla> {
         .custom_flags((OFlags::NONBLOCK | OFlags::NOCTTY).bits().cast_signed())
         .open("/dev/tty")?;
     let antes = tcgetattr(&tty)?;
-    let senales = Signals::new([SIGCONT, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGWINCH])?;
+    let senales = Signals::new(SENALES)?;
     thread::spawn(|| atender(senales));
     let avisar = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |fallo| {
-        restaurar();
+        // Con la terminal retenida hasta el final, el hilo que dibuja no puede acabar antes de que salga la causa.
+        let _retenida = restaurar();
+        // La causa va a la misma terminal: si no lee, no se la espera más.
+        thread::spawn(|| {
+            thread::sleep(DESPEDIDA);
+            std::process::exit(101);
+        });
         avisar(fallo);
         std::process::exit(101);
     }));
 
-    let mut crudos = antes.clone();
-    crudos.make_raw();
+    // Todo con la terminal retenida: quien la restaure la encuentra con todos los cambios o con ninguno.
     let mut terminal = bloquear();
-    let (tty, _) = terminal.insert((tty, antes));
-    tcsetattr(&*tty, OptionalActions::Now, &crudos)?;
+    let (tty, antes) = terminal.insert((tty, antes));
+    en_crudo(tty, antes)?;
+    let mut entrada = Vec::new();
+    queue!(entrada, EnterAlternateScreen, Hide)?;
+    tty.write_all(&entrada)?;
     drop(terminal);
 
-    let mut salida = Salida(Vec::new());
-    queue!(salida, EnterAlternateScreen, Hide)?;
-    // Con el tamaño que diga `area`: el que pregunta ratatui, si la terminal ya no existe, lanza un proceso (tput).
+    // Con el tamaño que diga `area`, y no el que ratatui pregunta en cada dibujo.
     let viewport = Viewport::Fixed(Rect::ZERO);
-    Terminal::with_options(CrosstermBackend::new(salida), TerminalOptions { viewport })
+    Terminal::with_options(
+        CrosstermBackend::new(Salida(Vec::new())),
+        TerminalOptions { viewport },
+    )
 }
 
-/// Devuelve la terminal como estaba. Solo hace algo la primera vez; las demás esperan a que acabe.
-pub fn restaurar() {
+/// Las teclas llegan una a una y sin eco, y ninguna envía una señal.
+fn en_crudo(tty: &File, antes: &Termios) -> io::Result<()> {
+    let mut crudos = antes.clone();
+    crudos.make_raw();
+    Ok(tcsetattr(tty, OptionalActions::Now, &crudos)?)
+}
+
+/// Devuelve la terminal como estaba. Solo hace algo la primera vez; las demás esperan a que acabe. Lo que devuelve la
+/// retiene para quien lo guarde.
+pub fn restaurar() -> impl Sized {
     let mut terminal = bloquear();
     let Some((mut tty, antes)) = terminal.take() else {
-        return;
+        return terminal;
     };
     let mut fin = Vec::new();
     let _ = queue!(
@@ -108,16 +135,19 @@ pub fn restaurar() {
         }
     }
     let _ = tcsetattr(&tty, OptionalActions::Now, &antes);
+    terminal
 }
 
 /// Lo que mide la terminal.
 ///
 /// # Errors
 ///
-/// Si la terminal ya no existe.
+/// Si la terminal ya no existe, o si ahora es de otro programa: pasa cuando muere la shell que lanzó Vör y la de fuera
+/// la recupera. No llega ninguna señal, y crossterm reintentaría sin descanso una lectura que siempre falla.
 pub fn area() -> io::Result<Rect> {
     let medida = match &*bloquear() {
-        Some((tty, _)) => tcgetwinsize(tty)?,
+        Some((tty, _)) if tcgetpgrp(tty)? == getpgrp() => tcgetwinsize(tty)?,
+        Some(_) => return Err(io::Error::other("la terminal es ahora de otro programa")),
         None => return Err(ErrorKind::BrokenPipe.into()),
     };
     let (columnas, filas) = MAXIMO;
@@ -172,8 +202,14 @@ impl Write for Salida {
 fn atender(mut senales: Signals) {
     for senal in senales.forever() {
         match senal {
-            // Al volver de una parada, la pantalla puede ser la de otro programa.
-            SIGWINCH | SIGCONT => COMUN.anotar(|v| v.repintar = true),
+            SIGWINCH => COMUN.anotar(|v| v.repintar = true),
+            // Al volver de una parada, la pantalla y los modos pueden ser los de otro programa.
+            SIGCONT => {
+                if let Some((tty, antes)) = &*bloquear() {
+                    let _ = en_crudo(tty, antes);
+                }
+                COMUN.anotar(|v| v.repintar = true);
+            }
             _ => COMUN.salir(u8::try_from(128 + senal).unwrap_or(1)),
         }
     }

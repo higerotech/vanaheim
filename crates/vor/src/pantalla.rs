@@ -142,11 +142,13 @@ fn hace(edad: Duration) -> String {
 
 /// Las WAN del resumen, con sus incidentes debajo o al lado, y detrás las que solo salen en un incidente.
 fn lineas_red(visto: &Visto, ahora: Instant) -> Vec<Line<'_>> {
-    let lineas = match &visto.ultimo {
-        None => vec![Line::from("todavía no se sabe nada")],
-        Some((mensaje, _)) => lineas_wan(mensaje),
+    let Some((mensaje, _)) = &visto.ultimo else {
+        return vec![Line::from("todavía no se sabe nada")];
     };
-    if !viejo(visto, ahora) {
+    let lineas = lineas_wan(mensaje);
+    // Con SIN DATOS, el resumen que trae el mensaje es el último que hubo (ADR-0002, punto 5).
+    let sin_datos = mensaje.hlidskjalf.cabecera.estado == Some(EstadoGlobal::SinDatos);
+    if !sin_datos && !viejo(visto, ahora) {
         return lineas;
     }
     let apagar = |s: Span<'_>| Span::styled(s.content.into_owned(), APAGADO);
