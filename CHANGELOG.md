@@ -8,6 +8,11 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Cambiado
+
+- Plan 0.2.20 y contrato de métricas 0.2.4, X1 y CP-2.1 de T-030 (Jeremi, 2026-12-28): siete reglas y seis decisiones para
+  que Mimir lea `vanaheimd` y avise si cae. Los demás puertos se leen cuando exista su servicio.
+
 ## [0.2.1] - 2026-12-28
 
 Primera versión con programas para el Pi: `vanaheim-instalar` y `vanaheimd`. Es una versión intermedia del Gate 2, que
