@@ -4,7 +4,7 @@ resolver = "3"
 members = ["crates/dominio", "crates/instalar", "crates/ipc", "crates/vanaheimd"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 # La misma versión que fija el CI (RUSTUP_TOOLCHAIN en .github/workflows/ci.yml); cambian juntas.
 rust-version = "1.100"

@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "dominio"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "errno"
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "instalar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flate2",
  "minisign-verify",
@@ -158,7 +158,7 @@ dependencies = [
 
 [[package]]
 name = "ipc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rustix",
 ]
@@ -401,7 +401,7 @@ checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "vanaheimd"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dominio",
  "ipc",
