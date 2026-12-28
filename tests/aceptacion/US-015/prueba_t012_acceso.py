@@ -25,6 +25,11 @@ A.caso("quien_entra", 16, acciones=(
 A.caso("otros_uid", 5, ficheros=[A.etc_passwd(vor=1470, jalcala=2000), A.etc_group()], acciones=[
     A.entra(0.5, "vor", (1470, 1470, [A.G_LECTURA])), A.entra(0.6, "jalcala", (2000, 2000, [A.G_LECTURA])),
     A.entra(0.7, "470", "vor"), A.entra(0.8, "1000", "jalcala"), A.http(2, "uno de cada")])
+#: Un byte que no es UTF-8 en las cuentas, en cada fichero por separado.
+RARAS = {"passwd_no_utf8": [A.PASSWD_RARO, A.etc_group()], "group_no_utf8": [A.etc_passwd(), A.GROUP_RARO]}
+for _n, _f in RARAS.items():
+    A.caso(_n, 7, ficheros=_f, acciones=[A.entra(0.5, "vor", "vor"), A.entra(0.6, "jalcala"), A.entra(0.7, "maria", "maria"),
+                                         A.entra(0.8, "intruso", "intruso")])
 A.caso("por_que_permisos_pasa", 3, vigilar=True, acciones=[A.entra(1, "vor", "vor")])
 
 # --- abrirlo cuando ya hay algo, o cuando no se puede
@@ -98,6 +103,14 @@ class A10_QuienEntra(A.CasoSocket):
         for nombre, modo, _uid, gid in res.vigilado:
             abierto_a_otros = modo & 0o002 or (modo & 0o020 and gid != A.G_LECTURA)
             self.assertFalse(abierto_a_otros, "mientras se abre, %s pasa por el modo %o con el grupo %d: %s" % (nombre, modo, gid, res.vigilado))
+
+    def test_a17_una_cuenta_que_no_es_utf8_no_deja_fuera_a_los_demas(self):
+        for ident in RARAS:
+            with self.subTest(caso=ident):
+                res = self.servicio(ident)
+                for n in ("vor", "jalcala", "maria"):
+                    self.atendida(res, n)
+                self.echada(res, "intruso")
 
 
 class A20_Abrir(A.CasoSocket):

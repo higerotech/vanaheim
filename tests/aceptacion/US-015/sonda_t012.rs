@@ -8,6 +8,7 @@
 //!   L            enviar un texto con un salto de línea en medio
 //!   R <ms>       recibir, con ese plazo; enseña el tamaño y la suma FNV-1a de lo recibido
 //!   V <ms>       recibir y enseñar el contenido
+//!   M            como V, con el plazo más largo que existe
 //!   S <ms>       esperar, con la conexión en la mano
 //! Por cada orden, y antes por la conexión, una línea: `<orden> <ms que tardó> <resultado>`.
 
@@ -69,6 +70,7 @@ fn main() {
                 .recibir(ms())
                 .map(|m| format!("{} {:016x}", m.len(), suma(&m)).into_bytes()),
             "V" => c.recibir(ms()),
+            "M" => c.recibir(Duration::MAX),
             otra => panic!("orden que la sonda no conoce: {otra}"),
         };
         ensenar(orden, inicio, resultado);

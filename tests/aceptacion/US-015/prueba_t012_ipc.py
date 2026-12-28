@@ -30,6 +30,9 @@ A.caso_ipc("ipc_sin_servidor", [SUSCRIBIR], uid=None)
 A.caso_ipc("ipc_justo", ["R 5000", "R 2000"], [("mandar", b"a" * (MAX - 1) + b"\n" + b"b\n")])
 A.caso_ipc("ipc_de_mas", ["R 5000", "S 1500", "R 300"], [("mandar", b"a" * (MAX + 1) + b"\nb\n")])
 A.caso_ipc("ipc_sin_fin", ["R 5000", "S 1500", "R 300"], [("mandar", b"a" * 65536)] * 512)
+# El resto y otro mensaje van en un solo envío: cuando el cliente corta, el kernel ya los tiene en cola.
+A.caso_ipc("ipc_de_mas_en_cola", ["R 5000", "R 300", "R 0", "R 300"],
+           [("mandar", b"a" * (MAX - 1000)), ("esperar", 0.5), ("mandar", b"a" * 20000 + b"\notro\n")])
 A.caso_ipc("ipc_enviar", ["N %d" % (A.ENTRADA_MAXIMA + 1), "L", "N %d" % (A.ENTRADA_MAXIMA - 1), "S 300"])
 
 # --- mensajes partidos y plazos
@@ -37,7 +40,13 @@ A.caso_ipc("ipc_seguidos", ["R 2000", "R 2000", "R 0", "R 2000"], [("esperar", 0
 A.caso_ipc("ipc_plazo", ["R 400", "R 0", "R 3000", "R 0"], [("mandar", b"primera mitad, "), ("esperar", 1.2), ("mandar", b"segunda\n")])
 A.caso_ipc("ipc_goteo", ["R 600", "R 600"], [("mandar", b"x"), ("esperar", 0.1)] * 40)
 
+A.caso_ipc("ipc_ya_estaba", ["S 700", "R 0", "R 0", "R 0"], [("mandar", b"a" * 100000 + b"\nb\n")])
+A.caso_ipc("ipc_sin_plazo", ["M", "M"], [("esperar", 1.2), ("mandar", b"uno\n"), ("esperar", 0.5), ("cerrar", None)])
+
 # --- el servidor se va
+# Sin leer lo que se le envió, como hace vanaheimd con quien no admite: el kernel lo presenta como un error de la conexión.
+A.caso_ipc("ipc_cierra_sin_leer", [SUSCRIBIR, "R 3000", "R 300"], [("esperar", 0.7), ("soltar", None)], lee=False)
+A.caso_ipc("ipc_cuentas_raras", [SUSCRIBIR, "R 2000"], [("esperar", 0.2), ("mandar", b"uno\n")], ficheros=[A.PASSWD_RARO, A.GROUP_RARO])
 A.caso_ipc("ipc_cierra", ["R 2000", "R 2000", "R 300"], [("mandar", b"uno\na medias"), ("esperar", 0.3), ("cerrar", None)])
 
 
@@ -67,6 +76,10 @@ class I10_Servidor(A.CasoIpc):
         self.assertEqual(res.recibido, b"", res.ver())
         res = self.sonda("ipc_sin_servidor")
         self.assertEqual([x for _o, _ms, x in res.pasos], ["error NotFound"], res.ver())
+
+    def test_i15_una_cuenta_que_no_es_utf8_no_estorba(self):
+        res = self.sonda("ipc_cuentas_raras")
+        self.assertEqual([x for _o, _ms, x in res.pasos], ["ok", "ok", A.suma(b"uno")], res.ver())
 
 
 class I20_Mensajes(A.CasoIpc):
@@ -108,6 +121,30 @@ class I20_Mensajes(A.CasoIpc):
         res = self.sonda("ipc_cierra")
         self.assertEqual([x for _o, _ms, x in res.pasos[:3]], ["ok", A.suma(b"uno"), "error UnexpectedEof"], res.ver())
         self.assertTrue(res.pasos[3][2].startswith("error"), res.ver())
+
+    def test_i27_que_el_servidor_cierre_sin_leer_es_un_cierre(self):
+        """Es lo que ve la novena sesión, y quien no está declarado."""
+        res = self.sonda("ipc_cierra_sin_leer")
+        self.assertEqual([x for _o, _ms, x in res.pasos[:3]], ["ok", "ok", "error UnexpectedEof"], res.ver())
+        self.assertTrue(res.pasos[3][2].startswith("error"), res.ver())
+
+    def test_i28_con_plazo_cero_sale_entero_lo_que_ya_llego(self):
+        res = self.sonda("ipc_ya_estaba")
+        self.assertEqual(res.servidor["enviados"], 100003, "entorno: el mensaje no cabía en la cola del kernel.\n" + res.ver())
+        self.assertEqual([x for _o, _ms, x in res.pasos], ["ok", A.suma(b"a" * 100000), A.suma(b"b"), "error TimedOut"], res.ver())
+        self.assertLess(res.pasos[3][1], 200, "con plazo cero no se espera.\n" + res.ver())
+
+    def test_i29_despues_de_cortar_no_se_entrega_lo_que_quedaba_en_cola(self):
+        res = self.sonda("ipc_de_mas_en_cola")
+        self.assertEqual(res.servidor["enviados"], MAX - 1000 + 20006, "entorno: el segundo envío no llegó entero a la cola.\n" + res.ver())
+        self.assertEqual(res.pasos[1][2], "error InvalidData", res.ver())
+        self.assertEqual([x for _o, _ms, x in res.pasos[2:] if not x.startswith("error")], [],
+                         "entrega el resto del mensaje rechazado, o el siguiente.\n" + res.ver())
+
+    def test_i30_el_plazo_mas_largo_espera(self):
+        res = self.sonda("ipc_sin_plazo")
+        self.assertEqual([x for _o, _ms, x in res.pasos], ["ok", "uno", "error UnexpectedEof"], res.ver())
+        self.assertGreater(res.pasos[1][1], 900, "no espera a que llegue.\n" + res.ver())
 
 
 if __name__ == "__main__":

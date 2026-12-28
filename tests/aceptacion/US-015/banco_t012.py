@@ -15,6 +15,7 @@ import json
 import os
 import select
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -233,6 +234,10 @@ class Caso(T.Caso):
             self.crear_directorio(a["modo"])
         elif que == "borrar_socket":
             os.unlink(self.ruta)
+        elif que == "parar":  # solo a este servicio; al acabar, el banco lo despierta o lo mata con SIGKILL
+            self.p.send_signal(signal.SIGSTOP)
+        elif que == "seguir":
+            self.p.send_signal(signal.SIGCONT)
         elif que == "matar_otro":
             for s in self.otro:
                 s.close()
@@ -424,7 +429,8 @@ class CasoIpc:
                         res["cierre"] = reloj()
                         return
                     res["recibido"].append([reloj(), b64(x)])
-            threading.Thread(target=leer, daemon=True).start()
+            if d["lee"]:
+                threading.Thread(target=leer, daemon=True).start()
             for paso, valor in d["guion"]:
                 try:
                     if paso == "mandar":
@@ -434,6 +440,8 @@ class CasoIpc:
                         time.sleep(valor)
                     elif paso == "cerrar":
                         c.shutdown(socket.SHUT_RDWR)
+                    elif paso == "soltar":  # con lee=False, se va sin haber leído nada
+                        c.close()
                 except OSError:
                     return
         threading.Thread(target=atender, daemon=True).start()

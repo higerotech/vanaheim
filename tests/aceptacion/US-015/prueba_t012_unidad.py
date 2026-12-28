@@ -48,7 +48,7 @@ class U10_Unidad(A.CasoSocket):
         for quien in ("root", "vanaheim"):  # el kernel los deja pasar; vanaheimd, no
             pasos = self.parte(quien)
             self.assertEqual(pasos[0], ("A", "ok"), self.contexto)
-            self.assertTrue(pasos[-1][0] == "R" and pasos[-1][1].startswith("error") and "TimedOut" not in pasos[-1][1], "%s: %s" % (quien, pasos))
+            self.assertEqual(pasos[-1], ("R", "error UnexpectedEof"), "%s: %s\n%s" % (quien, pasos, self.contexto))
         self.assertEqual(self.parte("urd"), [("A", "error PermissionDenied")], self.contexto)
         self.assertEqual(self.parte("otro-servidor"), [("A", "error PermissionDenied")], "se esperaba a acciones y contesta vanaheimd")
 
@@ -63,6 +63,8 @@ class U10_Unidad(A.CasoSocket):
         m = self.u["muestra"]
         self.assertTrue(m and m.buena, self.contexto)
         self.assertEqual(self.sesiones_vor(m), (0, 0), m.texto)
+
+        self.assertEqual(self.parte("novena")[-1:], [("R", "error UnexpectedEof")], "la novena de jalcala.\n" + self.contexto)
 
     def test_u15_tras_una_muerte_brusca_el_socket_abandonado_se_sustituye(self):
         self.assertEqual((self.u["show"]["ActiveState"], self.u["show"]["NRestarts"]), ("active", "1"), "un solo reinicio, el del kill -9.\n" + self.contexto)

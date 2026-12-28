@@ -4,6 +4,7 @@ Oráculo: ADR-0002, «Ritmo», «Tamaño», «Sesiones independientes» y «Mét
 contratos/metricas.md; AC-014 (MemoryMax=30M).
 """
 
+import json
 import os
 import sys
 import unittest
@@ -52,6 +53,9 @@ MALAS = {
     "null": b"null\n", "texto": b'"suscribir"\n', "linea vacia": b"\n" + S, "sin llave": S[:-2] + b"\n", "dos objetos": S[:-1] + S,
     "resto detras": S[:-1] + b"x\n", "basura": bytes(range(1, 10)) + bytes(range(11, 256)) + b"\n", "no UTF-8": b'{"v":1,"tipo":"suscribir\xff"}\n',
     "nulos": b"\0" * 64 + b"\n", "anidada": b"[" * 8000 + b"\n", "http": b"GET /metrics HTTP/1.1\r\nHost: x\r\n\r\n",
+    "v repetida": b'{"v":1,"v":1,"tipo":"suscribir"}\n', "tipo repetido": b'{"v":1,"tipo":"estado","tipo":"suscribir"}\n',
+    # Una clave interna de la biblioteca de JSON más usada en Rust, con la suscripción dentro. Para el contrato, otro campo de más.
+    "RawValue": json.dumps({"$serde_json::private::RawValue": S.decode().strip()}).encode() + b"\n",
     "mas de 8 KiB": relleno(8 * KIB + 2), "mas de 8 KiB sin salto": b" " * (64 * KIB),
 }
 BUENAS = {
@@ -72,6 +76,11 @@ A.caso("entradas", 24, acciones=(
 # --- quien deja de leer
 A.caso("no_lee", 24, respuestas=GRANDE, acciones=[
     A.entra(1, "vor", "vor"), A.entra(1.3, "atascada", leer=False), A.entra(1.6, "jalcala")])
+
+# --- el proceso entero se para 17 s: a cada sesión se le pasan tres mensajes
+PARADO = (8, 25)
+A.caso("pausa", 38, cada=0, acciones=[
+    A.entra(1, "vor", "vor"), A.entra(3.5, "jalcala"), A.cuando(PARADO[0], "parar"), A.cuando(PARADO[1], "seguir")])
 
 # --- muchas idas y venidas
 A.caso("vaiven", 13, acciones=[
@@ -102,6 +111,20 @@ class S10_Ritmo(A.CasoSocket):
             for _t, m in self.atendida(res, nombre).mensajes:
                 resumen = m["hlidskjalf"]["resumen"]
                 self.assertEqual(T10.diferencias(dict(esperado, generado=(resumen or {}).get("generado")), resumen), [], res.ver())
+
+    def test_s14_tras_una_pausa_no_llegan_de_golpe_los_atrasados(self):
+        res = self.servicio("pausa")
+        parado, sigue = (next(t for t, q in res.hechas if q == x) for x in ("parar", "seguir"))
+        for nombre in ("vor", "jalcala"):
+            s = res.sesiones[nombre]
+            self.assertTrue(s.fin is None or s.fin[0] >= res.final - 0.1, "la pausa cierra la sesión %s.\n%s" % (nombre, res.ver()))
+            self.assertEqual([t for t in s.llegadas if parado + 0.5 < t < sigue], [], "entorno: el proceso no se paró.\n" + res.ver())
+            despues = [t for t in s.llegadas if t >= sigue]
+            self.assertTrue(despues and despues[0] - sigue < A.CICLO_S + A.MARGEN_CICLO_S, "%s no vuelve a recibir.\n%s" % (nombre, res.ver()))
+            saltos = [b - a for a, b in zip(despues, despues[1:])]
+            self.assertGreaterEqual(len(saltos), 1, res.ver())
+            self.assertTrue(all(abs(x - A.CICLO_S) <= A.MARGEN_CICLO_S for x in saltos), "%s, tras la pausa: uno y luego uno cada %d s; "
+                            "se vio %s.\n%s" % (nombre, A.CICLO_S, ["%.1f" % x for x in saltos], res.ver()))
 
 
 class S20_Limites(A.CasoSocket):

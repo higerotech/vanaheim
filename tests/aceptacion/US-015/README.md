@@ -51,7 +51,8 @@ impl Conexion {
   sale nada y la conexión sigue sirviendo.
 - **`recibir`** da el siguiente mensaje, sin el salto. `plazo` es para el mensaje entero, y con cero no espera. Si se agota,
   `TimedOut`: lo que llegó a medias se conserva y se puede volver a llamar. Con más de 512 KiB, `InvalidData` y corta. Si el
-  servidor cierra, `UnexpectedEof`, también a mitad de un mensaje.
+  servidor cierra, `UnexpectedEof`, también a mitad de un mensaje o si cierra sin leer lo que se le envió. Con plazo cero sale entero lo
+  que ya haya llegado, con `Duration::MAX` se espera sin límite, y después de cortar no se entrega nada más.
 
 ## Cómo funcionan
 
@@ -80,24 +81,26 @@ impl Conexion {
 | m31 | Justo por debajo de 512 KiB, entero; por encima, `resumen: null` y `resumen_omitido`; el siguiente, normal | «Tamaño» |
 | m32 | El token no sale aunque Nornas lo ponga en el resumen | «Límites», T-010 |
 | s11 a s13 | 16 sesiones con un resumen de casi 256 KiB: ritmo, una sola consulta a Nornas, menos de 30 MB, el resumen entero | «Ritmo», AC-014 |
+| s14 | El proceso se para 17 s: al volver, un mensaje y luego uno cada 5 s, no los atrasados de golpe | «Ritmo» |
 | s21 a s23 | Ocho por usuario, la novena se cierra, las de uno no quitan sitio a otro, la plaza se libera | «Sesiones independientes» |
 | s31, s32 | Callada, a medias, sin salto y a goteo: fuera a los 2 s. Con 200 mudas, los demás entran | «Sesiones independientes» |
-| s33 a s35 | 26 entradas que cierran, 4 escritas de otra forma que valen, y 4 después de suscribirse | «Tamaño», contrato |
+| s33 a s35 | 30 entradas que cierran, 4 escritas de otra forma que valen, y 4 después de suscribirse | «Tamaño», contrato |
 | s36 | Una que no lee se cierra, y ni las demás, ni el sondeo, ni el resumen, ni `/metrics` se retrasan | «Sesiones independientes» |
 | s41, s42 | La métrica por origen, solo las suscritas, y baja en 1 s | contratos/metricas.md |
 | s51 | 60 entradas y salidas y 1000 rechazos: ni una línea en el registro | «Registro» |
 | a11 a a15 | Los miembros declarados, por nombre; ni root, ni `vanaheim`, ni quien solo tiene el grupo; un cambio en `/etc/group` | «Quién entra», punto 2 |
 | a16 | Mientras se abre no pasa por permisos de más | Punto 2 |
+| a17 | Un byte que no es UTF-8 en `/etc/passwd` o en `/etc/group` no deja fuera a los miembros declarados | «Quién entra» |
 | a21 a a25 | Socket abandonado, vivo, de otro, algo que no es un socket, sin carpeta, sin permiso, sin grupo | «Si el socket no se puede abrir» |
 | a26 | `--resumen` no lo abre ni lo toca | «Si el socket no se puede abrir» |
-| i11 a i14 | El cliente exige el uid; con otro (incluido root) corta sin enviar ni un byte | THR-027, punto 2 |
-| i21 a i26 | 512 KiB justos y por encima, varios mensajes juntos, partidos, plazos, cierres | «Tamaño», interfaz |
-| u11 a u16 | La unidad real: permisos, quién entra, 16 sesiones, `kill -9` y vuelta, journal | Punto 2, AC-014 |
+| i11 a i15 | El cliente exige el uid; con otro (incluido root) corta sin enviar ni un byte; cuentas que no son UTF-8 | THR-027, punto 2 |
+| i21 a i30 | 512 KiB justos y por encima, varios mensajes juntos, partidos, plazos, cierres; nada después de cortar | «Tamaño», interfaz |
+| u11 a u16 | La unidad real: permisos, quién entra, 16 sesiones y la novena de un usuario, `kill -9` y vuelta, journal | Punto 2, AC-014 |
 | e11 a e14 | Sin `unsafe`, la ruta del socket en su sitio, sin direcciones reales; el propio oráculo | AGENTS.md, DoD |
 
 ## Lo que decidió el evaluador
 
-Las fuentes no lo decían, o admitían dos lecturas. **Pendiente de que Jeremi las valide (CP-2.1):**
+Las fuentes no lo decían, o admitían dos lecturas. **Validadas por Jeremi en CP-2.1 el 2026-12-27:**
 
 1. **Los cambios en `/etc/group` valen para las conexiones nuevas, sin reiniciar** (a14). Quitar a alguien del grupo tiene que
    notarse. Qué pasa con las sesiones que ya tenía abiertas no se fija. Tener `vanaheim-lectura` como grupo principal no
@@ -123,11 +126,29 @@ Las fuentes no lo decían, o admitían dos lecturas. **Pendiente de que Jeremi l
 Y una comprobación: **el mensaje de más de 512 KiB sí es alcanzable.** T-010 completa con null lo que falta, así que un resumen de
 unos 40 KB con miles de WAN que solo traen su nombre ocupa más de 512 KiB una vez validado (m31).
 
+## Añadido tras la revisión independiente
+
+La revisión del código encontró casos sin cubrir. **Pendiente de que Jeremi los valide (CP-2.1):**
+
+1. **Una suscripción con una clave repetida se rechaza,** aunque los dos valores sean buenos (s33). El contrato no lo menciona: JSON Schema
+   no ve las repeticiones. Con una clave repetida, cada lector puede entender una cosa distinta.
+2. **Que el servidor cierre sin leer lo enviado es un cierre,** `UnexpectedEof`, y no un error de la conexión (i27). Es lo que ven la
+   novena sesión y quien no está declarado, también con el `vanaheimd` real (u13, u14).
+3. **Con plazo cero, `recibir` da entero lo que ya llegó,** mida lo que mida (i28).
+4. **Con `Duration::MAX`, `recibir` espera sin límite** (i30).
+5. **Después de cortar por tamaño no se entrega nada más,** tampoco lo que el kernel ya tuviera en cola (i29). Qué error da no se fija.
+6. **Tras una pausa del proceso, cada sesión recibe un mensaje y luego uno cada 5 s,** contados desde ese (s14). Los atrasados no se envían.
+7. **Un byte que no sea UTF-8 en las cuentas no deja fuera a nadie declarado** (a17, i15). Tampoco deja entrar a un nombre que solo coincide
+   quitando ese byte.
+
+Además, el servidor rechaza una clave interna de `serde_json` con la suscripción dentro (s33, «RawValue»). No es una decisión: para el
+contrato es un campo de más.
+
 ## Sin fijar, y sin prueba
 
 - El motivo de la cabecera cuando es SIN DATOS por antigüedad.
 - Un lector muy lento que sí avanza, y un cliente que cierra solo su mitad de escritura.
-- `v` escrito como `1.0` y claves repetidas en la suscripción.
+- `v` escrito como `1.0` en la suscripción.
 - El tamaño exacto en el límite: 8 KiB contando el salto valen y con dos bytes más no; 512 KiB, igual, en el cliente. En el
   servidor se prueba a unos 6 KB por cada lado.
 - Que alguien borre el socket con el servicio en marcha.

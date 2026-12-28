@@ -204,12 +204,30 @@ def caso(ident, fin, acciones=(), guion=None, respuestas=None, **mas):
     return T11.caso(ident, guion, fin=fin, acciones=list(acciones), **d)
 
 
-def caso_ipc(ident, ordenes, guion=(), uid=UID, usuario="vanaheim"):
-    """La sonda del crate `ipc` contra un servidor con ese uid, que hace lo que dice el guion. uid=None: no hay servidor."""
+def caso_ipc(ident, ordenes, guion=(), uid=UID, usuario="vanaheim", lee=True, ficheros=None):
+    """La sonda del crate `ipc` contra un servidor con ese uid, que hace lo que dice el guion. uid=None: no hay servidor.
+    lee=False: el servidor no lee nada de lo que le envían."""
     CASOS[ident] = {"id": ident, "ipc": True, "ordenes": list(ordenes), "uid": uid, "usuario": usuario, "tope": 30,
                     "guion": [[p, b64(x) if p == "mandar" else x] for p, x in guion], "sonda": "/tmp/target-sonda/debug/sonda-t012",
-                    "ficheros": [etc_passwd(), etc_group()]}
+                    "lee": lee, "ficheros": ficheros or [etc_passwd(), etc_group()]}
     return ident
+
+
+def con_bytes_raros(f, *lineas, cambia=()):
+    """El fichero de cuentas `f` con unas líneas de bytes delante, y con cambios (de, a) que no son UTF-8."""
+    datos = base64.b64decode(f["datos"])
+    for de, a in cambia:
+        if datos.count(de) != 1:
+            raise ValueError("%r no sale una vez en %s" % (de, f["ruta"]))
+        datos = datos.replace(de, a)
+    return fichero(f["ruta"], b"".join(x + b"\n" for x in lineas) + datos)
+
+
+#: El nombre completo de la cuenta jalcala en Latin-1, y una cuenta que solo se parece a «vor» si se quitan los bytes que no valen.
+PASSWD_RARO = con_bytes_raros(etc_passwd(), b"vor" + bytes([255]) + b":x:1002:1002::/:/bin/sh",
+                              cambia=[(b"jalcala:x:1000:1000::", b"jalcala:x:1000:1000:Jos" + bytes([233]) + b":")])
+GROUP_RARO = con_bytes_raros(etc_group(), b"m" + bytes([250]) + b"sica:x:990:jalcala",
+                             cambia=[(b"vor,jalcala,maria,", b"vor,jos" + bytes([233]) + b",jalcala,maria,")])
 
 
 # --- resúmenes de tamaño medido
@@ -452,7 +470,9 @@ echo "== urd"; pide 'R 1500' | runuser -u urd -- /tmp/sonda $S vanaheim
 for i in 1 2 3 4 5 6 7 8; do for u in vor jalcala; do
   pide "$(printf 'R 3000\\nR 7000')" | runuser -u $u -- /tmp/sonda $S vanaheim > /tmp/sesion-$u-$i 2>&1 &
 done; done
+sleep 2; pide 'R 1500' | runuser -u jalcala -- /tmp/sonda $S vanaheim > /tmp/novena 2>&1
 wait
+echo "== novena"; cat /tmp/novena
 echo "== dieciseis"; cat /tmp/sesion-*
 P=$(pid)
 echo "== memoria"; grep VmHWM /proc/$P/status; grep oom_kill /sys/fs/cgroup/system.slice/vanaheimd.service/memory.events
