@@ -1,5 +1,7 @@
 # Pruebas de aceptación protegidas de US-010
 
+## T-010 (HIG-283): el estado global
+
 `prueba_t010_estado.py` cubre **AC-101** en T-010 (HIG-283): el estado global tiene el mismo valor que
 `estado_global.estado` del resumen, y lo que falta o no se reconoce es SIN DATOS, nunca NORMAL.
 
@@ -11,3 +13,139 @@ python tests/aceptacion/US-011/ejecutar_t010.py -v
 
 El apoyo, los ejemplos, la tabla de casos y las decisiones del evaluador están en
 [`../US-011/README.md`](../US-011/README.md).
+
+## T-020 (HIG-291): el armazón de Vör
+
+El programa `vor` en una terminal: qué enseña, con quién habla y cómo deja la terminal. Cubren **AC-100**, **AC-101**, **AC-106**, **AC-107**,
+**AC-114**, **AC-007**, **THR-027** y las diez reglas de la X1 de T-020 (Jeremi, 2026-12-28).
+
+Las escribió un agente evaluador independiente antes de que existiera ninguna implementación. **El implementador no las
+edita.** Si un oráculo está mal, lo corrige el evaluador y lo valida Jeremi en CP-2.1.
+
+### Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior y Docker:
+
+```sh
+python tests/aceptacion/US-010/ejecutar_t020.py -v
+```
+
+Devuelve 0 solo si pasan todas. Los casos tardan menos de un minuto, más la compilación, que necesita red para bajar los crates; las pruebas, no.
+
+| Variable | Efecto |
+|---|---|
+| `VANAHEIM_RAIZ` | Raíz del árbol que se comprueba. Por defecto, la del repositorio. |
+| `VANAHEIM_SIN_DOCKER=1` | Omite, con un skip explícito, las que necesitan Docker. **Sin ella, si Docker falta, fallan.** |
+| `VANAHEIM_DOCKER` | Ejecutable de Docker. Por defecto, `docker`. |
+| `VANAHEIM_IMAGEN_RUST` | Imagen con la que se compila y se ejecuta. Por defecto, `rust:1-bookworm`. |
+| `VANAHEIM_CACHE_CARGO` | Opcional: nombre de un volumen de Docker donde guardar lo compilado entre ejecuciones. No lo borra nadie. |
+
+### Interfaz que se comprueba
+
+Lo que X1 no concretaba y las pruebas necesitan para leer la pantalla. Todo lo demás (colores, marcos, símbolos, redacción, reparto del
+espacio) queda libre.
+
+- **Crate** `crates/vor`, binario `vor`, miembro del workspace, con `ratatui` 0.30.2 y la conexión del crate `ipc`.
+- **Títulos:** `RED`, `NODOS Y SERVICIOS`, `ALERTAS` y `SENSORES`, en mayúsculas y una sola vez cada uno en toda la pantalla. Lo que hay entre
+  un título y el siguiente de su columna es su contenido.
+- **Cabecera:** todo lo que hay por encima de `RED`. Lleva exactamente uno de los textos de estado: `NORMAL`, `DEGRADADA`, `CRITICA`,
+  `SIN DATOS` o `sin autorización`. `NORMAL` no sale en ningún otro sitio si no es el estado vigente.
+- **Antigüedad:** `hace N s` en la cabecera, hasta el minuto. Son los segundos desde el último mensaje que se pudo leer.
+- **Atenuado:** los nombres de las WAN y los títulos siguen en su bloque con otro estilo (color o atributo), y recuperan el suyo al volver los datos.
+- **Mensaje ilegible:** la palabra `ilegible` en cualquier sitio de la pantalla, hasta el siguiente que se entienda.
+- **Bloques vacíos:** `sin contenido` en los tres, y no en `RED`.
+- **Incidente:** su título, en la línea de su WAN o debajo, antes de la WAN siguiente. Con el mismo título, el texto del bloque no es el mismo
+  para `critical` que para `warning`. Lo que no cabe se cuenta con `+N`.
+- **Pie:** las dos últimas filas como mucho. Lleva `q`, `Ctrl+C`, la versión y al menos 7 cifras del commit de Vör y, si es otra, la versión
+  de `vanaheimd`.
+- **`vor --version`:** una línea en la salida, `vor <versión> (<commit>)`, código 0, sin terminal ni socket. Sin `.git`, el commit es un texto con
+  la palabra `desconocido`.
+
+### Cómo funcionan
+
+- `apoyo_t020.py` tiene el oráculo, los mensajes, los casos y el entorno de Docker. `Vista` es la pantalla en un instante. Los ejemplos de
+  resumen son los de T-010, y el validador del contrato, el de T-012.
+- `banco_t020.py` corre dentro del contenedor: cada caso tiene su red, su `/run/vanaheim`, sus cuentas, un `vanaheimd` falso que hace lo que
+  dice su guion y uno o varios Vör en su pseudoterminal. Graba cada byte con su hora. Todos los casos van a la vez, menos los que miden la
+  primera pantalla, que van antes y de uno en uno.
+- `terminal_t020.py` es una terminal mínima en Python. Entiende lo que ratatui y crossterm escriben y **falla con cualquier otra secuencia**,
+  carácter de control o carácter de dirección. Al crecer o encoger se llena de `▒`: lo que Vör no repinta se ve. Si una versión nueva de
+  ratatui usa otra secuencia legítima, se añade ahí.
+- `reloj_t020.c` cambia el reloj de pared de un proceso, y solo ese reloj.
+- Para AC-007 se hace en el contenedor un repositorio git con un commit conocido, después otro commit, y después se quita. Para los fallos
+  internos se compila una copia con un pánico añadido en `ratatui-core` y otro en `ipc`: el código de `crates/vor` no se toca.
+- El caso `real` usa el `vanaheimd` del árbol, con un Nornas falso.
+
+En **todos** los casos se comprueba además que: Vör envía a `estado.sock` una suscripción o nada; no se conecta a los otros sockets, no abre
+red, no lanza procesos y no deja ficheros; no se para; usa menos de 30 MB y, en los casos de más de 8 s, menos del 10 % de un núcleo; no sale
+ninguna secuencia desconocida; `q` lo cierra en 2 s con código 0; y los modos de la terminal, el cursor, la pantalla normal y su contenido
+quedan como estaban.
+
+### Casos
+
+| Pruebas | Qué comprueban | Fuente |
+|---|---|---|
+| p11 | La WAN con su incidente, en la consola a 80×24, por ssh y sin variables de entorno | AC-100, regla 5 |
+| p12 | El estado es el de la cabecera, con WAN caídas, por debajo de su mínimo o con un resumen que dice otra cosa | AC-101, regla 2 |
+| p13, p14 | La gravedad se lee sin color, solo en su WAN; un incidente resuelto desaparece | Regla 5 |
+| p15 | Varios incidentes en una WAN, uno de una WAN que no está en la lista, y los que no son de una WAN | Regla 5 |
+| p16 | Sin resumen, resumen omitido y partes a null: no son ilegibles y no queda nada del anterior | Regla 5, contrato |
+| p17 | Dos columnas desde 120×30 y apilados por debajo, en nueve tamaños | Regla 4 |
+| p18, p19 | Los tres bloques vacíos lo dicen; el pie, con versión, commit y las dos versiones | Reglas 5, 7 y 10, AC-007 |
+| p20 | Primera pantalla en 2 s: con datos, sin socket, con la cola llena y con un servidor mudo | AC-106, regla 6 |
+| p21, p22 | Cada mensaje se ve en 1,5 s; en 10 s sin cambios salen menos de 2000 bytes, y ningún borrado de pantalla | Regla 6 |
+| p23 | Una lista de WAN que no cabe lo dice | Evaluador |
+| f11 a f13 | Más de 10 s sin mensajes: SIN DATOS, antigüedad que crece, lo último atenuado, reconexión y vuelta | Regla 3 |
+| f14 | Con un mensaje cada 8 s nunca es viejo, ni se corta la conexión | Regla 3 |
+| f15, f16 | Arranca sin `vanaheimd` y se recupera; un reinicio corto o un corte a mitad de mensaje no se notan | Regla 3 |
+| f17 | Un intento cada 5 s, también si el servidor cierra según llega o después de contestar | Regla 3 |
+| f18 | Un socket de otro usuario, de root o sin cuenta `vanaheim`: ni un byte, y nada suyo en pantalla | THR-027, regla 1 |
+| f19 | Diez segundos de mensajes ilegibles son SIN DATOS | Evaluador |
+| f20 | El reloj de pared salta una hora, dos y un día: nada cambia | Regla 3 |
+| f21 | Dos Vör a la vez; cerrar uno no afecta al otro | AC-153 |
+| m11 | 18 mensajes ilegibles, uno por caso: sigue el anterior y se dice; con el siguiente bueno deja de decirse | Regla 9 |
+| m12, m13 | Campos desconocidos en todos los niveles; cada parte y campo del resumen a null | Regla 9, contrato |
+| m14 | Diez textos con órdenes para la terminal en todos los campos que son texto, en dos tamaños | AC-114, regla 9 |
+| m15 | Títulos larguísimos, de doble ancho, con acentos sueltos, de derecha a izquierda, vacíos: nada se sale de su bloque | Regla 5 |
+| m16, m17 | Casi 512 KiB; a 300 trozos; 151 mensajes de golpe; mensajes sin parar mientras se pulsa `q` | Reglas 7 y 9 |
+| t11 | `q`, Ctrl+C, SIGTERM, SIGHUP y SIGINT en cuatro situaciones | AC-107, regla 8 |
+| t13 | SIGTERM y SIGHUP en 12 momentos del arranque | Regla 8 |
+| t14 | La sesión se corta, también con la terminal atascada: termina en 3 s | Regla 8 |
+| t15 | Un pánico en el hilo que dibuja y en el que lee el socket | Regla 8 |
+| t16, t17 | Las demás teclas no hacen nada; una secuencia a medias no congela la pantalla | Regla 7 |
+| t18 | Tamaños raros (0×0, 1×1, 500×200), en ráfaga y de partida: al final, la misma pantalla que nacida así | Regla 8 |
+| t19 | Una terminal que deja de leer 4 s | Regla 8 |
+| t20, t21 | Sin terminal, y con argumentos (`vor -c orden`): error y nada más | Evaluador, ADR-0003 |
+| r11 | El `vanaheimd` de verdad, dos sesiones, `kill -9` y vuelta | Reglas 1 y 3 |
+| r12 | `vor --version`: el commit del que se compiló, tras otro commit y sin `.git` | AC-007, regla 10 |
+| e11 a e16, m18 | El crate, sin `unsafe`, red ni procesos, sin direcciones reales; el propio oráculo y la terminal de prueba | AGENTS.md |
+
+### Lo que decidió el evaluador
+
+X1 no lo decía, o admitía dos lecturas. **Pendientes de que Jeremi las valide en CP-2.1:**
+
+1. **Los 10 s se cuentan desde el último mensaje que se pudo leer** (f19). Si solo llegan mensajes ilegibles, a los 10 s es SIN DATOS.
+2. **Son ilegibles** (m11) un `v` que no es 1, otro `tipo`, un estado de cabecera desconocido, un mensaje sin cabecera, un resumen que no es un
+   objeto y uno de más de 512 KiB. **No lo son** los null ni los campos de más (m12, m13).
+3. **Cuando la cabecera dice SIN DATOS, el estado anterior no se escribe,** ni atenuado (f11). Las WAN y sus incidentes sí siguen.
+4. **Un corte no se anuncia antes de los 10 s** (f16): lo último sigue siendo reciente.
+5. **Si el mensaje llega sin resumen, no se conservan las WAN del anterior** (p16).
+6. **Se enseñan todos los incidentes de una WAN, y también los de una WAN que no está en la lista** (p15).
+7. **Lo que no cabe en el bloque de red se dice con `+N`** (p23).
+8. **Antes del primer mensaje, la cabecera dice SIN DATOS** (p20, f15).
+9. **Entre dos intentos de conexión pasan de 4 a 7 s,** contados de un intento al siguiente (f17). Con un servidor que acepta y calla, hasta 11,5 s (f13).
+10. **`Q`, Alt+q y Ctrl+Q no salen** (t16). `q` y Ctrl+C dan código 0; con una señal el código no se fija.
+11. **Vör termina en 2 s** con una tecla o una señal (t11), y en 3 s si la terminal desaparece (t14).
+12. **Un pánico en cualquier hilo termina el programa,** con la terminal restaurada, la causa a la vista y código distinto de 0 (t15).
+13. **Sin terminal en la entrada o en la salida:** un error en stderr, código distinto de 0 y nada en la salida (t20).
+14. **Cualquier argumento que no sea `--version` es un error** (t21). `vor` es la shell de una cuenta: `vor -c orden` no ejecuta nada.
+15. **Control barato de recursos:** menos de 30 MB (AC-010) y del 10 % de un núcleo, en el contenedor. No sustituye a la medida en el Pi (T-006).
+16. **«Solo se redibuja lo que cambia»** son menos de 2000 bytes en 10 s sin nada nuevo, a 240×67, y otro tanto para cambiar un título (p22).
+
+### Sin fijar y sin prueba
+
+- **Sin fijar:** cómo se escribe la antigüedad a partir del minuto, si se enseña el motivo de la cabecera, qué dice el bloque de red cuando no
+  hay WAN, y el código de salida con una señal.
+- **AC-110** (la antigüedad del resumen de Nornas cuando `vanaheimd` sí contesta): X1 solo habla de la del último mensaje. Queda para T-023.
+- **La consola de verdad** (tty1, su tipo de letra y sus 16 colores), una sesión de ssh real y el tiempo de arranque en el Pi: a mano, T-026 y T-006.
+- **`kill -9`** deja la terminal como esté: lo excluye la regla 8.
