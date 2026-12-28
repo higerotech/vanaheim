@@ -23,11 +23,15 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 - T-010 (HIG-283): `vanaheimd` lee cada 5 s el resumen de Hlidskjalf y registra los cambios de estado. Con más de 60 s sin
   un resumen nuevo, SIN DATOS; con un 401, «sin autorización». El token no sale en ningún mensaje. `vanaheimd --resumen`
   hace una sola petición y enseña el resultado. Necesita en el Pi `/etc/vanaheim/vanaheimd.conf` (ejemplo en
-  `deploy/vanaheimd/`) y `/etc/vanaheim/hlidskjalf.token`. Aún no tiene socket.
+  `deploy/vanaheimd/`) y `/etc/vanaheim/hlidskjalf.token`.
 - T-011 (HIG-284): `vanaheimd` sondea cada 10 s desde el Pi midgard, nidavellir, el DNS de midgard, Nornas y dos
   direcciones de internet: caído tras 3 fallos seguidos, arriba con uno bueno. Publica el resultado, la antigüedad del
   resumen, la memoria y la CPU en `:9472/metrics`. Las direcciones van en `vanaheimd.conf`: `midgard`, `nidavellir`,
   `internet_1`, `internet_2` y `dns_nombre`.
+- T-012 (HIG-287): `vanaheimd` envía cada 5 s a cada sesión de Vör, por `/run/vanaheim/estado.sock`, el último resumen y el
+  estado de los seis destinos. Solo entran los miembros de `vanaheim-lectura`, con 8 sesiones por usuario como máximo.
+  `vanaheim_sesiones_vor` cuenta las abiertas. El crate `ipc` trae la conexión de cliente, que comprueba quién es el
+  servidor antes de enviar nada. Vör todavía no existe (T-020).
 
 ### Cambiado
 

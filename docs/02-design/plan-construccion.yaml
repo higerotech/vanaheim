@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.16
+version: 0.2.17
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -155,6 +155,21 @@ cambios:
     T-011, que hoy exigen que esa métrica no exista. Quedan fuera las series del detalle (T-013) y el commit instalado
     (AC-007), que se propondrá con T-020. ADR-0002 pasa a 1.3.0 y contratos/metricas.md a 0.2.3.'
   carga: '2026-12-27: X1 de HIG-287 en un comentario; issue en In Progress'
+- fecha: '2026-12-27'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-012: validadas las 59 pruebas protegidas (9445108) con las catorce decisiones del evaluador, que están
+    en tests/aceptacion/US-015/README.md. Entre ellas: un cambio en vanaheim-lectura vale para las conexiones nuevas, sin
+    reiniciar, y no corta las abiertas; quien deja de leer sale antes de 16 s; y detalle cierra la sesión hasta T-013, que
+    tendrá que ajustar dos casos. Entra en el alcance tests/aceptacion/US-011/**, porque las pruebas de T-010 rechazaban la
+    línea nueva del registro; las ajustó el evaluador.'
+  carga: '2026-12-27: comentario en HIG-287'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-012, tras la revisión independiente: validadas las siete pruebas nuevas (c384b38), 66 en total, y sus
+    siete decisiones, que están en tests/aceptacion/US-015/README.md. Una suscripción con una clave repetida se rechaza; tras
+    una pausa del proceso no se envían los mensajes atrasados; que el servidor cierre sin leer es un cierre normal; y un
+    nombre que no sea UTF-8 en /etc/passwd o /etc/group no deja fuera a los miembros declarados.'
+  carga: '2026-12-28: comentario en HIG-287'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -891,6 +906,7 @@ issues:
     - docs/02-design/contratos/metricas.md
     - docs/02-design/plan-construccion.yaml
     - CHANGELOG.md
+    - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
     - tests/aceptacion/US-015/**
     alcance_prohibido:
