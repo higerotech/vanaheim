@@ -19,7 +19,7 @@ pub struct Grupo {
 ///
 /// Si no se puede leer `/etc/passwd`.
 pub fn uid(usuario: &str) -> io::Result<Option<u32>> {
-    Ok(uid_en(&fs::read_to_string("/etc/passwd")?, usuario))
+    Ok(uid_en(&leer("/etc/passwd")?, usuario))
 }
 
 /// Un grupo por su nombre; `None` si no existe.
@@ -28,7 +28,12 @@ pub fn uid(usuario: &str) -> io::Result<Option<u32>> {
 ///
 /// Si no se puede leer `/etc/group`.
 pub fn grupo(nombre: &str) -> io::Result<Option<Grupo>> {
-    Ok(grupo_en(&fs::read_to_string("/etc/group")?, nombre))
+    Ok(grupo_en(&leer("/etc/group")?, nombre))
+}
+
+/// Un nombre que no sea UTF-8 no puede dejar fuera a todos los demás.
+fn leer(ruta: &str) -> io::Result<String> {
+    Ok(String::from_utf8_lossy(&fs::read(ruta)?).into_owned())
 }
 
 fn uid_en(passwd: &str, usuario: &str) -> Option<u32> {

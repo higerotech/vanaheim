@@ -5,6 +5,7 @@ mod abrir;
 mod mensaje;
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Mutex;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use ipc::{PETICION_MAXIMA, cuentas};
 use rustix::net::sockopt;
-use serde_json::{Value, json};
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
 
 use crate::{Comun, bloquear, registrar};
 
@@ -160,6 +161,10 @@ fn atender(cliente: &UnixStream, mut plaza: Plaza, comun: &Comun) -> io::Result<
     loop {
         mensaje::enviar(cliente, comun)?;
         siguiente += CICLO;
+        // Tras una pausa larga del proceso no se envían de golpe los atrasados.
+        if siguiente <= Instant::now() {
+            siguiente = Instant::now() + CICLO;
+        }
         // Una sesión suscrita no tiene nada más que decir: si llega algo, o si se va, se acabó.
         if leer(cliente, &mut [0], siguiente)?.is_some() {
             return Ok(());
@@ -180,17 +185,50 @@ fn esperar_suscripcion(cliente: &UnixStream) -> io::Result<()> {
             }
             return Err(ErrorKind::InvalidData.into());
         }
-        // Con la petición llena no queda sitio, y leer da cero.
+        if n == peticion.len() {
+            return Err(ErrorKind::InvalidData.into());
+        }
         n += match leer(cliente, &mut peticion[n..], limite)? {
             Some(leido) if leido > 0 => leido,
             _ => return Err(ErrorKind::InvalidData.into()),
         };
     };
-    let peticion: Value = serde_json::from_slice(linea)?;
-    if peticion == json!({"v": 1, "tipo": "suscribir"}) {
-        Ok(())
-    } else {
-        Err(ErrorKind::InvalidData.into())
+    let Suscribir = serde_json::from_slice(linea)?;
+    Ok(())
+}
+
+/// La petición `suscribir` del contrato: esos dos campos con esos valores, una vez cada uno y ninguno más.
+struct Suscribir;
+
+impl<'de> Deserialize<'de> for Suscribir {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Campos;
+
+        impl<'de> Visitor<'de> for Campos {
+            type Value = Suscribir;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("una suscripción")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Suscribir, A::Error> {
+                let (mut v, mut tipo) = (None, None);
+                while let Some(campo) = m.next_key::<String>()? {
+                    match campo.as_str() {
+                        "v" if v.is_none() => v = Some(m.next_value::<u64>()?),
+                        "tipo" if tipo.is_none() => tipo = Some(m.next_value::<String>()?),
+                        _ => return Err(A::Error::custom("campo de más")),
+                    }
+                }
+                if v == Some(1) && tipo.as_deref() == Some("suscribir") {
+                    Ok(Suscribir)
+                } else {
+                    Err(A::Error::custom("no es una suscripción"))
+                }
+            }
+        }
+
+        d.deserialize_map(Campos)
     }
 }
 
@@ -242,6 +280,13 @@ mod pruebas {
             con(&[b' '; PETICION_MAXIMA], b"\n"),
             br#"{"v":1,"tipo":"suscribir","mas":0}"#.to_vec(),
             b"{\"v\":true,\"tipo\":\"suscribir\"}\n".to_vec(),
+            b"{\"v\":1,\"v\":1,\"tipo\":\"suscribir\"}\n".to_vec(),
+            // La clave con la que serde_json marca un RawValue: leída como un Value, valdría por lo que lleva dentro.
+            br#"{"$serde_json::private::RawValue":"{\"v\":1,\"tipo\":\"suscribir\"}"}"#
+                .iter()
+                .chain(b"\n")
+                .copied()
+                .collect(),
         ] {
             assert!(!probar(&mala), "{}", String::from_utf8_lossy(&mala));
         }
