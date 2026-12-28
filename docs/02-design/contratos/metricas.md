@@ -8,7 +8,9 @@
 * **Requisitos:** AC-014, AC-021, AC-022, AC-123, AC-430, Urd RS07, RNF-005
 
 Formato de exposición de Prometheus en `/metrics`. Mimir lee cada puerto con `job="vanaheim"`, `host="vanaheim"` y la
-etiqueta `servicio`, desde que existe su servicio, y descarta una lectura con más de 500 series. Los nombres siguen la convención de Yggdrasil, con el prefijo `vanaheim_` y las unidades en el
+etiqueta `servicio`, desde que existe su servicio, y descarta una lectura con más de 500 series. Una etiqueta `host` o
+`servicio` que traiga la métrica llega como `exported_host` o `exported_servicio`: así hay que consultar el `host` de
+acciones y de energia. Los nombres siguen la convención de Yggdrasil, con el prefijo `vanaheim_` y las unidades en el
 nombre. Ninguna métrica lleva en una etiqueta un secreto, un id de solicitud ni la huella de una llave.
 
 | Puerto | Servicio | Métrica | Tipo | Etiquetas | Para qué |

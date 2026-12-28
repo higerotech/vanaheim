@@ -196,6 +196,13 @@ cambios:
     se descarta. vanaheimd no entra en THOR_UNIDADES. Entran en el alcance las líneas de validar-configs.yml que nombran las
     reglas y las pruebas nuevas, el CHANGELOG y la documentación de alertas de yggdrasil. AC-020 ya se cumple.'
   carga: '2026-12-28: X1 en un comentario de HIG-285; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-030: validadas las pruebas (vanaheim-alertas.test.yml y prueba-vanaheim.py) y seis decisiones. Sin serie del
+    Thor del Pi, la alerta avisa; con Thor congelado pero legible llegan dos avisos; al volver el Pi los 5 min empiezan de cero;
+    una lectura fallida de Thor con un servicio caído repite el aviso; el host es obligatorio solo en el resumen; y la tarea que
+    cree un servicio puede añadir su puerto a SERVICIOS de prueba-vanaheim.py, y nada más de ese fichero.'
+  carga: '2026-12-28: comentario en HIG-285'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1585,12 +1592,14 @@ issues:
     - deploy/prometheus/tests/**
     - .github/workflows/validar-configs.yml (solo las líneas de las reglas y pruebas nuevas)
     - CHANGELOG.md
+    - docs/02-design/architecture.md
     - docs/04-testing/inventario-pruebas.md
     alcance_prohibido:
     - el resto de .github/**
     - AGENTS.md
     pruebas_protegidas:
     - deploy/prometheus/tests/vanaheim-alertas.test.yml
+    - deploy/prometheus/tests/prueba-vanaheim.py
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
