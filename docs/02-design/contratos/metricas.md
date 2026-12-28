@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.1
+* **Versión:** 0.2.2
 * **Requisitos:** AC-014, AC-021, AC-022, AC-123, AC-430, Urd RS07, RNF-005
 
 Formato de exposición de Prometheus en `/metrics`. Mimir lee cada puerto con `job="vanaheim"`, `host="vanaheim"` y la
@@ -13,8 +13,8 @@ nombre. Ninguna métrica lleva en una etiqueta un secreto, un id de solicitud ni
 
 | Puerto | Servicio | Métrica | Tipo | Etiquetas | Para qué |
 |---|---|---|---|---|---|
-| 9472 | vanaheimd | `vanaheim_sondeo_arriba` | gauge 0/1 | `destino` (midgard, nidavellir, dns_midgard, nornas, internet_1, internet_2) | Vista desde el Pi (AC-120, AC-123). Sin serie mientras sea desconocido o falte su dirección |
-| 9472 | vanaheimd | `vanaheim_sondeo_rtt_segundos` | gauge | `destino` | Latencia del último sondeo. Sin serie si falló |
+| 9472 | vanaheimd | `vanaheim_sondeo_arriba` | gauge 0/1 | `destino` (midgard, nidavellir, dns_midgard, nornas, internet_1, internet_2) | Vista desde el Pi (AC-120, AC-123). Sin serie mientras sea desconocido, falte su dirección o el último sondeo tenga más de 30 s |
+| 9472 | vanaheimd | `vanaheim_sondeo_rtt_segundos` | gauge | `destino` | Latencia del último sondeo. Sin serie si falló o tiene más de 30 s |
 | 9472 | vanaheimd | `vanaheim_resumen_edad_segundos` | gauge | — | Antigüedad del resumen de Hlidskjalf (AC-111). Sin serie hasta el primer resumen |
 | 9472 | vanaheimd | `vanaheim_sesiones_vor` | gauge | `origen` (consola, ssh) | Sesiones de Vör conectadas |
 | 9472 | vanaheimd | `vanaheim_build_info` | gauge 1 | `version`, `commit` | Versión instalada (AC-007). Pendiente de tarea |

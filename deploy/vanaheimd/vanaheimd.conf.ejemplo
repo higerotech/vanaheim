@@ -6,3 +6,14 @@
 
 # Resumen de Hlidskjalf en Nornas. Solo http:// y sin usuario ni clave en la dirección.
 resumen = http://192.0.2.1:1880/hlidskjalf/resumen
+
+# Destinos que el Pi sondea cada 10 s, por su cuenta. Son IPv4, no nombres: así no dependen del DNS. El de Nornas sale de
+# la dirección de arriba, que también tiene que llevar una IPv4 para que se sondee.
+midgard = 192.0.2.1
+nidavellir = 192.0.2.2
+internet_1 = 198.51.100.1
+internet_2 = 203.0.113.1
+
+# Un nombre de la casa que siempre exista. Se le pregunta al DNS de midgard, para que un corte de internet no parezca un
+# fallo de midgard.
+dns_nombre = nidavellir.casa.example

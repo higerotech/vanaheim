@@ -17,5 +17,7 @@ dominio = { path = "../dominio" }
 # El resumen se lee campo a campo mientras llega (resumen/lectura.rs), sin construir lo que no se conoce.
 serde = { version = "1.0", default-features = false, features = ["std"] }
 serde_json = "1.0"
+# Solo para abrir el socket ICMP del ping, que la biblioteca estándar no ofrece.
+socket2 = "0.6"
 # Cliente HTTP bloqueante. Sin TLS, compresión, cookies ni proxies: habla http con Nornas por la LAN.
 ureq = { version = "3.6", default-features = false }

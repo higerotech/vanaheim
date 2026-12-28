@@ -11,9 +11,10 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dominio::estado::{Cabecera, Fallo, Seguimiento};
+use dominio::estado::Fallo;
 
-use crate::configuracion;
+use crate::configuracion::{self, Conf};
+use crate::{Comun, bloquear, registrar};
 use lectura::Resumen;
 
 /// De inicio a inicio de cada petición.
@@ -36,8 +37,9 @@ impl Falla {
 
 /// Una petición completa, con la dirección y el token que haya ahora mismo en los ficheros.
 fn consultar() -> Result<Resumen, Falla> {
-    let direccion =
-        configuracion::direccion().map_err(|d| Falla::nueva(Fallo::SinConfigurar, d))?;
+    let direccion = Conf::leer()
+        .resumen()
+        .map_err(|d| Falla::nueva(Fallo::SinConfigurar, d))?;
     let token = configuracion::token().map_err(|d| Falla::nueva(Fallo::TokenInvalido, d))?;
     let cuerpo = peticion::pedir(&direccion, &token)?;
     lectura::leer(&cuerpo, &token).ok_or_else(|| {
@@ -59,36 +61,25 @@ pub fn una_vez() -> ExitCode {
     }
 }
 
-/// El servicio. No termina: sin configuración o sin Nornas sigue en marcha y lo dice.
-pub fn servicio() -> ! {
-    let origen = Instant::now();
-    let mut seguimiento = Seguimiento::nuevo();
+/// Pide el resumen para siempre: sin configuración o sin Nornas sigue en marcha y lo dice.
+pub fn servicio(comun: &Comun) -> ! {
     let mut registrado = None;
     loop {
         let inicio = Instant::now();
-        let detalle = match consultar() {
-            Ok(r) => {
-                seguimiento.recibir(origen.elapsed(), r.generado, r.estado);
-                None
-            }
-            Err(f) => {
-                seguimiento.fallar(f.fallo);
-                Some(f)
-            }
-        };
-        let cabecera = seguimiento.cabecera(origen.elapsed());
+        let resultado = consultar();
+        let mut seguimiento = bloquear(&comun.resumen);
+        match &resultado {
+            Ok(r) => seguimiento.recibir(comun.ahora(), r.generado, r.estado),
+            Err(f) => seguimiento.fallar(f.fallo),
+        }
+        let cabecera = seguimiento.cabecera(comun.ahora());
+        drop(seguimiento);
         // Solo los cambios, para no gastar la SD.
         let actual = (cabecera.estado, cabecera.fallo);
         if registrado != Some(actual) {
-            registrar(&cabecera, detalle.as_ref());
+            registrar(&informe::linea(&cabecera, resultado.as_ref().err()));
             registrado = Some(actual);
         }
         thread::sleep(CICLO.saturating_sub(inicio.elapsed()));
     }
-}
-
-/// Una línea en stderr, que systemd lleva al journal. Que no se pueda escribir no para el servicio.
-fn registrar(cabecera: &Cabecera, falla: Option<&Falla>) {
-    let linea = informe::linea(cabecera, falla);
-    let _ = writeln!(io::stderr(), "{linea}");
 }

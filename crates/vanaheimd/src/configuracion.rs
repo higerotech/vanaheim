@@ -3,6 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::Read;
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::os::unix::fs::PermissionsExt;
 
 use ureq::http::Uri;
@@ -33,11 +34,77 @@ impl Token {
     }
 }
 
-/// La dirección del resumen en Nornas.
-pub fn direccion() -> Result<Uri, &'static str> {
-    let (datos, _) = leer(CONF).ok_or("no se pudo leer /etc/vanaheim/vanaheimd.conf")?;
-    let texto = std::str::from_utf8(&datos).map_err(|_| "vanaheimd.conf no es texto UTF-8")?;
-    analizar_direccion(texto)
+/// Lo que hay en `vanaheimd.conf`: líneas `clave = valor`, con comentarios `#`. Las claves que nadie pide se ignoran.
+pub struct Conf(Result<String, &'static str>);
+
+impl Conf {
+    /// Lee el fichero. Si no se puede, cada valor que se pida dirá por qué.
+    pub fn leer() -> Self {
+        Self(
+            leer(CONF)
+                .ok_or("no se pudo leer /etc/vanaheim/vanaheimd.conf")
+                .and_then(|(datos, _)| {
+                    String::from_utf8(datos).map_err(|_| "vanaheimd.conf no es texto UTF-8")
+                }),
+        )
+    }
+
+    /// El valor de una clave, que tiene que aparecer una sola vez.
+    fn valor(&self, clave: &str) -> Result<&str, String> {
+        let texto = self.0.as_ref().map_err(|e| (*e).to_owned())?;
+        let mut valores = texto
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('='))
+            .filter(|(k, _)| k.trim() == clave)
+            .map(|(_, valor)| valor.trim());
+        let valor = valores
+            .next()
+            .ok_or_else(|| format!("vanaheimd.conf no tiene la clave «{clave}»"))?;
+        if valores.next().is_some() {
+            return Err(format!("vanaheimd.conf repite la clave «{clave}»"));
+        }
+        Ok(valor)
+    }
+
+    /// La dirección del resumen en Nornas.
+    pub fn resumen(&self) -> Result<Uri, String> {
+        Ok(analizar_direccion(self.valor("resumen")?)?)
+    }
+
+    /// El servidor y el puerto de `resumen`. Con un nombre no vale: sondearlo dependería del DNS.
+    pub fn nornas(&self) -> Result<SocketAddrV4, String> {
+        let uri = self.resumen()?;
+        let ip = uri.host().and_then(otra_maquina);
+        let ip = ip.ok_or("el servidor de «resumen» no es la IPv4 de otra máquina")?;
+        Ok(SocketAddrV4::new(ip, uri.port_u16().unwrap_or(80)))
+    }
+
+    /// La dirección de una máquina que se sondea.
+    pub fn ipv4(&self, clave: &str) -> Result<Ipv4Addr, String> {
+        otra_maquina(self.valor(clave)?)
+            .ok_or_else(|| format!("«{clave}» no es la IPv4 de otra máquina"))
+    }
+
+    /// El nombre de la casa que se pregunta al DNS de midgard.
+    pub fn dns_nombre(&self) -> Result<String, String> {
+        let nombre = self.valor("dns_nombre")?;
+        let etiqueta =
+            |e: &str| (1..=63).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_graphic());
+        if nombre.len() <= 253 && nombre.split('.').all(etiqueta) {
+            Ok(nombre.to_owned())
+        } else {
+            Err("«dns_nombre» no es un nombre DNS válido".to_owned())
+        }
+    }
+}
+
+/// Una IPv4 a la que se puede llamar. Ni `0.0.0.0` ni las de loopback: son este mismo Pi, que siempre respondería.
+fn otra_maquina(texto: &str) -> Option<Ipv4Addr> {
+    let ip: Ipv4Addr = texto.parse().ok()?;
+    let vale = !(ip.is_unspecified() || ip.is_loopback() || ip.is_broadcast() || ip.is_multicast());
+    vale.then_some(ip)
 }
 
 /// El token, si es seguro usarlo.
@@ -64,21 +131,7 @@ fn leer(ruta: &str) -> Option<(Vec<u8>, u32)> {
     (leidos as u64 <= TAMANO_MAXIMO).then_some((datos, modo))
 }
 
-/// Líneas `clave = valor`, con comentarios `#`. Las claves que no conoce se ignoran: otras tareas añadirán las suyas.
-fn analizar_direccion(texto: &str) -> Result<Uri, &'static str> {
-    let mut valores = texto
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| l.split_once('='))
-        .filter(|(clave, _)| clave.trim() == "resumen")
-        .map(|(_, valor)| valor.trim());
-    let valor = valores
-        .next()
-        .ok_or("vanaheimd.conf no tiene la clave «resumen»")?;
-    if valores.next().is_some() {
-        return Err("vanaheimd.conf repite la clave «resumen»");
-    }
+fn analizar_direccion(valor: &str) -> Result<Uri, &'static str> {
     let uri: Uri = valor
         .parse()
         .map_err(|_| "«resumen» no es una dirección válida")?;
@@ -121,11 +174,38 @@ fn analizar_token(datos: Vec<u8>) -> Option<Token> {
 mod pruebas {
     use super::*;
 
+    fn conf(texto: &str) -> Conf {
+        Conf(Ok(texto.to_owned()))
+    }
+
+    #[test]
+    fn los_destinos_del_sondeo() {
+        let c = conf(
+            "resumen = http://192.0.2.1:1880/x\nmidgard=192.0.2.1\ninternet_1 = 0.0.0.0\ndns_nombre = pi.example\n",
+        );
+        assert_eq!(
+            c.nornas().map(|n| n.to_string()),
+            Ok("192.0.2.1:1880".to_owned())
+        );
+        assert_eq!(c.ipv4("midgard"), Ok(Ipv4Addr::new(192, 0, 2, 1)));
+        assert!(c.ipv4("nidavellir").is_err() && c.ipv4("internet_1").is_err());
+        assert_eq!(c.dns_nombre(), Ok("pi.example".to_owned()));
+        assert!(conf("resumen = http://nornas.example/x").nornas().is_err());
+        assert!(conf("resumen = http://127.0.0.1/x").nornas().is_err());
+        assert!(conf("midgard = 127.0.0.1").ipv4("midgard").is_err());
+        for mal in ["", "a..b", "a b", "a.", &"a".repeat(64)] {
+            assert!(
+                conf(&format!("dns_nombre = {mal}")).dns_nombre().is_err(),
+                "{mal}"
+            );
+        }
+    }
+
     #[test]
     fn la_direccion_tiene_que_ser_http_y_sin_credenciales() {
         let bien = "# nota\n otra = 1\n resumen = http://192.0.2.1:1880/x\n";
         assert_eq!(
-            analizar_direccion(bien).map(|u| u.to_string()),
+            conf(bien).resumen().map(|u| u.to_string()),
             Ok("http://192.0.2.1:1880/x".to_owned())
         );
         for mal in [
@@ -139,7 +219,7 @@ mod pruebas {
             "resumen = http://192.0.2.1:+80/x",
             "resumen = http://192.0.2.1/x\nresumen = http://192.0.2.2/x",
         ] {
-            assert!(analizar_direccion(mal).is_err(), "{mal}");
+            assert!(conf(mal).resumen().is_err(), "{mal}");
         }
     }
 
