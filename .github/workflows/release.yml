@@ -83,7 +83,7 @@ jobs:
           [ "$fallos" -eq 0 ]
       - name: Empaquetar
         run: |
-          set -eu
+          set -euo pipefail
           mkdir -p dist
           fecha=$(git log -1 --format=%ct)
           etapa="$RUNNER_TEMP/paquete-aarch64"
