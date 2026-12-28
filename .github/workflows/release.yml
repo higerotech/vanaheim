@@ -1,8 +1,9 @@
 # Release de Vanaheim (T-002, HIG-272; ADR-0001, AC-001, THR-008, THR-016).
 #
 # - push a main: compila, empaqueta y deja los paquetes con su SHA256SUMS como artefacto del workflow, sin firma.
-# - tag vX.Y.Z: además, comprueba que el tag es la versión de Cargo.toml, firma SHA256SUMS con la clave del
-#   environment release (solo en tags v*), verifica la firma contra deploy/minisign.pub y publica la release con gh.
+# - tag vX.Y.Z: además, comprueba que el tag es la versión de Cargo.toml y que el paquete del Pi lleva exactamente los
+#   programas de BINARIOS_AARCH64, firma SHA256SUMS con la clave del environment release (solo en tags v*), verifica la
+#   firma contra deploy/minisign.pub y publica la release con gh.
 # - pull_request: ensayo completo de la firma con una clave efímera generada en el propio run; no publica nada.
 #
 # El secreto MINISIGN_SECRET_KEY solo existe en el trabajo firmar, que no tiene permiso de escritura. El trabajo
@@ -27,6 +28,9 @@ env:
   # La misma toolchain que ci.yml y que rust-version en Cargo.toml.
   RUSTUP_TOOLCHAIN: "1.100.1"
   CARGO_TERM_COLOR: always
+  # Los programas del paquete del Pi, separados por espacios. Con un tag, el paquete lleva exactamente estos o el run
+  # falla. Un programa nuevo se añade aquí en el mismo PR que su crate. vanaheim-orden no va en este paquete.
+  BINARIOS_AARCH64: "vanaheim-instalar vanaheimd"
 
 jobs:
   compilar:
@@ -91,6 +95,41 @@ jobs:
           if [ -f "$orden" ]; then
             tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${fecha}" -C "$(dirname "$orden")" -cf - vanaheim-orden | gzip -n > "dist/vanaheim-orden-${VERSION}-x86_64.tar.gz"
           fi
+      - name: El paquete del tag lleva exactamente los programas de BINARIOS_AARCH64
+        if: github.ref_type == 'tag'
+        run: |
+          python3 - "dist/vanaheim-${VERSION}-aarch64.tar.gz" <<'FIN'
+          import os, posixpath, sys, tarfile
+
+          esperados = os.environ["BINARIOS_AARCH64"].split()
+          fallos = [] if esperados else ["BINARIOS_AARCH64 está vacía"]
+          vistos = []
+          with tarfile.open(sys.argv[1]) as paquete:
+              for m in paquete:
+                  ruta = posixpath.normpath(m.name)
+                  if m.isdir() or not ruta.startswith("bin/"):
+                      continue
+                  nombre = ruta[len("bin/"):]
+                  vistos.append(nombre)
+                  if not m.isreg():
+                      fallos.append(f"{nombre} no es un fichero normal")
+                      continue
+                  if m.mode & 0o111 != 0o111:
+                      fallos.append(f"{nombre} no es ejecutable")
+                  if m.size == 0:
+                      fallos.append(f"{nombre} está vacío")
+                      continue
+                  # Cabecera ELF: clase 2 (64 bits), little-endian y e_machine 183 (AArch64).
+                  elf = paquete.extractfile(m).read(20)
+                  if elf[:6] != bytes([0x7F, 0x45, 0x4C, 0x46, 2, 1]) or int.from_bytes(elf[18:20], "little") != 183:
+                      fallos.append(f"{nombre} no es un programa para ARM de 64 bits")
+          fallos += [f"falta {n}" for n in esperados if n not in vistos]
+          fallos += [f"sobra {n}: no está en BINARIOS_AARCH64" for n in sorted(set(vistos)) if n not in esperados]
+          fallos += [f"{n} está repetido" for n in sorted(set(vistos)) if vistos.count(n) > 1]
+          for f in fallos:
+              print(f"::error::{os.path.basename(sys.argv[1])}: {f}")
+          sys.exit(1 if fallos else 0)
+          FIN
       - name: SHA256SUMS
         run: |
           cd dist

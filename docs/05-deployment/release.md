@@ -1,10 +1,10 @@
 # Release firmada de Vanaheim
 
 * **Estado:** draft
-* **Fecha:** 2026-12-26
+* **Fecha:** 2026-12-28
 * **Decisores:** Jeremi Alcalá
 * **Fase AI-DLC:** 05-deployment
-* **Versión:** 0.1.0
+* **Versión:** 0.2.0
 * **Tarea:** T-002 (HIG-272) · **Diseño:** ADR-0001 · **Amenazas:** THR-008, THR-016
 
 Cómo se construye, se firma, se publica y se verifica una release de Vanaheim, y cómo se crea y se rota la clave de
@@ -15,7 +15,7 @@ firma. El workflow es `.github/workflows/release.yml`; el instalador que verific
 | Evento | Qué hace |
 |---|---|
 | push a `main` | Compila con cargo-zigbuild para `aarch64-unknown-linux-gnu.2.36` y `x86_64-unknown-linux-musl`, comprueba que ningún binario aarch64 pide una GLIBC posterior a 2.36, empaqueta y deja el artefacto `vanaheim-dist` con los `.tar.gz` y `SHA256SUMS`. Sin firma (AC-001). |
-| tag `vX.Y.Z` | Lo mismo; comprueba que el tag es la versión de `Cargo.toml`; el trabajo `firmar` (environment `release`) firma `SHA256SUMS` y verifica la firma contra `deploy/minisign.pub`; el trabajo `publicar` crea la release con `gh release create --verify-tag`. |
+| tag `vX.Y.Z` | Lo mismo; comprueba que el tag es la versión de `Cargo.toml` y que el paquete del Pi lleva exactamente los programas de `BINARIOS_AARCH64`; el trabajo `firmar` (environment `release`) firma `SHA256SUMS` y verifica la firma contra `deploy/minisign.pub`; el trabajo `publicar` crea la release con `gh release create --verify-tag`. |
 | pull_request | Lo mismo que en `main`, más el ensayo: genera una clave efímera en el run, firma, verifica y ejecuta el nivel estático de las pruebas de T-002. No publica nada. |
 
 Assets de cada release:
@@ -25,6 +25,15 @@ Assets de cada release:
 - `vanaheim-orden-X.Y.Z-x86_64.tar.gz`, cuando exista el binario `vanaheim-orden`;
 - `SHA256SUMS`, con los nombres sin directorio;
 - `SHA256SUMS.minisig`, la firma Ed25519 de `SHA256SUMS`.
+
+## Los programas del paquete del Pi
+
+`BINARIOS_AARCH64`, al principio de `release.yml`, dice qué programas lleva `bin/`. Con un tag, el trabajo `compilar` abre
+el `.tar.gz` ya hecho y falla, antes de firmar, si falta un programa, si sobra uno, o si alguno no es un fichero normal,
+ejecutable, no vacío y para ARM de 64 bits. El error dice cuál. En `main` y en los PR no se exige: se empaquetan los que
+haya.
+
+Un programa nuevo se añade a esa lista en el mismo PR que su crate. Si se olvida, falla la prueba b01 de ese PR.
 
 ## La clave
 
@@ -104,9 +113,10 @@ Después, `deploy/minisign.pub` se sube al repo en un PR.
    git push origin vX.Y.Z
    ```
 
-4. El workflow publica la release. Si falla, corrige en una rama nueva, borra la release si llegó a crearse a medias
-   (`gh release delete vX.Y.Z --yes --repo higerotech/vanaheim`; si no existe, avisa y no pasa nada), borra el tag
-   (`git push origin :refs/tags/vX.Y.Z` y `git tag -d vX.Y.Z`) y vuelve al paso 3.
+4. El workflow publica la release. Si falla en «El paquete del tag lleva exactamente los programas…», no se ha firmado ni
+   publicado nada: el error nombra el programa. Falle donde falle, corrige en una rama nueva, borra la release si llegó a
+   crearse a medias (`gh release delete vX.Y.Z --yes --repo higerotech/vanaheim`; si no existe, avisa y no pasa nada),
+   borra el tag (`git push origin :refs/tags/vX.Y.Z` y `git tag -d vX.Y.Z`) y vuelve al paso 3.
 
 Los tags de cierre de gate (`v0.3.0` al cerrar el Gate 2) también son releases.
 

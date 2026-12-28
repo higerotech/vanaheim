@@ -32,6 +32,9 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   estado de los seis destinos. Solo entran los miembros de `vanaheim-lectura`, con 8 sesiones por usuario como máximo.
   `vanaheim_sesiones_vor` cuenta las abiertas. El crate `ipc` trae la conexión de cliente, que comprueba quién es el
   servidor antes de enviar nada. Vör todavía no existe (T-020).
+- Guarda de binarios en `release.yml` (T-002, HIG-272): un tag `v*` ya no puede firmar ni publicar un paquete del Pi
+  incompleto. El run falla antes de firmar si el `.tar.gz` no lleva exactamente los programas de `BINARIOS_AARCH64`, hoy
+  `vanaheim-instalar` y `vanaheimd`. Una prueba compara la lista con el código en cada PR.
 
 ### Cambiado
 
