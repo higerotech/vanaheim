@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.22
+version: 0.2.23
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -219,6 +219,11 @@ cambios:
     tests/aceptacion/US-010/README.md. Entra en el alcance tests/aceptacion/US-015/prueba_t012_estatica.py: su test_e12 admite
     ahora la ruta del socket también en crates/vor/src. La revisión independiente repite las mutaciones de m15, t16 y t18, que
     el evaluador relajó después de mutarlas.'
+  carga: '2026-12-28: comentario en HIG-291'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020, segunda parte: validadas las 9 pruebas que el evaluador añadió tras la revisión independiente y las
+    decisiones 17 a 21 de tests/aceptacion/US-010/README.md. Son ya 59 pruebas y 21 decisiones.'
   carga: '2026-12-28: comentario en HIG-291'
 equipo: HIG
 convencion_epicas: hito

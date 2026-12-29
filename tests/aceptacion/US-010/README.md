@@ -152,7 +152,7 @@ X1 no lo decía, o admitía dos lecturas. **Validadas por Jeremi en CP-2.1 el 20
 15. **Control barato de recursos:** menos de 30 MB (AC-010) y del 10 % de un núcleo, en el contenedor. No sustituye a la medida en el Pi (T-006).
 16. **«Solo se redibuja lo que cambia»** son menos de 2000 bytes en 10 s sin nada nuevo, a 240×67, y otro tanto para cambiar un título (p22).
 
-Añadidas tras la revisión independiente del código (a848e9c). **Pendientes de que Jeremi las valide:**
+Añadidas tras la revisión independiente del código (a848e9c). **Validadas por Jeremi en CP-2.1 el 2026-12-28:**
 
 17. **«Invisibles» son los `Default_Ignorable_Code_Point` de Unicode,** no solo los de formato (m14, m20): también el relleno del hangul
     (U+3164, U+115F, U+1160, U+FFA0), los selectores del mongol y U+034F. Se quitan sin dejar hueco. Con ellos se va el que une los emojis
