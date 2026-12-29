@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.23
+version: 0.2.24
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -225,6 +225,22 @@ cambios:
   cambio: 'CP-2.1 de T-020, segunda parte: validadas las 9 pruebas que el evaluador añadió tras la revisión independiente y las
     decisiones 17 a 21 de tests/aceptacion/US-010/README.md. Son ya 59 pruebas y 21 decisiones.'
   carga: '2026-12-28: comentario en HIG-291'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-021: once reglas y dos cambios previos, así que pasa de 3 a 5 puntos. El resumen de Hlidskjalf gana, sin subir de
+    versión, el túnel PIA, la CPU, la RAM, la última actualización y los respaldos de cada host; vanaheimd los deja pasar y Vör
+    no consulta Mimir. (1) Cada WAN, una fila: ruta, pérdida, latencia p95, bajada, subida, mínimo y antigüedad de la medida, con
+    sus incidentes debajo. (2) Rojo si está caída, y entonces sin latencia, pérdida ni velocidades; ámbar si está fuera de ruta,
+    pierde el 1 % o más o llega a 200 ms, salvo mientras Sleipnir mide y los 330 s siguientes. (3) Una velocidad por debajo de
+    su mínimo pone en ámbar solo esa cifra. (4) PIA: túnel arriba o caído y número de equipos; ámbar si está caído o si los
+    equipos salen sin pasar por él. (5) midgard, nidavellir y vanaheim, en ese orden, y detrás cualquier otro. (6) Temperatura y
+    disco con los umbrales de la tablet; el disco más lleno, y antes uno sin montar, en rojo; CPU y RAM sin color. (7) Servicios
+    «23 de 23»; si falla alguno, en rojo y con su nombre debajo. (8) El respaldo más atrasado de cada nodo, ámbar desde 26 h;
+    Vanaheim dice «sin respaldo», sin color, hasta T-064; los de Bragi y Zitadel no entran. (9) Antigüedad de la última
+    actualización correcta, ámbar si la última falló o si pasan 15 días. (10) Lo que falta es «—», nunca 0 ni verde; un nodo
+    caído dice «no responde» y uno con datos de más de 5 min, su antigüedad, atenuado. (11) En 80x24 cabe todo si no hay fallos;
+    si falta sitio, lo que falla se ve antes que lo sano. Ninguna cambia la cabecera.'
+  carga: '2026-12-28: comentario en HIG-295; issue en In Progress con 5 puntos'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1134,7 +1150,7 @@ issues:
   ciclo: null
   bloquea: []
   proyecto: VANAHEIM
-  estimate: 3
+  estimate: 5
   prioridad: 2
   labels:
   - Tipo › Feature
@@ -1162,17 +1178,25 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - crates/vor/src/bloques/red.rs
-    - crates/vor/src/bloques/nodos.rs
+    - crates/vor/src/**
+    - crates/vanaheimd/src/resumen/esquema.rs
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/** (los campos nuevos del resumen)
+    - CHANGELOG.md
+    - docs/02-design/**
+    - yggdrasil: deploy/nornas/src/hlidskjalf-resumen.js, el flujo que lo lleva dentro y su contrato
+    - yggdrasil: deploy/nornas/tests/**, hlidskjalf/escenarios/**, docs/02-design/hlidskjalf-v2-contratos.md y CHANGELOG.md
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/**
+    - yggdrasil: deploy/nornas/tests/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
-    factores: []
+    factores:
+    - toca el resumen de Hlidskjalf y vanaheimd además de Vör
     revisores:
       requeridos: 1
       roles:
