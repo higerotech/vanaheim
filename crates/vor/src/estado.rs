@@ -29,13 +29,87 @@ pub struct Cabecera {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Resumen {
+    pub fuentes: Option<Fuentes>,
     pub wan: Option<Vec<Wan>>,
     pub incidentes: Option<Vec<Incidente>>,
+    pub pia: Option<Pia>,
+    /// midgard.
+    pub host: Option<Host>,
+    /// Los de midgard; los de los demás van en su host.
+    pub servicios: Option<Vec<Servicio>>,
+    pub hosts: Option<Vec<Host>>,
 }
 
 #[derive(Debug, serde::Deserialize)]
+pub struct Fuentes {
+    pub mimir: Option<bool>,
+}
+
+/// En los números, 1 es que sí y 0 que no.
+#[derive(Debug, serde::Deserialize)]
 pub struct Wan {
     pub wan: Option<Texto>,
+    pub up: Option<f64>,
+    pub en_ruta: Option<f64>,
+    pub perdida_pct: Option<f64>,
+    pub latencia_p95_ms: Option<f64>,
+    pub bajada_mbps: Option<f64>,
+    pub subida_mbps: Option<f64>,
+    pub slo_bajada_mbps: Option<f64>,
+    pub slo_subida_mbps: Option<f64>,
+    pub medicion_hace_s: Option<f64>,
+    pub sleipnir_midiendo: Option<f64>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct Pia {
+    pub tunel_up: Option<f64>,
+    pub desvio_activo: Option<f64>,
+    pub equipos: Option<f64>,
+}
+
+/// El de midgard no trae `nombre`, `up` ni `servicios`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct Host {
+    pub nombre: Option<Texto>,
+    pub up: Option<f64>,
+    /// Cuánto hace de los datos de este host.
+    pub thor_hace_s: Option<f64>,
+    pub cpu_temperatura_c: Option<f64>,
+    pub cpu_pct: Option<f64>,
+    pub memoria_pct: Option<f64>,
+    pub fs: Option<Vec<Fs>>,
+    pub servicios: Option<Vec<Servicio>>,
+    pub respaldos: Option<Vec<Respaldo>>,
+    pub actualizacion: Option<Actualizacion>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Fs {
+    pub punto: Option<Texto>,
+    pub montado: Option<f64>,
+    pub tamano_bytes: Option<f64>,
+    pub libre_bytes: Option<f64>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Servicio {
+    pub nombre: Option<Texto>,
+    pub ok: Option<f64>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Respaldo {
+    pub nombre: Option<Texto>,
+    pub hace_h: Option<f64>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Actualizacion {
+    /// De la última que salió bien.
+    pub hace_s: Option<f64>,
+    /// El de la última, saliera bien o no.
+    pub resultado: Option<f64>,
 }
 
 #[derive(Debug, serde::Deserialize)]
