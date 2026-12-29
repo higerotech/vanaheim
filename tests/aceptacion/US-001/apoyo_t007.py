@@ -676,7 +676,7 @@ class CasoT007(unittest.TestCase):
         c = cls.c = Contenedor()
         try:
             cls.antes()
-            c.preparar(_ENTORNO.binario, _ENTORNO.paquetes, jalcala=cls.JALCALA)
+            c.preparar(_ENTORNO.binario, cls.paquetes(), jalcala=cls.JALCALA)
             cls.escenario(c)
         except NoCumple as e:
             cls.motivo = "no cumple: %s" % e
@@ -688,6 +688,11 @@ class CasoT007(unittest.TestCase):
     @classmethod
     def antes(cls):
         """Gancho: lo que haga falta averiguar antes de crear el contenedor del escenario."""
+
+    @classmethod
+    def paquetes(cls):
+        """Gancho: {clave: Paquete} que se copian y se firman en el contenedor. Tiene que estar «n»."""
+        return _ENTORNO.paquetes
 
     @classmethod
     def escenario(cls, c):
@@ -804,3 +809,171 @@ def en_marcha(i):
 
 def resumen(i):
     return {k: v for k, v in i.items() if k in PROPIEDADES + ("CORRE", "DEF", "LOCAL", "Arranques")}
+
+
+# --------------------------------------------------------------------------------------------- permisos de /run/vanaheim
+
+DIR_RUN = "/run/vanaheim"
+SOCKET_ESTADO = DIR_RUN + "/estado.sock"
+#: Los tres que crean su socket ahí (ADR-0002, punto 2): {unidad: usuario}.
+SERVIDORES = {u: d["usuario"] for u, d in SERVICIOS.items() if d["socket"]}
+#: Segundos que se espera a que un cliente pueda conectar, desde que termina la orden (evaluador). Con los 5 de la salud,
+#: no llega a los 15 del reintento de vanaheimd.
+PLAZO_CONECTAR = 5
+
+#: El tmpfiles.d de las versiones 0.2.1 y 0.2.2, tal cual, sin comentarios. Es lo que hay instalado en el Pi.
+TMPFILES_022 = """\
+d      /run/vanaheim                      1755 root               root               -
+a+     /run/vanaheim                      -    -                  -                  -    u:vanaheim:rwx,u:vanaheim-acciones:rwx,u:vanaheim-energia:rwx
+d      /var/lib/vanaheim-acciones         0700 vanaheim-acciones  vanaheim-acciones  -
+d      /var/lib/vanaheim-acciones/.ssh    0700 vanaheim-acciones  vanaheim-acciones  -
+d      /var/lib/vanaheim-energia          0750 vanaheim-energia   vanaheim-energia   -
+d      /var/lib/urd                       0750 urd                urd                -
+d      /var/lib/vanaheim-gna              0750 vanaheim-gna       vanaheim-gna       -
+"""
+
+#: Quién puede qué en /run/vanaheim, probándolo de verdad. Cada servidor actúa desde dentro de su unidad: el espacio de
+#: montaje, el usuario y los grupos de su proceso (nsenter y setpriv). Las demás cuentas, todas las de /etc/passwd menos
+#: root, con sus grupos declarados.
+SONDA_PERMISOS = r"""
+D=%(d)s; X=$D/prueba-t007-permiso; SERVIDORES="%(servidores)s"
+prepara() {  # $1: unidad:usuario
+  u=${1%%:*}; us=${1#*:}; P=$(systemctl show -p MainPID --value $u.service)
+  G=$(awk '/^Groups:/ { $1 = ""; gsub(/^ +| +$/, ""); gsub(/ +/, ","); print }' /proc/$P/status 2>/dev/null)
+  if [ -n "$G" ]; then G="--groups=$G"; else G=--clear-groups; fi
+}
+servidor() { nsenter -t $P -m -- setpriv --reuid=$us --regid=$us $G sh -c "$1" 2>&1 | tr '\n' ' '; }
+echo "dir=$(stat -c '%%U %%a %%F' $D 2>&1)"
+echo "vivo=$(stat -c %%U $D/prueba-t007-vivo 2>&1)"
+for s in $SERVIDORES; do prepara $s
+  if [ "$P" = 0 ]; then echo "crea $us=su servicio no está en marcha"; continue; fi
+  echo "crea $us=$(servidor ": > $X-$us && echo si")"
+  # Visto desde fuera: si alguien borró y volvió a crear el directorio, el servicio sigue escribiendo en el viejo.
+  [ -e $X-$us ] && echo "se-ve $us=si" || echo "se-ve $us=no"
+  [ -e $X-$us ] || install -o $us -g $us -m 0640 /dev/null $X-$us
+done
+for s in $SERVIDORES; do prepara $s; [ "$P" = 0 ] && continue
+  for otro in $SERVIDORES; do o=${otro#*:}; [ $o = $us ] && continue
+    servidor "rm -f $X-$o" > /dev/null
+    [ -e $X-$o ] || { echo "borra-ajeno $us=$o"; install -o $o -g $o -m 0640 /dev/null $X-$o; }
+  done
+done
+for us in $(cut -d: -f1 /etc/passwd); do
+  case " root %(usuarios)s " in *" $us "*) continue;; esac
+  setpriv --reuid=$us --regid=$(id -g $us) --init-groups sh -c ": > $X-intruso; rm -f $X-vanaheim*" > /dev/null 2>&1
+  [ -e $X-intruso ] && { echo "intruso $us=crea"; rm -f $X-intruso; }
+  for s in $SERVIDORES; do o=${s#*:}
+    [ -e $X-$o ] || { echo "intruso $us=borra el de $o"; install -o $o -g $o -m 0640 /dev/null $X-$o; }
+  done
+  echo "probado $us=si"
+done
+for s in $SERVIDORES; do prepara $s; [ "$P" = 0 ] && continue
+  echo "quita $us=$(servidor "rm -f $X-$us && echo si")"
+done
+rm -f $X-*
+""" % {"d": DIR_RUN, "servidores": " ".join("%s:%s" % x for x in SERVIDORES.items()),
+       "usuarios": " ".join(SERVIDORES.values())}
+
+
+def permisos_run(c):
+    """[(clave, valor)] de SONDA_PERMISOS."""
+    out = c.exigir_sh(SONDA_PERMISOS, "no se pudieron probar los permisos de %s" % DIR_RUN)
+    return [tuple(x.strip() for x in l.split("=", 1)) for l in out.splitlines() if "=" in l]
+
+
+def servidores_escriben(permisos):
+    d = dict(permisos)
+    return all(d.get("%s %s" % (que, us)) == "si" for que in ("crea", "quita") for us in SERVIDORES.values())
+
+
+def dejar_escribir(c):
+    """Repone la máscara de la ACL. Solo se usa cuando un paso ya ha fallado, para juzgar el siguiente por sí mismo."""
+    c.exigir_sh("chmod g+w %s" % DIR_RUN, "no se pudo reponer la máscara")
+
+
+def repetir_tmpfiles(c):
+    """`systemd-tmpfiles --create` sin argumentos: aplica todo lo instalado, también lo de Vanaheim. Su código no se mira:
+    en el contenedor puede fallar por ficheros de la distribución."""
+    c.sh("/usr/bin/systemd-tmpfiles --create")
+
+
+# --- vanaheimd de verdad
+
+#: Un cliente de estado.sock: dice qué proceso escucha al otro lado (SO_PEERCRED: el que llamó a listen) y el primer
+#: mensaje que recibe. En perl, que ya está en la imagen.
+CLIENTE_ESTADO = r"""
+use strict; use Socket qw(:DEFAULT SO_PEERCRED);
+$SIG{PIPE} = 'IGNORE'; $SIG{ALRM} = sub { print "mensaje=\n"; exit };
+socket(my $s, PF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
+connect($s, sockaddr_un($ARGV[0])) or do { print "error=$!\n"; exit };
+my ($pid) = unpack('i3', getsockopt($s, SOL_SOCKET, SO_PEERCRED));
+print "pid=$pid\n"; alarm 4;
+syswrite($s, qq({"v":1,"tipo":"suscribir"}\n));
+my $l = <$s>; print "mensaje=", $l // '', "\n";
+"""
+CLIENTES = ("vor", "jalcala")
+
+VIEJA_REAL = "1.0.5"
+
+
+def compilar_vanaheimd(destino):
+    """Como apoyo_t003.compilar, con `vanaheimd`."""
+    exe, nombre = docker_exe(), "vanaheim-t007-rust-" + uuid.uuid4().hex[:10]
+    rc, out = ejecutar([exe, "run", "-d", "--rm", "--name", nombre, "-e", "CARGO_TARGET_DIR=/tmp/target",
+                        "-e", "CARGO_TERM_COLOR=never", T1.imagen_base(), "sleep", "infinity"], timeout=900)
+    if rc != 0:
+        raise RuntimeError("no arrancó el contenedor de Rust (%s): %s" % (T1.imagen_base(), out[-1500:]))
+    tmp = tempfile.mkdtemp(prefix="vanaheim-t007-src-")
+    try:
+        copia = os.path.join(tmp, "src")
+        shutil.copytree(raiz(), copia, ignore=shutil.ignore_patterns("target", ".git", "__pycache__"))
+        for orden, plazo in (
+                (["cp", copia, nombre + ":/src"], 300),
+                (["exec", nombre, "sh", "-c", "cd /src && cargo build --release --locked -p vanaheimd --bin vanaheimd"], 1800),
+                (["cp", nombre + ":/tmp/target/release/vanaheimd", destino], 300)):
+            rc, out = ejecutar([exe] + orden, timeout=plazo)
+            if rc != 0:
+                raise RuntimeError("no se pudo compilar vanaheimd (%s): %s" % (orden[0], out[-3000:]))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        ejecutar([exe, "rm", "-f", nombre], timeout=120)
+
+
+def paquetes_reales(vanaheimd):
+    """{clave: Paquete} con `vanaheimd` de verdad y los otros servidores falsos. De una versión a la siguiente cambian el binario
+    de vanaheimd (unos bytes al final, que no se ejecutan) y el tmpfiles.d: «real-vieja» trae el de la 0.2.2 y «real-n1»,
+    el del repositorio con un directorio más, para que --volver tenga que aplicar otro."""
+    def paquete(clave, version, tmpfiles=None, mas=""):
+        f = contenido(version, {u: "estable" for u in SERVIDORES}, tmpfiles=mas)
+        f["bin/vanaheimd"] = (0o755, vanaheimd + ("\nprueba T-007 %s\n" % version).encode())
+        if tmpfiles:
+            f = {p: x for p, x in f.items() if not p.startswith("deploy/tmpfiles.d/")}
+            f["deploy/tmpfiles.d/vanaheim.conf"] = (0o644, tmpfiles.encode())
+        f["deploy/systemd/user-470.slice.d/"] = None
+        return T3.Paquete(clave, T3.nombre_paquete_de(version), T3.construir_tar(f), version=version)
+
+    return {"real-vieja": paquete("real-vieja", VIEJA_REAL, TMPFILES_022), "real-n": paquete("real-n", N),
+            "real-n1": paquete("real-n1", N1, mas="d %s 0750 root root -\n" % DIR_NUEVO)}
+
+
+def conectar_estado(c):
+    """{principal, programa, vor, jalcala, registro}: el proceso de vanaheimd, qué binario corre y lo que ve cada cliente
+    en estado.sock. Insiste hasta que los dos conectan o pasa PLAZO_CONECTAR."""
+    guion = ("P=$(systemctl show -p MainPID --value vanaheimd.service)\necho \"principal=$P\"\n"
+             "echo \"programa=$(readlink /proc/$P/exe)\"\n"
+             "for q in %s; do echo \"@@$q\"; setpriv --reuid=$q --regid=$(id -g $q) --init-groups "
+             "perl /usr/local/lib/prueba-t007-cliente.pl %s 2>&1; done\n" % (" ".join(CLIENTES), SOCKET_ESTADO))
+    fin = time.time() + PLAZO_CONECTAR
+    while True:
+        tarde = time.time() >= fin
+        partes = c.exigir_sh(guion, "no se pudo lanzar el cliente").split("@@")
+        res = dict(l.split("=", 1) for l in partes[0].splitlines() if "=" in l)
+        for x in partes[1:]:
+            quien, _, cuerpo = x.partition("\n")
+            res[quien.strip()] = dict(l.split("=", 1) for l in cuerpo.splitlines() if "=" in l)
+        if tarde or all(res[q].get("pid") == res["principal"] for q in CLIENTES):
+            break
+        time.sleep(0.5)
+    res["registro"] = [l for l in c.sh("journalctl -q --no-pager -o cat _PID=%s" % res["principal"])[1].splitlines()
+                       if l.startswith("socket:")]
+    return res

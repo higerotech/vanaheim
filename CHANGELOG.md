@@ -8,6 +8,12 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Corregido
+
+- **Vör sin datos después de actualizar** (HIG-321): al instalar una versión sobre otra, `/run/vanaheim` perdía el permiso de
+  escritura de los servidores, y `vanaheimd` no podía abrir `estado.sock`. Pasó en el Pi al instalar la 0.2.2. Volver a la
+  0.2.1 o a la 0.2.2 lo repite: el arreglo a mano está en `docs/05-deployment/release.md`.
+
 ## [0.2.2] - 2026-12-29
 
 Primera versión con Vör, la pantalla del Pi, de solo lectura. `vanaheimd` le pasa los datos nuevos del resumen: CPU, RAM,
