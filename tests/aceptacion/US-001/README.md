@@ -959,6 +959,7 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 | 2, ejecutable | `prueba_t007_docker.py` | Docker con cgroup v2, el controlador `memory` y contenedores privilegiados; la primera vez, red |
 | 2, la orden muere a mitad | `prueba_t007_corte.py` | Lo mismo |
 | 2, lo que no puso el instalador | `prueba_t007_ajenas.py` | Lo mismo |
+| 2, los permisos de `/run/vanaheim` | `prueba_t007_permisos.py` | Lo mismo; compila además `vanaheimd` |
 
 - **Paquetes:** llevan el `deploy/` real del repositorio y **binarios falsos**, porque los servicios todavía no
   existen. Cada binario falso se queda en marcha y anota, desde dentro de su unidad real, su versión y si puede listar
@@ -1022,6 +1023,46 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 - **Estáticas:** el código llama a `systemd-sysusers` y `systemd-tmpfiles` (k01), no borra cuentas (k02)
   y usa rutas absolutas (k03); `deploy/` es el que supone la suite (d01) y los paquetes cambian lo que
   dice la tabla (d02).
+
+### Los permisos de `/run/vanaheim` después de cada orden
+
+Ampliación del 2026-12-29, tras el incidente de ese día: al actualizar el Pi de 0.2.1 a 0.2.2, `vanaheimd` se quedó sin
+poder quitar su socket anterior (`Permission denied`) y ningún cliente pudo conectar. Esta suite solo miraba el
+directorio tras la primera instalación (a07) y tras reiniciar (a11). El oráculo es el punto 2 del ADR-0002; las pruebas
+se escribieron antes que el arreglo. Jeremi validó las pruebas y las ocho decisiones el 2026-12-29 (CP-2.1).
+
+- **T, binarios falsos:** tras instalar y repetir (t01), actualizar y repetir (t02), `--volver` (t03), la vuelta atrás
+  sola (t04) y `systemd-tmpfiles --create` por su cuenta (t05), cada servidor crea y borra ficheros en `/run/vanaheim`,
+  nadie más puede, y el directorio sigue siendo de root y con el bit sticky.
+- **X, `vanaheimd` de verdad:** un cliente como `vor` y otro como `jalcala` conectan a `estado.sock` y reciben el estado
+  después de actualizar desde una versión como la del Pi (x01), de actualizar otra vez (x02), de `systemd-tmpfiles
+  --create` y un reinicio del servicio (x03) y de `--volver` (x04).
+
+Decisiones:
+
+1. **Se prueba lo que cada cuenta puede hacer:** el arreglo puede ser cualquiera que cumpla. Del directorio solo se
+   miran el dueño y el bit sticky, no el grupo, los demás bits ni la ACL. Cada servidor actúa desde dentro de su unidad
+   en marcha, y «nadie más» son todas las cuentas de `/etc/passwd` menos root **(evaluador)**.
+2. **La vuelta atrás sola (código 6) también cuenta** (t04), porque su contrato ya dice que todo queda como antes de la
+   orden **(evaluador)**.
+3. **Un servicio que no se reinicia conserva su socket:** un fichero de `acciones`, que no cambia entre N y N+1, sigue
+   ahí después de cada orden. No vale vaciar ni volver a crear el directorio **(evaluador)**.
+4. **Quién contesta en `estado.sock`** se sabe por `SO_PEERCRED`: tiene que ser el proceso principal de `vanaheimd`,
+   distinto del de antes y con el binario de la versión nueva. Que exista el fichero o que la unidad esté en `active` no
+   se da por prueba **(evaluador)**.
+5. **Plazo para conectar:** 5 s desde que termina la orden **(evaluador)**. No distingue si `vanaheimd` abrió el socket al
+   primer intento o en un reintento: hoy lo reintenta cada 5 s, y su contrato admite hasta 15 (T-012).
+6. **Partir del Pi de hoy** (x01): la versión de partida lleva el tmpfiles.d de la 0.2.2, copiado en `apoyo_t007.py`, y el
+   directorio ya sin escritura. Instalar la versión arreglada tiene que bastar, sin nada a mano **(evaluador)**.
+7. **`systemd-tmpfiles --create` se lanza sin argumentos,** así que aplica el tmpfiles.d que dejó instalado la orden
+   **(evaluador)**.
+8. **Sin fijar, y sin prueba:** qué pasa al volver con `--volver` a una versión que lleva el tmpfiles.d antiguo (la 0.2.1
+   o la 0.2.2). Los paquetes ya publicados no se pueden cambiar, y si el arreglo está solo en el tmpfiles.d, esa vuelta
+   repite el incidente con código 0 (medido el 2026-12-29). Evitarlo obligaría a que el instalador compruebe o reponga
+   los permisos al volver. Jeremi lo aceptó el 2026-12-29: el arreglo a mano está en `docs/05-deployment/release.md`.
+
+Si un paso deja el directorio sin escritura, la prueba lo anota y repone la máscara antes del siguiente, para que cada
+fallo sea de su orden. Cuando todo cumple no repone nada.
 
 ## Contrato de T-007
 
