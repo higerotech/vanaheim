@@ -109,7 +109,14 @@
         "ultimo_exito": 1796531100,
         "hace_h": 15
       }
-    ]
+    ],
+    "cpu_pct": 27.4,
+    "memoria_pct": 41.3,
+    "actualizacion": {
+      "ultimo_exito": 1796311500,
+      "hace_s": 273600,
+      "resultado": 1
+    }
   },
   "servicios": [
     {
@@ -315,7 +322,21 @@
           "nombre": "baldr.service",
           "ok": 1
         }
-      ]
+      ],
+      "respaldos": [
+        {
+          "nombre": "hive",
+          "ultimo_exito": 1796549100,
+          "hace_h": 10
+        }
+      ],
+      "cpu_pct": 12.6,
+      "memoria_pct": 35.8,
+      "actualizacion": {
+        "ultimo_exito": 1796397900,
+        "hace_s": 187200,
+        "resultado": 1
+      }
     }
   ],
   "estado_global": {
@@ -373,5 +394,10 @@
       "hace_s": 7200,
       "umbral_s": 28800
     }
-  ]
+  ],
+  "pia": {
+    "tunel_up": 1,
+    "desvio_activo": 1,
+    "equipos": 3
+  }
 }

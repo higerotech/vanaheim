@@ -12,11 +12,18 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 - **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
   versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
-  deja la terminal como estaba. Los otros tres bloques siguen vacíos hasta T-021 y T-022. Usa `ratatui` 0.30.2 y `nix` 0.32,
+  deja la terminal como estaba. ALERTAS y SENSORES siguen vacíos hasta T-022. Usa `ratatui` 0.30.2 y `nix` 0.32,
   y `vor` entra en el paquete del Pi.
+
+- **Vör, la red y los nodos** (T-021, HIG-295): cada WAN con su ruta, pérdida, latencia, velocidades y mínimo; el túnel PIA; y
+  de cada nodo la CPU, la RAM, la temperatura, el disco más lleno, los servicios, el respaldo más atrasado y la última
+  actualización. Lo que falla lleva marca y color, y si falta sitio se ve antes que lo sano. Necesita la versión de yggdrasil que
+  añade esos datos al resumen; con una anterior, lo que falta sale como «—».
 
 ### Cambiado
 
+- Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
+  datos que faltaban, y `vanaheimd` los deja pasar.
 - ADR-0002 1.4.0, con las reglas de Vör, y ADR-0003 1.0.4: en la consola, Ctrl+C termina Vör y getty la relanza.
 - Plan 0.2.23, X1 y CP-2.1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
   En `ipc-v1`, Vör ignora los campos que no conoce del mensaje de estado, y el commit instalado lo pone Vör.

@@ -53,7 +53,7 @@ espacio) queda libre.
 - **Antigüedad:** `hace N s` en la cabecera, hasta el minuto. Son los segundos desde el último mensaje que se pudo leer.
 - **Atenuado:** los nombres de las WAN y los títulos siguen en su bloque con otro estilo (color o atributo), y recuperan el suyo al volver los datos.
 - **Mensaje ilegible:** la palabra `ilegible` en cualquier sitio de la pantalla, hasta el siguiente que se entienda.
-- **Bloques vacíos:** `sin contenido` en los tres, y no en `RED`.
+- **Bloques vacíos:** `sin contenido` en `ALERTAS` y `SENSORES`, y en ningún otro. `NODOS Y SERVICIOS` lo tiene desde T-021.
 - **Incidente:** su título, en la línea de su WAN o debajo, antes de la WAN siguiente. Con el mismo título, el texto del bloque no es el mismo
   para `critical` que para `warning`. Lo que no cabe se cuenta con `+N`.
 - **Pie:** las dos últimas filas como mucho. Lleva `q`, `Ctrl+C`, la versión y al menos 7 cifras del commit de Vör y, si es otra, la versión
@@ -93,7 +93,7 @@ quedan como estaban.
 | p15 | Varios incidentes en una WAN, uno de una WAN que no está en la lista, y los que no son de una WAN | Regla 5 |
 | p16 | Sin resumen, resumen omitido y partes a null: no son ilegibles y no queda nada del anterior | Regla 5, contrato |
 | p17 | Dos columnas desde 120×30 y apilados por debajo, en nueve tamaños | Regla 4 |
-| p18, p19 | Los tres bloques vacíos lo dicen; el pie, con versión, commit y las dos versiones | Reglas 5, 7 y 10, AC-007 |
+| p18, p19 | Los bloques vacíos lo dicen; el pie, con versión, commit y las dos versiones | Reglas 5, 7 y 10, AC-007 |
 | p20 | Primera pantalla en 2 s: con datos, sin socket, con la cola llena y con un servidor mudo | AC-106, regla 6 |
 | p21, p22 | Cada mensaje se ve en 1,5 s; en 10 s sin cambios salen menos de 2000 bytes, y ningún borrado de pantalla | Regla 6 |
 | p23 | Una lista de WAN que no cabe lo dice | Evaluador |
@@ -163,7 +163,7 @@ Añadidas tras la revisión independiente del código (a848e9c). **Validadas por
     medias en la pantalla no se fija: no hay forma de escribir en ella.
 20. **Si la terminal pasa a ser de otro programa, Vör termina solo** en 3 s y puede decir por qué (t24).
 21. **Con la cabecera en SIN DATOS y el resumen de hace más de 60 s, las WAN y sus incidentes van atenuados** (f23), aunque `vanaheimd` conteste.
-    Con un resumen de menos de 60 s y Nornas fallando, no se fija.
+    Con un resumen de menos de 60 s y Nornas fallando, no se fija. Lo fija la decisión 19 de T-021.
 
 ### Sin fijar y sin prueba
 
@@ -173,3 +173,119 @@ Añadidas tras la revisión independiente del código (a848e9c). **Validadas por
 - **Parar Vör y seguir con `bg`,** o que la shell deje la pantalla normal mientras está parado.
 - **La consola de verdad** (tty1, su tipo de letra y sus 16 colores), una sesión de ssh real y el tiempo de arranque en el Pi: a mano, T-026 y T-006.
 - **`kill -9`** deja la terminal como esté: lo excluye la regla 8.
+
+## T-021 (HIG-295): los bloques RED y NODOS Y SERVICIOS
+
+Qué dice Vör de cada WAN, del túnel PIA y de cada nodo. Cubren **AC-102**, **AC-103** y las once reglas de la X1 de T-021 (Jeremi,
+2026-12-28), y repasan **AC-114** con los datos nuevos. Las escribió el evaluador antes de que existiera el código. **El implementador no las edita.**
+
+```sh
+python tests/aceptacion/US-010/ejecutar_t021.py -v
+```
+
+Las variables son las de T-020. Tarda alrededor de un minuto con `VANAHEIM_CACHE_CARGO`; la primera vez se suma la compilación.
+
+T-021 son tres piezas. Las de `vanaheimd` están en [`../US-011/`](../US-011/README.md) (`prueba_t010_nodos.py` y las que recorren el esquema), y
+las del resumen de Nornas, en yggdrasil, `deploy/nornas/tests/hlidskjalf.test.mjs`.
+
+### Interfaz que se comprueba
+
+Solo lo que hace falta para leer la pantalla. Los símbolos, los colores exactos, las cabeceras de columna, los separadores, cuántas líneas ocupa un nodo y el
+reparto del espacio quedan libres.
+
+- **Una WAN** ocupa una línea que empieza por su nombre, con una marca delante o sin ella. Detrás, en este orden: ruta, pérdida,
+  latencia, bajada, subida, mínimo y antigüedad de la medida. Las cifras pueden llevar decimales, con punto o con coma.
+- **PIA** ocupa otra línea que empieza por `PIA` y dice `arriba` o `caído`, y cuántos equipos.
+- **Un nodo** empieza en la línea que empieza por su nombre y llega hasta el nodo siguiente. En este orden: CPU, RAM, temperatura, disco, servicios, respaldo y
+  actualización. El punto de montaje va delante o detrás del dato del disco.
+- **Antigüedades:** número y unidad (`s`, `min`, `h`, `d` o `días`), redondeadas como sea: `62 min` y `1 h` valen para 3720 s.
+- **Palabras fijas,** de las reglas: `N de M`, `sin montar`, `sin respaldo`, `no responde` y `—` (solo para lo que falta).
+- **El color de una WAN o de PIA** es el que hay desde el principio de su línea hasta el final de su nombre: vale colorear la marca, el nombre o los dos.
+  **El de una cifra** es el de la cifra. Rojo, ámbar y verde se reconocen por el tono, en 16 colores, en 256 o en RGB. Lo sano va en verde o sin color.
+- **Sin color** también se distingue cada nivel: quitando las cifras, el texto no es el mismo. En un nodo vale marcar la cifra o el nodo entero; en una
+  WAN, una velocidad lenta tiene que llevar su propia marca, porque la WAN sigue sana (regla 3).
+
+### Casos
+
+| Pruebas | Qué comprueban | Regla |
+|---|---|---|
+| w11 | La fila entera y en orden, con sus incidentes debajo, en cuatro tamaños | 1, AC-102 |
+| w12 | En ruta, fuera de ruta y sin saberlo | 1, 10 |
+| w13 | Pérdida de 0,9, 1 y 1,1 %; latencia de 199, 199,9, 200 y 201 ms; fuera de ruta | 2 |
+| w14 | Mientras mide, y a los 0, 329, 330 y 331 s; caída y fuera de ruta, aunque mida | 2 |
+| w15 | Caída: en rojo y sin las cifras que traiga el resumen | 2 |
+| w16, w17 | Una unidad por debajo, igual y por encima del mínimo; solo esa cifra; sin mínimo; mínimos distintos | 1, 3 |
+| w18 | Cada nivel de una WAN y de sus cifras se lee sin color | X1 de T-020, 5 |
+| w19, w21 | Cada campo sin dato, todos, ninguna WAN y Mimir caído | 10 |
+| w20, w22 | PIA en diez situaciones, y sin `pia` en el resumen | 4, 10 |
+| n12 | El orden, los hosts de más, delante o detrás, y los que faltan | 5 |
+| n13 | 79, 79,9, 80, 81, 89, 89,9, 90 y 91 °C, y 0 | 6 |
+| n14 | CPU y RAM al 100 y al 0 %, sin color | 6 |
+| n15 | Libre: 10,1, 10, 9,9, 3,1, 3, 2,9 y 0 %. El más lleno por porcentaje, uno sin montar, sin tamaño, con tamaño 0 y ninguno | 6, 10 |
+| n16 | Servicios: todos, uno caído, dos, todos caídos, uno sin dato y ninguno | 7, 10 |
+| n17 | Respaldo de 0, 25, 26 y 27 h, el más atrasado de varios, ninguno, uno sin fecha, y vanaheim | 8 |
+| n18 | Actualización de 15 días y un segundo antes y después; fallida; sin ninguna correcta | 9 |
+| n19 | Cada dato que falta, un nodo sin ninguno, con Mimir y sin él; Thor callado; cada parte a null y un `vanaheimd` sin los campos nuevos | 10 |
+| n22, n16, n19 | A un nodo le falta un dato, o todos sus servicios están sin dato: ni verde ni aviso; `sin respaldo` en vanaheim no cuenta | 10 |
+| n20, n21 | `no responde`; datos de 299, 300 y 301 s, y de horas, en los tres nodos | 10 |
+| s11, s13 | En ocho tamaños cabe todo, sin `+N` ni ningún color de aviso; con dos fallos, también en 80×24 | 11 |
+| s12 | Cuarenta servicios caídos, dieciséis equipos o veintiuna WAN: lo que falla se ve, y `+N`. También por debajo de 80×24 y tras pasar por tamaños diminutos | 11 |
+| s14, s15 | Nombres con órdenes, invisibles, de 300 caracteres, de doble ancho y vacíos, en WAN, servicios, hosts y puntos de montaje, sin tapar las cifras de su fila; cifras negativas o enormes | AC-114 |
+| s16 | SIN DATOS, porque lo dice la cabecera y por 11 s de silencio: todo atenuado y sin color de nivel | X1 de T-020, 3 |
+| s19 | SIN DATOS porque calla Gjallarhorn, con el resumen de hace 0, 59, 60 y 61 s, y sin edad | ADR-0002, 5 |
+| s20 | El color de `+N`: con algo rojo, ámbar, sano o sin dato escondido, y con SIN DATOS | 11 |
+| s21 | En 80×17, 80×19 y 100×17, las dos WAN, el túnel y los tres nodos, todos fallando | 11 |
+| s17 | Con tres estados y todo caído, la cabecera dice lo mismo. Se comprueba además en todas las series | 11 |
+| s18 | Con el `vanaheimd` del árbol: los campos nuevos llegan de Nornas a la pantalla | AC-102, AC-103 |
+| e21 a e24 | Sin direcciones reales; los resúmenes cumplen el esquema; el lector de colores y de filas lee bien | AGENTS.md |
+
+### Decisiones de T-021
+
+Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-2.1 el 2026-12-28,** con el color de la 8 y la 18, que añadió él:
+
+1. **Fuera de ruta es ámbar también mientras Sleipnir mide** (w14). La excepción de la regla 2 solo tapa la pérdida y la latencia, como en la tablet.
+2. **A los 330 s justos la medición ya no tapa nada** (w14): 329 sí, 330 no, como en la tablet.
+3. **Si el mínimo de bajada y el de subida no son iguales, se ven los dos** (w17). La regla 1 habla de «mínimo», en singular, y hoy coinciden.
+4. **PIA con el desvío parado y cero equipos no es ámbar** (w20): nadie sale sin pasar por el túnel. Sin dato del desvío, no va en verde.
+5. **El disco enseña lo ocupado,** como el boceto, y los umbrales miran lo que queda libre (n15). Con el 10 % justo libre no hay aviso, y con el 3 % justo es ámbar.
+6. **Un servicio sin dato** no cuenta como bueno ni como caído: `7 de 8`, sin rojo y sin nombre (n16).
+7. **Sin ningún respaldo,** midgard y nidavellir dicen `—` y vanaheim `sin respaldo` (n17). Si vanaheim trae uno, se enseña, sin esperar a T-064.
+8. **Un respaldo que nunca salió bien es el más atrasado** (n17): `—` en ámbar, como en la tablet, aunque haya otro reciente.
+9. **«Los de Bragi y Zitadel no entran»** no lleva filtro ni prueba: publican otra métrica y no llegan al resumen.
+10. **A los 15 días justos no hay aviso** (n18), y un segundo después sí, como la alerta `ActualizacionAtrasada`.
+11. **Si la última actualización falló y no se sabe de ninguna correcta,** `—` en ámbar (n18).
+12. **Un host de la casa que no viene en el resumen conserva su línea,** con `—` (n12). Los demás hosts salen detrás, en cualquier orden.
+13. **`no responde` va en rojo,** como en la tablet, y solo con `up` a 0 (n20). Midgard no tiene `up`: si Thor calla, dice `—` y vale la 18.
+14. **Un nodo con datos viejos pierde los colores de nivel,** aunque tenga servicios caídos (n21): es lo que pide «atenuado». Sus nombres siguen. La antigüedad puede ir en ámbar.
+15. **Entre lo que falla, lo rojo va antes que lo ámbar** (s12). La regla 11 solo separa lo que falla de lo sano. Muchos servicios caídos en un nodo no esconden a otro nodo que falla.
+16. **`+N` también en NODOS Y SERVICIOS** cuando no cabe todo (s12).
+17. **`pia` o `actualizacion` a `null`** son una parte mal formada y quedan incompletas (US-011, p27 y p56). Un Nornas anterior no las manda, y eso no lo es.
+18. **Un nodo sin la hora de Thor** (`thor_hace_s` a `null`) **va marcado en rojo si Mimir funciona** (`fuentes.mimir` a `true`), como en la tablet: es
+    el caso de midgard callado, que no tiene `up` (n19, n20, s12). No dice `no responde`, y lo que falta sigue siendo `—`. Se lee también sin color. Con Mimir
+    caído, o sin saberse cómo está, no se marca (n19). Un host que no viene en el resumen, tampoco: conserva su línea con `—` (n12).
+
+Añadidas tras la revisión independiente del código. **Validadas por Jeremi en CP-2.1 el 2026-12-29:**
+
+19. **Con la cabecera en SIN DATOS manda la edad del resumen** (s19): de 0 a 60 s los bloques conservan sus colores; con más de 60, o sin edad, van
+    atenuados. Pasa cuando cae Gjallarhorn y Mimir sigue. Cierra lo que la decisión 21 de T-020 dejó sin fijar.
+20. **Un respaldo que nunca salió bien llega en `hosts[].respaldos`** con sus fechas a `null`, porque Thor publica su resultado a 0 aunque no tenga fecha
+    (yggdrasil, `hlidskjalf.test.mjs`). Los de midgard no cambian: los pinta la tablet. Por eso, uno de midgard que nunca salió bien sigue sin verse en Vör.
+21. **Una WAN por debajo de su mínimo cuenta como fallo cuando falta sitio** (s12): va antes que las sanas, y `+N` en ámbar si la esconde. Su nombre sigue sin
+    ir en ámbar (regla 3).
+22. **Un nodo al que le falta un dato no lleva la marca de sano** (n16, n19, n22), ni la de aviso si no le falla nada. Un solo servicio sin dato ya cuenta. Si falta
+    sitio, va después de lo que falla y antes que lo sano (s12). El `sin respaldo` de vanaheim no es un dato que falte.
+23. **`+N` lleva el color de lo peor que esconde** (s20), también si son incidentes. Con SIN DATOS atenuado, ninguno.
+24. **Con poco alto, los títulos de columna ceden su línea** a lo que falla (s21): en 80×17 caben las dos WAN, el túnel y los tres nodos.
+25. **La antigüedad de un respaldo va en horas o en días** (n17), que es lo que se sabe. Con `hace_h` a 0 valen `0 h`, `<1 h` y `menos de 1 h`; ni segundos ni minutos.
+
+### Cambios en las pruebas de T-020
+
+- **p18:** decía que `NODOS Y SERVICIOS` está sin contenido. Ahora solo lo exige en `ALERTAS` y `SENSORES`, hasta T-022.
+- **m15:** exigía que los otros tres bloques no cambiaran con un título larguísimo. NODOS tiene ahora datos y puede ceder líneas, así que en él se comprueba que
+  no aparece el título. En los otros dos sigue igual.
+
+### Sin fijar y sin prueba
+
+- **Sin fijar:** el color del nombre de un nodo, si `host` a `null` marca a midgard, si un nodo que no responde enseña lo último que se supo, qué se recorta por debajo de 80×24, y cómo se escriben cifras imposibles.
+- **La tablet** tiene además un aviso los 15 minutos siguientes a un arranque. Las reglas no lo mencionan y no se comprueba.
+- **La consola de verdad,** con sus 16 colores y su tipo de letra: que los símbolos elegidos existan en ella se mira a mano (T-026).

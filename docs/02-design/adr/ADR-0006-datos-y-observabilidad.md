@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.3.1 (revisión del 2026-12-27, T-011)
+* **Versión:** 1.3.2 (revisión del 2026-12-28, T-021)
 * **ID:** ADR-0006
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A02 (configuración), A09 (registro y monitorización)
@@ -102,6 +102,8 @@ Los requisitos piden:
      Se pide cada 5 s con 3 s de plazo, y si el resumen tiene más de 60 s o no responde, se marca la antigüedad
      (AC-111 y RNF-108). Sigue el esquema v2 de yggdrasil
      (`deploy/nornas/contratos/hlidskjalf-resumen-v2.schema.json`), con las reglas de abajo para lo que se aparte de él.
+     Desde T-021 trae también el túnel PIA y, por host, CPU, RAM, última actualización y respaldos. Son opcionales: un Nornas
+     anterior no los manda y eso no deja incompleto el resumen.
    - **Mimir:** solo bajo demanda, cuando una sesión de Vör abre un detalle, y con una caché de 30 s compartida entre
      sesiones. Solo consultas sencillas, las que admite la puerta (punto 1).
 

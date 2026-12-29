@@ -66,6 +66,20 @@ pub const PARTES: &[Campo] = &[
     campo("avisos", Lista(AVISO, None)),
     campo("hallazgos", Lista(HALLAZGO, None)),
     campo("frescura", Lista(FRESCURA, Some("fuente"))),
+    // Un Nornas anterior a HIG-295 no lo manda, ni los campos opcionales de cada host.
+    opcional("pia", Objeto(PIA)),
+];
+
+const PIA: &[Campo] = &[
+    campo("tunel_up", Numero),
+    campo("desvio_activo", Numero),
+    campo("equipos", Numero),
+];
+
+const ACTUALIZACION: &[Campo] = &[
+    campo("ultimo_exito", Numero),
+    campo("hace_s", Numero),
+    campo("resultado", Numero),
 ];
 
 const FUENTES: &[Campo] = &[campo("mimir", Booleano), campo("gjallarhorn", Booleano)];
@@ -103,6 +117,9 @@ const HOST: &[Campo] = &[
     campo("fs", Lista(FS, Some("punto"))),
     campo("respaldo", Objeto(ULTIMO_RESPALDO)),
     campo("respaldos", Lista(RESPALDO, Some("nombre"))),
+    opcional("cpu_pct", Numero),
+    opcional("memoria_pct", Numero),
+    opcional("actualizacion", Objeto(ACTUALIZACION)),
 ];
 
 const OTRO_HOST: &[Campo] = &[
@@ -114,6 +131,10 @@ const OTRO_HOST: &[Campo] = &[
     campo("discos", Lista(DISCO, Some("disco"))),
     campo("fs", Lista(FS, Some("punto"))),
     campo("servicios", Lista(SERVICIO, Some("nombre"))),
+    opcional("respaldos", Lista(RESPALDO, Some("nombre"))),
+    opcional("cpu_pct", Numero),
+    opcional("memoria_pct", Numero),
+    opcional("actualizacion", Objeto(ACTUALIZACION)),
 ];
 
 const DISCO: &[Campo] = &[
