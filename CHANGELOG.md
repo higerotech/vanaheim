@@ -22,6 +22,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ### Cambiado
 
+- Plan 0.2.26, X1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
+  T-065, que sube a 3 puntos.
 - Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
   datos que faltaban, y `vanaheimd` los deja pasar.
 - ADR-0002 1.4.0, con las reglas de Vör, y ADR-0003 1.0.4: en la consola, Ctrl+C termina Vör y getty la relanza.
