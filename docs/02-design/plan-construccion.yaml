@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.26
+version: 0.2.27
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -270,6 +270,13 @@ cambios:
     dice «sin sensores dados de alta», porque el Pi no tiene ninguno y el contrato no dice cómo llegarían. El dibujo de cada
     sensor pasa a T-065, con los datos reales de Urd, que sube de 2 a 3 puntos.'
   carga: '2026-12-29: comentarios en HIG-296 y HIG-304; HIG-296 en In Progress; HIG-304 con 3 puntos'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi Alcalá
+  cambio: 'CP-2.1 de T-022: validadas las 41 pruebas y sus 19 decisiones, que están en el README de US-010. Las que más cambian lo
+    que se ve: un incidente de gravedad desconocida va en ámbar; si no consta que Gjallarhorn respondiera, «no se sabe», sin verde;
+    un título largo se corta antes que esconder otro incidente; y en RED el detalle de una WAN cede antes que el túnel, porque
+    ese incidente ya está en ALERTAS. Se ajustan cuatro comprobaciones de T-020 y T-021 que daban por vacíos los dos bloques.'
+  carga: '2026-12-29: comentario en HIG-296'
 equipo: HIG
 convencion_epicas: hito
 escala:
