@@ -136,7 +136,7 @@ impl Alertas {
         usize::from(self.nota.is_some()) + usize::from(!self.aparte.is_empty()) + altos
     }
 
-    /// Las líneas que caben. Primero una por incidente; después sus títulos enteros; y solo entonces lo que no es un incidente.
+    /// Las líneas que caben. Primero la nota y una por incidente; después sus títulos enteros; y solo entonces lo que no es un incidente.
     pub fn lineas(&self, alto: usize) -> Vec<Line<'static>> {
         let altos: Vec<_> = self.incidentes.iter().map(|i| self.alto(i)).collect();
         let rotulo = usize::from(!self.aparte.is_empty());
@@ -162,7 +162,7 @@ impl Alertas {
         let mut incidentes = vec![1; libres.min(altos.len())];
         libres -= incidentes.len();
         let caben = incidentes.len() == altos.len();
-        let enteros = estirar(&mut incidentes, &altos, &mut libres) && caben;
+        let enteros = self.estirar(&mut incidentes, &self.incidentes, &mut libres) && caben;
         let (mut avisos, mut aparte) = (Vec::new(), Vec::new());
         if enteros {
             avisos = vec![1; libres.min(self.avisos.len())];
@@ -173,8 +173,7 @@ impl Alertas {
                 libres -= 1 + aparte.len();
             }
             for (altos, entradas) in [(&mut avisos, &self.avisos), (&mut aparte, &self.aparte)] {
-                let enteras: Vec<_> = entradas.iter().map(|e| self.alto(e)).collect();
-                estirar(altos, &enteras, &mut libres);
+                self.estirar(altos, entradas, &mut libres);
             }
         }
 
@@ -206,6 +205,22 @@ impl Alertas {
     fn huecos(&self) -> (usize, usize) {
         let ancho = self.ancho.saturating_sub(2 + self.nombre + 1).max(1);
         (ancho.saturating_sub(self.cuando + 1).max(1), ancho)
+    }
+
+    /// Da a cada entrada, por orden, las líneas que le faltan y puede usar: a veces la palabra siguiente no cabe en ellas.
+    /// Dice si todas se ven enteras.
+    fn estirar(&self, altos: &mut [usize], entradas: &[Entrada], libres: &mut usize) -> bool {
+        let mut todas = true;
+        for (alto, entrada) in altos.iter_mut().zip(entradas) {
+            let entero = self.alto(entrada);
+            if *alto < entero && *libres > 0 {
+                let usadas = entrada.en(entero.min(*alto + *libres), self.huecos()).len();
+                *libres -= usadas - *alto;
+                *alto = usadas;
+            }
+            todas &= *alto == entero;
+        }
+        todas
     }
 
     fn alto(&self, entrada: &Entrada) -> usize {
@@ -291,18 +306,6 @@ impl Entrada {
         let sitio = huecos.0.saturating_sub(Span::raw(&mas).width());
         vec![recortar(&self.titulo.join(" "), sitio) + &mas]
     }
-}
-
-/// Da a cada entrada, por orden, las líneas que le faltan. Dice si todas tienen las suyas.
-fn estirar(altos: &mut [usize], enteros: &[usize], libres: &mut usize) -> bool {
-    let mut todas = true;
-    for (alto, entero) in altos.iter_mut().zip(enteros) {
-        let extra = (entero - *alto).min(*libres);
-        *alto += extra;
-        *libres -= extra;
-        todas &= alto == entero;
-    }
-    todas
 }
 
 /// Las piezas en líneas, sin partir ninguna salvo que no quepa en una entera.
@@ -418,6 +421,22 @@ mod pruebas {
         }
         let textos: Vec<_> = alertas.lineas(4).iter().map(Line::to_string).collect();
         assert!(textos[2].trim_end().ends_with('…'), "{textos:?}");
+    }
+
+    #[test]
+    fn la_linea_que_uno_no_puede_usar_es_para_otro() {
+        // Con dos líneas, «uno» no gana ni una palabra: la siguiente pide otra más por el «(+1)».
+        let largo = "interminable".repeat(4);
+        let resumen: Resumen = serde_json::from_value(serde_json::json!({"incidentes": [
+            {"severidad": "critical", "titulo": format!("Uno {largo}"), "alertas": [1, 2]},
+            {"titulo": "Dos palabras que pasan a la segunda línea porque no caben en una"}
+        ]}))
+        .expect("es un resumen");
+        let alertas = Alertas::new(&resumen, false, None, 60);
+        assert_eq!(alertas.pide(), 5);
+        for alto in 2..=5 {
+            assert_eq!(alertas.lineas(alto).len(), alto, "con {alto}");
+        }
     }
 
     #[test]

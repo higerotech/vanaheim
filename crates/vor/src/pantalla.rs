@@ -164,9 +164,10 @@ fn lineas_cabecera<'a>(visto: &'a Visto, datos: &Datos, ahora: Instant) -> Vec<L
                 hace(ahora.saturating_duration_since(*llegada))
             ),
         ),
-        // El estado salió de ese resumen. Si ya es SIN DATOS, el motivo de `vanaheimd` dice más.
+        // El estado salió de ese resumen, que ya no es actual. Si era SIN DATOS, se deja con su motivo.
         Some((mensaje, _))
-            if datos.resumen_viejo()
+            if datos.caduco
+                && (datos.edad.is_some() || datos.resumen().is_ok())
                 && !matches!(
                     mensaje.hlidskjalf.cabecera.estado,
                     None | Some(EstadoGlobal::SinDatos)
@@ -234,14 +235,6 @@ impl<'a> Datos<'a> {
             hlidskjalf,
             edad,
             caduco,
-        }
-    }
-
-    /// Hay un resumen y ya no es actual, aunque `vanaheimd` siga contestando.
-    fn resumen_viejo(&self) -> bool {
-        match self.edad {
-            Some(s) => s.floor() > RESUMEN_S,
-            None => self.hlidskjalf.is_some_and(|h| h.resumen.is_some()),
         }
     }
 
