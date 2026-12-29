@@ -9,7 +9,7 @@ use crate::estado::{Entidad, Hallazgo, Incidente, Resumen, Texto};
 use crate::fecha;
 
 /// Más ancho, un nombre se corta. En columnas estrechas, un tercio.
-const NOMBRE: usize = 16;
+const NOMBRE: usize = 24;
 /// Las horas imposibles no se quedan con el sitio del título.
 const CUANDO: usize = 13;
 
@@ -96,7 +96,7 @@ impl Alertas {
         let maximo = |de: fn(&Entrada) -> &str| todas().map(|e| Span::raw(de(e)).width()).max();
         let nombre = maximo(|e| &e.nombre).unwrap_or(0);
         let cuando = maximo(|e| &e.cuando).unwrap_or(0).min(CUANDO);
-        Self {
+        let mut alertas = Self {
             sin_incidentes,
             incidentes,
             avisos,
@@ -104,7 +104,22 @@ impl Alertas {
             ancho,
             nombre,
             cuando,
+        };
+        // Una palabra que no cabe en una línea se parte ya, con sitio para «…»: así el corte es siempre entre trozos.
+        let trozo = alertas.huecos().1.saturating_sub(1).max(1);
+        for entradas in [
+            &mut alertas.incidentes,
+            &mut alertas.avisos,
+            &mut alertas.aparte,
+        ] {
+            for entrada in entradas {
+                let palabras = entrada.titulo.iter();
+                entrada.titulo = palabras
+                    .flat_map(|p| partir(std::slice::from_ref(p), (trozo, trozo)))
+                    .collect();
+            }
         }
+        alertas
     }
 
     /// Las líneas que harían falta para enseñarlo todo entero.
@@ -195,7 +210,7 @@ impl Alertas {
     }
 
     fn alto(&self, entrada: &Entrada) -> usize {
-        partir(&entrada.piezas(entrada.titulo.len(), true), self.huecos()).len()
+        partir(&entrada.piezas(entrada.titulo.len(), NOMBRE), self.huecos()).len()
     }
 
     fn pintar(&self, entrada: &Entrada, alto: usize) -> Vec<Line<'static>> {
@@ -235,36 +250,41 @@ impl Entrada {
             nombre: nombre(entidad.and_then(|e| e.id.as_ref()), largo),
             titulo: titulo.split_whitespace().map(str::to_owned).collect(),
             mas: None,
-            equipo: equipo.map(|h| format!("en {}", nombre(Some(h), largo))),
+            equipo: equipo.map(|h| nombre(Some(h), largo)),
             cuando: String::new(),
         }
     }
 
-    /// Las primeras palabras del título y lo que va detrás de él.
-    fn piezas(&self, palabras: usize, con_equipo: bool) -> Vec<String> {
+    /// Las primeras palabras del título y lo que va detrás de él, con el equipo en ese ancho como mucho.
+    fn piezas(&self, palabras: usize, equipo: usize) -> Vec<String> {
         let mut piezas = self.titulo[..palabras].to_vec();
-        if palabras < self.titulo.len() {
-            match piezas.last_mut() {
-                Some(ultima) => ultima.push('…'),
-                None => piezas.push("…".to_owned()),
-            }
+        if palabras < self.titulo.len()
+            && let Some(ultima) = piezas.last_mut()
+        {
+            ultima.push('…');
         }
         piezas.extend(self.mas.clone());
-        piezas.extend(self.equipo.clone().filter(|_| con_equipo));
+        if let Some(nombre) = self.equipo.as_ref().filter(|_| equipo > 0) {
+            piezas.push(format!("en {}", recortar(nombre, equipo)));
+        }
         piezas
     }
 
-    /// El texto en esas líneas como mucho. Lo que cede es el final del título, por palabras; si no cabe ni una, el equipo.
+    /// El texto en esas líneas como mucho. Lo que cede es el final del título, por palabras; si no cabe ni una, el equipo, que
+    /// antes de irse se acorta: el mismo servicio puede estar en dos.
     fn en(&self, alto: usize, huecos: (usize, usize)) -> Vec<String> {
-        for con_equipo in [true, false] {
-            for palabras in (1..=self.titulo.len()).rev() {
-                let lineas = partir(&self.piezas(palabras, con_equipo), huecos);
+        // Una palabra ocupa al menos dos columnas, con su espacio.
+        let sitio = huecos.0 + alto.saturating_sub(1) * huecos.1;
+        let tope = self.titulo.len().min(sitio / 2 + 1);
+        for equipo in [NOMBRE, 4, 0] {
+            for palabras in (1..=tope).rev() {
+                let lineas = partir(&self.piezas(palabras, equipo), huecos);
                 if lineas.len() <= alto {
                     return lineas;
                 }
             }
         }
-        // Una sola palabra más larga que su sitio.
+        // Ni la primera palabra cabe entera con lo que va detrás.
         let mas = self
             .mas
             .as_deref()
@@ -360,5 +380,52 @@ fn queda(hallazgo: &Hallazgo, ahora: Option<f64>) -> String {
             let plural = if cuanto.starts_with("1 ") { "" } else { "n" };
             format!("queda{plural} {cuanto}")
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn entrada(titulo: &str, equipo: Option<&str>) -> Entrada {
+        Entrada {
+            mas: None,
+            equipo: equipo.map(str::to_owned),
+            cuando: "hace 2 h".to_owned(),
+            ..Entrada::new("■ ".into(), None, Some(&Texto(titulo.to_owned())), 10)
+        }
+    }
+
+    #[test]
+    fn el_mismo_servicio_en_dos_equipos_no_se_lee_igual() {
+        let en =
+            |equipo| entrada("Unidad en fallo desde el arranque", Some(equipo)).en(1, (15, 24));
+        assert_eq!(en("midgard"), ["Unidad… en mid…"]);
+        assert_eq!(en("nidavellir"), ["Unidad… en nid…"]);
+    }
+
+    #[test]
+    fn una_palabra_interminable_usa_las_lineas_que_hay() {
+        let ruta = format!("Sin montar /srv/{}fin", "directorio/".repeat(30));
+        let resumen: Resumen = serde_json::from_value(serde_json::json!({
+            "incidentes": [{"severidad": "critical", "titulo": ruta}, {"titulo": "Otro"}]
+        }))
+        .expect("es un resumen");
+        let alertas = Alertas::new(&resumen, false, None, 60);
+        assert!(alertas.pide() > 6);
+        for alto in 2..=alertas.pide() {
+            assert_eq!(alertas.lineas(alto).len(), alto);
+        }
+        let textos: Vec<_> = alertas.lineas(4).iter().map(Line::to_string).collect();
+        assert!(textos[2].trim_end().ends_with('…'), "{textos:?}");
+    }
+
+    #[test]
+    fn partir_no_pierde_nada() {
+        let piezas = ["uno", "dos", "tresytres", "回線回線"].map(str::to_owned);
+        assert_eq!(
+            partir(&piezas, (7, 5)),
+            ["uno dos", "tresy", "tres", "回線", "回線"]
+        );
     }
 }

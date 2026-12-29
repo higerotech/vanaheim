@@ -64,7 +64,7 @@ pub fn pintar(marco: &mut Frame, visto: &Visto, ahora: Instant) {
     let red = datos.filas(|r| bloques::red::filas(r, izquierda));
     let nodos = datos.filas(|r| bloques::nodos::filas(r, izquierda));
     let alertas = datos.alertas(derecha);
-    let pide = |lineas: usize| u16::try_from(lineas).unwrap_or(u16::MAX / 4) + de_borde;
+    let pide = |lineas: usize| u16::try_from(lineas.min(10_000)).unwrap_or(10_000) + de_borde;
     let pide_alertas = alertas.as_ref().map_or(1, Alertas::pide);
     let pedidos = [red.len(), nodos.len(), pide_alertas].map(pide);
     let areas = if dos_columnas {

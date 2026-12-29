@@ -1,5 +1,5 @@
-//! Los bloques con contenido. Cada uno da sus líneas con su turno; aquí está lo que comparten: los niveles, las columnas y
-//! qué se queda fuera cuando no cabe todo.
+//! Los bloques con contenido. Aquí está lo que comparten: los niveles, las columnas y, en los dos que dan líneas con su
+//! turno, qué se queda fuera cuando no cabe todo. ALERTAS se reparte el sitio por su cuenta.
 
 pub mod alertas;
 pub mod nodos;
@@ -63,7 +63,7 @@ enum Turno {
     Rojo,
     DetalleRojo,
     Ambar,
-    /// El de una WAN. También está en ALERTAS: cede antes que el túnel.
+    /// El de una WAN. También cuenta en ALERTAS: cede antes que el túnel.
     IncidenteRojo,
     DetalleAmbar,
     SinDato,
