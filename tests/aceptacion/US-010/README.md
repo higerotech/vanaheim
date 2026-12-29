@@ -264,7 +264,7 @@ Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-
     el caso de midgard callado, que no tiene `up` (n19, n20, s12). No dice `no responde`, y lo que falta sigue siendo `—`. Se lee también sin color. Con Mimir
     caído, o sin saberse cómo está, no se marca (n19). Un host que no viene en el resumen, tampoco: conserva su línea con `—` (n12).
 
-Añadidas tras la revisión independiente del código. **Pendientes de que Jeremi las valide en CP-2.1:**
+Añadidas tras la revisión independiente del código. **Validadas por Jeremi en CP-2.1 el 2026-12-29:**
 
 19. **Con la cabecera en SIN DATOS manda la edad del resumen** (s19): de 0 a 60 s los bloques conservan sus colores; con más de 60, o sin edad, van
     atenuados. Pasa cuando cae Gjallarhorn y Mimir sigue. Cierra lo que la decisión 21 de T-020 dejó sin fijar.

@@ -22,7 +22,7 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ### Cambiado
 
-- Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28): once reglas y dieciocho decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
+- Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
   datos que faltaban, y `vanaheimd` los deja pasar.
 - ADR-0002 1.4.0, con las reglas de Vör, y ADR-0003 1.0.4: en la consola, Ctrl+C termina Vör y getty la relanza.
 - Plan 0.2.23, X1 y CP-2.1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
