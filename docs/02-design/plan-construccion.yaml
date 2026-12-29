@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.24
+version: 0.2.25
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -241,6 +241,13 @@ cambios:
     caído dice «no responde» y uno con datos de más de 5 min, su antigüedad, atenuado. (11) En 80x24 cabe todo si no hay fallos;
     si falta sitio, lo que falla se ve antes que lo sano. Ninguna cambia la cabecera.'
   carga: '2026-12-28: comentario en HIG-295; issue en In Progress con 5 puntos'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-021: pruebas validadas y dieciocho decisiones, las de tests/aceptacion/US-010/README.md, más tres del
+    resumen en US-011. Las que cambian lo que se ve: un respaldo que nunca salió bien va en ámbar (8); un nodo del que no llega
+    nada con Mimir en marcha va en rojo, como en la tablet, y es la única forma de saber que midgard calla (18); y un nodo con
+    datos viejos pierde los colores de nivel (14).'
+  carga: '2026-12-28: comentario en HIG-295'
 equipo: HIG
 convencion_epicas: hito
 escala:
