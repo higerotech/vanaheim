@@ -53,13 +53,14 @@ algunas esperan de verdad a que un resumen cumpla 60 s. La compilación necesita
 | f41 a f44 | Conexión rechazada, 3 s en total (también con goteo), respuesta cortada | Regla «Petición» |
 | f51 a f55 | JSON que no vale, 262144 bytes y uno más, respuesta sin fin, comprimida o muy anidada | Reglas «Petición» y «Fallo de red» |
 | p11 a p15 | Campos desconocidos y otras versiones, con su aviso | AC-113 |
+| p51 a p56 | Los campos de T-021: un Nornas que no los manda, ceros y null, el nombre de un respaldo, mal puestos a la vez, y null donde va un objeto o una lista | AC-102, AC-103, AC-113 |
 | p21 a p31 | Cada campo obligatorio del esquema, que falta o es de otro tipo; partes enteras; listas | AC-113, esquema v2 |
 | t11 a t17 | 300 y 301 caracteres, los 65 de control, los que no se ven o invierten el texto y sus vecinos, ANSI | Regla «Textos», DoD |
 | t21 a t24 | El token en textos, claves, cabeceras y errores; y en ninguna salida de ningún caso | AC-112, regla «Token», DoD |
 | t31 a t36 | Un emoji partido (sustituto UTF-16 sin pareja) sale como U+FFFD y el resumen se lee | AC-113 |
 | s01 a s04, p41 | Ejemplo de configuración, datos reales, dominio sin dependencias, cliente sin TLS; el propio oráculo | AGENTS.md, plan 0.2.12 |
 
-`ejemplos/` son copias de `deploy/nornas/tests/fixtures/resumen-v2-*.json` y del esquema de yggdrasil, del 2026-12-27. Lo
+`ejemplos/` son copias de `deploy/nornas/tests/fixtures/resumen-v2-*.json` y del esquema de yggdrasil, del 2026-12-28. Lo
 único que cambia es el nombre del proveedor de internet, que pasa a «Proveedor».
 
 ## Lo que decidió el evaluador
@@ -113,6 +114,16 @@ La revisión del 2026-12-27 encontró dos casos sin cubrir. **Jeremi los validó
 
 El evaluador añadió por su cuenta 65535 y 65536, `:-1`, `:+80` y `:80abc`; el emoji partido justo en el carácter 300; y que
 un escape mal escrito siga siendo ilegible.
+
+## Cambios de T-021 (HIG-295)
+
+El resumen v2 ganó `pia`, y `cpu_pct`, `memoria_pct`, `actualizacion` y los `respaldos` de cada host. El esquema los exige, pero un Nornas anterior no los
+manda. **Validadas por Jeremi en CP-2.1 el 2026-12-28:**
+
+1. **Que falten no deja nada incompleto** (`DE_T021`, en `apoyo_t010.py`; p14, p22, p23, p27, p30 y p51). En el resumen que sale pueden no estar o ser `null`.
+2. **De otro tipo, o a `null` donde el esquema pide un objeto o una lista,** la parte queda incompleta, como con cualquier otro campo. Lo mismo si dentro de
+   `pia` o de `actualizacion` falta uno de sus campos.
+3. **Los ejemplos y el esquema** se copiaron otra vez de yggdrasil, con los campos nuevos. Sin el código, por eso, falla casi todo lo que compara un resumen entero.
 
 ## Sin fijar, y sin prueba
 

@@ -37,7 +37,7 @@ A.caso("version-3-con-cambios", [A.r(dict(con_desconocidos(), version=3, host="a
 
 #: El resumen de la versión 1 no traía las partes que añadió la 2.
 SOLO_V2 = ("estado_global", "contadores", "incidentes", "avisos", "hallazgos", "frescura")
-_v1 = {k: v for k, v in A.ejemplo(version=1).items() if k not in SOLO_V2}
+_v1 = {k: v for k, v in A.anterior(A.ejemplo(version=1)).items() if k not in SOLO_V2}
 A.caso("version-1-real", [A.r(_v1)])
 
 _sin_version = A.ejemplo()
@@ -47,6 +47,7 @@ A.caso("version-texto", [A.r(A.ejemplo(version="2"))])
 
 # --------------------------------------------------------------------------------------------- partes incompletas
 
+# Desde T-021 el esquema tiene campos que un Nornas anterior no manda (A.DE_T021): si faltan, nada queda incompleto.
 CAMPOS = A.campos_rotos()
 for _i, _c in enumerate(CAMPOS):
     A.caso("campo-%d" % _i, [A.r(_c.enviado)])
@@ -118,7 +119,7 @@ class P20_Incompletas(A.CasoBinario):
                 hechos += 1
                 with self.subTest(campo=c.ruta, clase=c.clase):
                     estado = "SIN_DATOS" if c.ruta == "estado_global.estado" else "CRITICA"
-                    self.mismo_resumen(self.bueno("campo-%d" % i, estado), c.esperado, [c.parte])
+                    self.mismo_resumen(self.bueno("campo-%d" % i, estado), c.esperado, c.incompletas)
         self.assertGreater(hechos, 0, "la prueba no recorrió ningún campo")
 
     def test_p21_campos_de_wan_y_hogar(self):
@@ -139,12 +140,16 @@ class P20_Incompletas(A.CasoBinario):
     def test_p26_campos_de_estado_contadores_fuentes_y_frescura(self):
         self.campos_de(("estado_global", "contadores", "fuentes", "frescura"))
 
+    def test_p26b_campos_de_pia(self):
+        self.campos_de(("pia",))
+
     def test_p27_una_parte_entera_que_falta_o_es_de_otro_tipo(self):
         # Una lista ilegible no puede salir vacía: «sin alertas» y «no se sabe si hay alertas» no son lo mismo.
         for p in ENTERAS:
             for clase in ("falta", "tipo", "null"):
                 with self.subTest(parte=p, clase=clase):
-                    self.mismo_resumen(self.bueno("parte-%s-%s" % (clase, p), "CRITICA"), A.ejemplo(**{p: None}), [p])
+                    incompletas = [] if clase == "falta" and p in A.DE_T021[""] else [p]
+                    self.mismo_resumen(self.bueno("parte-%s-%s" % (clase, p), "CRITICA"), A.ejemplo(**{p: None}), incompletas)
 
     def test_p28_elementos_que_no_son_objetos(self):
         res = self.bueno("elementos-que-no-son-objetos", "CRITICA")
@@ -159,7 +164,8 @@ class P20_Incompletas(A.CasoBinario):
 
     def test_p30_un_objeto_vacio_no_es_un_fallo_pero_tampoco_normal(self):
         res = self.bueno("objeto-vacio", "SIN_DATOS")
-        self.assertLessEqual(set(A.PARTES) - {"version"}, set(res.json["incompletas"]), res.ver())
+        self.assertLessEqual(set(A.PARTES) - {"version", *A.DE_T021[""]}, set(res.json["incompletas"]), res.ver())
+        self.assertNotIn("pia", res.json["incompletas"], "la añadió T-021, y puede faltar.\n" + res.ver())
 
     def test_p31_las_listas_vacias_son_correctas(self):
         res = self.bueno("listas-vacias", "NORMAL")
@@ -177,9 +183,12 @@ class P40_ElPropioOraculo(unittest.TestCase):
         for r in ("wan[].wan", "host.discos[].salud", "hosts[].fs[].punto", "hosts[].servicios[].ok", "host.respaldo.hace_h",
                   "incidentes[].alertas[].nombre", "incidentes[].impactos[].desde", "incidentes[].entidad.id",
                   "avisos[].alerta.titulo", "hallazgos[].silencio.alerta.resumen", "hallazgos[].contador.disco",
-                  "frescura[].fuente"):
+                  "frescura[].fuente", "pia.equipos", "host.cpu_pct", "host.actualizacion", "host.actualizacion.hace_s", "hosts[].memoria_pct",
+                  "hosts[].respaldos", "hosts[].respaldos[].nombre", "hosts[].actualizacion.resultado"):
             self.assertIn(r, rutas)
         self.assertEqual(len(CAMPOS), 2 * len(rutas))
+        self.assertEqual(sorted(c.ruta for c in CAMPOS if not c.incompletas), sorted(
+            ("%s.%s" % (p.replace("hosts", "hosts[]"), k)) for p, ks in A.DE_T021.items() if p for k in ks))
 
 
 if __name__ == "__main__":
