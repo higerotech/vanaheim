@@ -53,7 +53,7 @@ espacio) queda libre.
 - **Antigüedad:** `hace N s` en la cabecera, hasta el minuto. Son los segundos desde el último mensaje que se pudo leer.
 - **Atenuado:** los nombres de las WAN y los títulos siguen en su bloque con otro estilo (color o atributo), y recuperan el suyo al volver los datos.
 - **Mensaje ilegible:** la palabra `ilegible` en cualquier sitio de la pantalla, hasta el siguiente que se entienda.
-- **Bloques vacíos:** `sin contenido` en `ALERTAS` y `SENSORES`, y en ningún otro. `NODOS Y SERVICIOS` lo tiene desde T-021.
+- **Bloques vacíos:** ninguno dice `sin contenido` desde T-022. `SENSORES` dice `sin sensores dados de alta`.
 - **Incidente:** su título, en la línea de su WAN o debajo, antes de la WAN siguiente. Con el mismo título, el texto del bloque no es el mismo
   para `critical` que para `warning`. Lo que no cabe se cuenta con `+N`.
 - **Pie:** las dos últimas filas como mucho. Lleva `q`, `Ctrl+C`, la versión y al menos 7 cifras del commit de Vör y, si es otra, la versión
@@ -93,7 +93,7 @@ quedan como estaban.
 | p15 | Varios incidentes en una WAN, uno de una WAN que no está en la lista, y los que no son de una WAN | Regla 5 |
 | p16 | Sin resumen, resumen omitido y partes a null: no son ilegibles y no queda nada del anterior | Regla 5, contrato |
 | p17 | Dos columnas desde 120×30 y apilados por debajo, en nueve tamaños | Regla 4 |
-| p18, p19 | Los bloques vacíos lo dicen; el pie, con versión, commit y las dos versiones | Reglas 5, 7 y 10, AC-007 |
+| p18, p19 | Ningún bloque está vacío, y SENSORES dice que no hay ninguno; el pie, con versión, commit y las dos versiones | Reglas 5, 7 y 10, AC-007 |
 | p20 | Primera pantalla en 2 s: con datos, sin socket, con la cola llena y con un servidor mudo | AC-106, regla 6 |
 | p21, p22 | Cada mensaje se ve en 1,5 s; en 10 s sin cambios salen menos de 2000 bytes, y ningún borrado de pantalla | Regla 6 |
 | p23 | Una lista de WAN que no cabe lo dice | Evaluador |
@@ -280,7 +280,7 @@ Añadidas tras la revisión independiente del código. **Validadas por Jeremi en
 
 ### Cambios en las pruebas de T-020
 
-- **p18:** decía que `NODOS Y SERVICIOS` está sin contenido. Ahora solo lo exige en `ALERTAS` y `SENSORES`, hasta T-022.
+- **p18:** decía que `NODOS Y SERVICIOS` está sin contenido. Ahora solo lo exige en `ALERTAS` y `SENSORES`, hasta T-022 (más abajo).
 - **m15:** exigía que los otros tres bloques no cambiaran con un título larguísimo. NODOS tiene ahora datos y puede ceder líneas, así que en él se comprueba que
   no aparece el título. En los otros dos sigue igual.
 
@@ -289,3 +289,114 @@ Añadidas tras la revisión independiente del código. **Validadas por Jeremi en
 - **Sin fijar:** el color del nombre de un nodo, si `host` a `null` marca a midgard, si un nodo que no responde enseña lo último que se supo, qué se recorta por debajo de 80×24, y cómo se escriben cifras imposibles.
 - **La tablet** tiene además un aviso los 15 minutos siguientes a un arranque. Las reglas no lo mencionan y no se comprueba.
 - **La consola de verdad,** con sus 16 colores y su tipo de letra: que los símbolos elegidos existan en ella se mira a mano (T-026).
+
+## T-022 (HIG-296): los bloques ALERTAS y SENSORES, y los datos viejos
+
+Qué dice Vör de cada incidente, aviso y silenciada, qué se queda cuando no cabe todo y cómo se ve un resumen viejo. Cubren **AC-104**, **AC-105** (solo «sin
+sensores, el bloque lo dice»), **AC-111** y las diez reglas de la X1 de T-022 (Jeremi, 2026-12-29), y repasan **AC-114** con los textos nuevos. Las escribió el
+evaluador antes de que existiera el código. **El implementador no las edita.**
+
+```sh
+python tests/aceptacion/US-010/ejecutar_t022.py -v
+```
+
+Las variables son las de T-020. Tarda alrededor de un minuto con `VANAHEIM_CACHE_CARGO`; la primera vez se suma la compilación.
+
+### Interfaz que se comprueba
+
+Solo lo que hace falta para leer la pantalla. Los símbolos, los colores exactos, las columnas, dónde va cada cosa dentro de una entrada y el reparto del espacio
+quedan libres.
+
+- **Una entrada** (incidente, aviso, silenciada o contador) empieza en la línea que empieza por a qué afecta, con una marca delante o sin ella, y llega hasta la
+  entrada siguiente, el rótulo o el `+N`. A qué afecta es su `id`. Con `host`, se leen los dos en la entrada; si el host va delante, el `id` va en esa misma línea.
+- **El color de una entrada** es uno solo en todas sus líneas, rojo o ámbar, o ninguno. Vale colorear una parte y dejar el resto sin color.
+- **El título** se lee en orden, con las palabras enteras. En medio puede ir la antigüedad, al final de la primera línea.
+- **Las antigüedades y lo que le queda a un silencio:** número y unidad (`s`, `min`, `h`, `d` o `días`), detrás del nombre y redondeadas como sea. Lo que
+  le queda a un silencio no lleva `hace` delante.
+- **`+N` de un incidente** va dentro de su entrada. **`+N` de lo que no cabe** abre la última línea del bloque y cuenta entradas, no líneas.
+- **El rótulo de las silenciadas y los contadores** es una línea con `silenciad…` u `observación`. Lo que va aparte está debajo.
+- **Un título cortado** lleva `…` o `...` detrás de la última palabra entera.
+- **Palabras fijas,** en mayúsculas o minúsculas: `sin incidentes` (en verde), `no se sabe`, `Gjallarhorn no responde`, `Mimir no responde` (en el título o dentro de RED
+  y de NODOS Y SERVICIOS, y no en ALERTAS), `sin sensores dados de alta` y `—` (solo para lo que falta).
+- **`hace N`** de un resumen viejo va en la línea del título de `RED`, `NODOS Y SERVICIOS` y `ALERTAS`. **Atenuado** es con otro estilo que con datos recientes
+  y sin ningún color de nivel.
+
+### Casos
+
+| Pruebas | Qué comprueban | Regla |
+|---|---|---|
+| a11 | Los dos incidentes del boceto, y una entrada de cada clase, en cuatro tamaños | 1, 2, 3 |
+| a12 | Diez entradas en tres órdenes de llegada, con horas de otras zonas que como texto se ordenarían mal: siempre se ve lo mismo | 2, AC-104 |
+| a13 | La gravedad se lee también sin color; una desconocida, vacía o ausente | 1 |
+| a14 | Una alerta, dos, cuatro y doce; los impactos no cuentan; la lista vacía o a null | 1 |
+| a15 | Solo avisos, uno de ellos `critical`: `sin incidentes` en verde y los avisos sin color | 2, 4 |
+| a16 | Una WAN, un equipo, un servicio con host y sin él, una colección, y el mismo servicio en dos equipos | 1 |
+| a17 | La entidad, el título o la alerta a null, ausentes o en blanco: no se pierde ese incidente ni los demás | 1 |
+| a18 | Silencios de días, horas y minutos; vencidos; sin final, con uno ilegible o sin el silencio; contadores y un origen desconocido. El comentario no sale | 3 |
+| a19, a19b | Diez resúmenes sin incidentes, en dos tamaños: Gjallarhorn responde, calla o no consta; Mimir caído; listas a null. Sin resumen, sin autorización y sin `vanaheimd` | 4 |
+| a20 | Los incidentes de una WAN están en los dos bloques; sus avisos y silenciadas, solo en ALERTAS | 6 |
+| a21 | Mimir caído, con datos y sin ellos, y sin saberse, en tres tamaños: ALERTAS no cambia | 8 |
+| a22 | Textos con órdenes, invisibles, de 300 caracteres y de doble ancho en cada campo, en tres tamaños | AC-114, 10 |
+| a23 | Con el `vanaheimd` del árbol, de Nornas a la pantalla | AC-104 |
+| h11 | Doce formas de escribir la misma hora, y fin de mes, de año y los febreros de 28 y 29 días | 5 |
+| h12 | Trece horas que no se pueden leer: `—`, y detrás de las que sí | 5 |
+| h13 | Incidentes que empiezan después de la hora del resumen | 5 |
+| h14 | El resumen sin su hora, y con horas imposibles | 5 |
+| h15 | Mensajes nuevos con un resumen de hace 0 s a 3 días: la antigüedad suma lo que ha pasado | 5 |
+| h16, h17 | El tiempo corre sin mensajes; y el reloj del Pi salta dos horas, tres días atrás y tres meses | 5 |
+| h18, h18b, h18c | El resumen de hace 0, 25, 59, 60, 61 y 75 s, 15 min, 1 h, 5 h y 3 días; sin saberse su edad; y uno que cumple los 60 s entre dos mensajes. Al volver, como antes | 7, AC-111 |
+| h19 | Más de 10 s sin mensajes, con el resumen reciente y con uno que ya tenía 40 s | 7, AC-111 |
+| h20 | Atenuado y sin sitio: `+N` cuenta lo mismo y va sin color | 7, 9 |
+| c11 | SENSORES lo dice en siete tamaños y con dos líneas en 80×24, vaya como vaya lo demás | 9, AC-105 |
+| c12 | Doce listas, de hasta 42 entradas y con lo más grave llegando el último, en siete tamaños: qué se queda, qué cuenta `+N`, su color, qué título se corta y que no sobren líneas | 9, 10 |
+| c13 | 80×24 con todo mal: las dos WAN, el túnel, los tres nodos y de 2 a 40 incidentes | 9 |
+| c14 | Un bloque a tope y los demás no, en los dos sentidos | 9 |
+| c15 | Títulos de 20 a 120 caracteres enteros en siete tamaños, y palabras más largas que una línea | 10 |
+| c16 | Un nombre o un host de 100 caracteres no tapa el título, el `+N` ni la antigüedad | 1 |
+| c17 | El color de `+N` en 80×24: rojo, ámbar y ninguno | 9 |
+| c18, c19 | Tras pasar por doce tamaños, la pantalla de uno nacido así; por debajo de 80×24, lo más grave sigue ahí | 9 |
+| e31 a e36 | Sin direcciones reales; los resúmenes cumplen el esquema; la lectura de ALERTAS acepta lo bueno y rechaza dieciséis defectos | AGENTS.md |
+
+### Decisiones de T-022
+
+Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-2.1 el 2026-12-29:**
+
+1. **Una gravedad que no se conoce, o que falta, va en ámbar** (a13), mezclada por antigüedad con los `warning`. Un incidente siempre cambia el estado global.
+2. **Una hora de inicio que no se puede leer** dice `—` y va la última de su gravedad (h12).
+3. **Un incidente que empieza después de la hora del resumen** acaba de empezar: 0 s, y es el más nuevo (h13).
+4. **Los avisos se ordenan solo por antigüedad** (a12), sin mirar su gravedad, y enseñan a qué afectan, el título y desde hace cuánto (a15).
+5. **Un servicio con host enseña los dos** (a16): el mismo servicio puede estar en dos equipos.
+6. **Los impactos no suman en `+N`** (a14): solo las alertas del incidente.
+7. **Un silencio vencido** que aún llega en el resumen no dice que le quede tiempo ni un número negativo (a18). Sin su final, `—`.
+8. **Un hallazgo de un origen desconocido** va con las silenciadas (a18): se ve, y no alarma.
+9. **Si no consta si Gjallarhorn respondió, o la lista de incidentes llega a null,** `no se sabe`, sin verde y sin afirmar que no responde (a19). Igual con
+   Mimir: `Mimir no responde` solo con `false` (a21).
+10. **Con avisos o silenciadas y ningún incidente,** se dice `sin incidentes` y se enseñan (a15, a18).
+11. **`hace N` del título es la edad de los datos** (h18, h19): la que dijo `vanaheimd` más lo que ha pasado, no el tiempo sin mensajes. A los 60 s justos aún no es viejo.
+12. **La edad sigue corriendo entre dos mensajes** (h18c): un resumen que llega con 53 s se atenúa a los 8 s, sin esperar a otro mensaje.
+13. **Un resumen del que no se sabe la edad** se atenúa y no dice cuánto (h18b).
+14. **Primero una línea para cada incidente y luego los títulos largos** (c12): un título se corta antes que esconder otro incidente, aunque el largo sea crítico y el
+    otro ámbar. En cambio, un título de incidente se ve entero antes que ningún aviso ni silenciada.
+15. **Si ALERTAS esconde algo, ningún bloque tiene líneas sin usar** (c12). Con dos columnas se le pide solo a SENSORES, que está en la misma.
+16. **Con los cuatro bloques fallando en 80×24** se ven las dos WAN, el túnel, los tres nodos, el incidente más grave y el `+N` de cada bloque (c13).
+    El detalle de una WAN cede antes que el túnel: ese incidente ya está en ALERTAS.
+17. **La regla 10 vale en ALERTAS.** RED sigue como en T-021.
+18. **Un título cortado termina en `…`, detrás de una palabra entera** (c12). Solo se parte una palabra que no cabe en una línea, y sin perder nada de ella (c15).
+19. **Un nombre larguísimo se recorta** antes que tapar el título, el `+N` o la antigüedad (c16).
+
+### Cambios en las pruebas de T-020 y T-021
+
+Chocaban con la X1 de T-022. Lo demás sigue igual:
+
+- **p18** (T-020): exigía `sin contenido` en ALERTAS y SENSORES. Ahora ningún bloque lo dice, ALERTAS enseña el incidente del ejemplo y SENSORES dice que no hay ninguno.
+- **m15** (T-020): exigía que ALERTAS no cambiara con el título de un incidente. Ahora lo enseña, así que se comprueba que se ve su principio en RED y en ALERTAS.
+  SENSORES sigue sin poder cambiar.
+- **s11 y s15** (T-021, `otros_bloques`): donde pedían `sin contenido` en los dos bloques, piden `sin incidentes` y `sin sensores dados de alta`.
+- **n19** (T-021): `no responde` sigue prohibido en NODOS para un nodo sin datos, pero ya no cuenta el de `Mimir no responde`, que lo pide la regla 8.
+
+### Sin fijar y sin prueba
+
+- **Sin fijar:** el orden entre silenciadas y contadores, el de dos incidentes de la misma hora, a qué bloque van las líneas que sobran, una fecha sin zona
+  horaria, qué se enseña si Gjallarhorn no responde y aun así llegan incidentes, y las palabras de un resumen sin edad.
+- **El tiempo real de silencio** se prueba hasta unos 14 s; las edades mayores las dice el mensaje.
+- **La consola de verdad,** con sus símbolos y sus 16 colores, se mira a mano (T-026).

@@ -181,11 +181,14 @@ class P_Pantalla(A.ConVor):
                 self.marcada(v, "wan2", TITULO, res)
                 self.assertNotIn(A.RESIDUO, v.texto, "queda sin pintar algo de antes del cambio de tamaño.\n%s" % v)
 
-    def test_p18_los_que_no_tienen_contenido_lo_dicen(self):
+    def test_p18_ningun_bloque_esta_vacio(self):
+        """Los cuatro tienen contenido desde T-022: el incidente está también en ALERTAS, y SENSORES dice que no hay ninguno."""
         for ident in (CONSOLA_80, POR_SSH):
             f = self.foto(self.caso(ident), "f")
-            for b in A.BLOQUES:  # NODOS Y SERVICIOS lo tiene desde T-021
-                self.assertEqual(A.SIN_CONTENIDO in f.bloque(b).lower(), b in ("ALERTAS", "SENSORES"), "«%s» en el bloque %s.\n%s" % (A.SIN_CONTENIDO, b, f))
+            for b in A.BLOQUES:
+                self.assertNotIn(A.SIN_CONTENIDO, f.bloque(b).lower(), "«%s» en el bloque %s.\n%s" % (A.SIN_CONTENIDO, b, f))
+            self.assertIn(TITULO, f.bloque("ALERTAS"), "%s" % f)
+            self.assertIn(A.SIN_SENSORES, f.bloque("SENSORES").lower(), "%s" % f)
 
     def test_p19_el_pie(self):
         """Reglas 7 y 10: versión y commit, las dos versiones si no coinciden, y solo las teclas que funcionan."""

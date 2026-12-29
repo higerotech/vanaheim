@@ -219,19 +219,20 @@ class M_Mensajes(A.ConVor):
         """Larguísimos, con acentos, de doble ancho o vacíos: se cortan donde toca y no descolocan nada."""
         for ident in (DIFICILES, DIFICILES_81):
             res = self.caso(ident)
-            # NODOS Y SERVICIOS lleva datos desde T-021 y puede ceder sitio a un título de varias líneas: se mira aparte.
-            derecha = lambda f: [f.bloque(b) for b in A.BLOQUES[2:]]  # noqa: E731
-            normal = derecha(self.foto(res, "f%d" % (len(TITULOS) - 1)))
+            # NODOS Y SERVICIOS lleva datos desde T-021 y puede ceder sitio a un título de varias líneas, y ALERTAS enseña ese título desde
+            # T-022: se miran aparte.
+            normal = self.foto(res, "f%d" % (len(TITULOS) - 1)).bloque("SENSORES")
             for i, t in enumerate(TITULOS):
                 with self.subTest("%s, %d" % (ident, i)):
                     f = self.foto(res, "f%d" % i)
                     self.dice(f, "DEGRADADA", res)
-                    self.assertEqual(derecha(f), normal, "se sale de su bloque.\n%s" % f)
+                    self.assertEqual(f.bloque("SENSORES"), normal, "se sale de su bloque.\n%s" % f)
                     visto = f.bloque("RED")
                     self.assertIn("wan2", visto, "%s" % f)
                     if t.strip():
                         self.assertNotIn(A.plano(t)[:6], f.bloque("NODOS Y SERVICIOS"), "se sale de su bloque.\n%s" % f)
-                        self.assertIn(A.plano(t)[:6], visto, "no se ve el principio del título.\n%s" % f)
+                        for x in (visto, f.bloque("ALERTAS")):
+                            self.assertIn(A.plano(t)[:6], x, "no se ve el principio del título.\n%s" % f)
 
     def test_m19_un_titulo_que_cabe_se_ve_entero(self):
         """Solo se corta lo que no cabe."""
