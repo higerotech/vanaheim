@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.27
+version: 0.2.28
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -276,6 +276,13 @@ cambios:
     que se ve: un incidente de gravedad desconocida va en ámbar; si no consta que Gjallarhorn respondiera, «no se sabe», sin verde;
     un título largo se corta antes que esconder otro incidente; y en RED el detalle de una WAN cede antes que el túnel, porque
     ese incidente ya está en ALERTAS. Se ajustan cuatro comprobaciones de T-020 y T-021 que daban por vacíos los dos bloques.'
+  carga: '2026-12-29: comentario en HIG-296'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi Alcalá
+  cambio: 'Dos huecos de T-022 que salieron en su revisión, con 8 pruebas y las decisiones 20 a 27 validadas (CP-2.1). ALERTAS dice
+    «puede haber más incidentes» si vanaheimd marcó esa lista como incompleta y queda alguno; desde 80x24 se ve siempre, aunque mande un
+    incidente al +N. Y la cabecera pasa a SIN DATOS a la vez que se atenúan los bloques, cuando el resumen tiene más de 60 s o no se
+    sabe su edad.'
   carga: '2026-12-29: comentario en HIG-296'
 equipo: HIG
 convencion_epicas: hito
