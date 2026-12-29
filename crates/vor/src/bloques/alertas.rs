@@ -1,0 +1,364 @@
+//! El bloque ALERTAS: los incidentes, los avisos y, aparte, las silenciadas y lo que está en observación (reglas 1 a 5, 9 y
+//! 10 de T-022). Aquí el alto se reparte por entradas y no por líneas: un título largo cede antes que esconder un incidente.
+
+use ratatui::style::{Color, Stylize};
+use ratatui::text::{Line, Span};
+
+use super::{Celda, Nivel, RAYA, ajustar, antiguedad, nombre, recortar};
+use crate::estado::{Entidad, Hallazgo, Incidente, Resumen, Texto};
+use crate::fecha;
+
+/// Más ancho, un nombre se corta. En columnas estrechas, un tercio.
+const NOMBRE: usize = 16;
+/// Las horas imposibles no se quedan con el sitio del título.
+const CUANDO: usize = 13;
+
+/// Lo que hay que enseñar y en qué orden, sin saber aún cuánto cabe.
+pub struct Alertas {
+    /// Lo que se dice si no hay ningún incidente.
+    sin_incidentes: Option<Line<'static>>,
+    incidentes: Vec<Entrada>,
+    avisos: Vec<Entrada>,
+    aparte: Vec<Entrada>,
+    ancho: usize,
+    /// Lo que ocupan las columnas del nombre y de la antigüedad.
+    nombre: usize,
+    cuando: usize,
+}
+
+struct Entrada {
+    marca: Span<'static>,
+    nombre: String,
+    titulo: Vec<String>,
+    /// `+N`: las alertas que hay además de la del título.
+    mas: Option<String>,
+    equipo: Option<String>,
+    cuando: String,
+}
+
+impl Alertas {
+    /// `ahora`: la hora del resumen más lo que ha pasado desde entonces.
+    pub fn new(resumen: &Resumen, incompletos: bool, ahora: Option<f64>, ancho: usize) -> Self {
+        let mut incidentes: Vec<_> = resumen.incidentes.iter().flatten().collect();
+        let desde = |t: Option<&Texto>| t.and_then(|t| fecha::segundos(&t.0));
+        // De la que no se sabe la hora, la última de su gravedad.
+        let antes = |t: Option<&Texto>| desde(t).unwrap_or(f64::INFINITY);
+        incidentes.sort_by(|a, b| {
+            let clave = |i: &Incidente| (gravedad(i.severidad.as_ref()), antes(i.desde.as_ref()));
+            let (a, b) = (clave(a), clave(b));
+            a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+        });
+        let mut avisos: Vec<_> = resumen.avisos.iter().flatten().collect();
+        avisos.sort_by(|a, b| antes(a.desde()).total_cmp(&antes(b.desde())));
+
+        let largo = NOMBRE.min(ancho / 3);
+        let hace = |t: Option<&Texto>| {
+            let segundos = ahora.zip(desde(t)).map(|(ahora, desde)| ahora - desde);
+            super::hace(segundos)
+        };
+        let sin_incidentes = incidentes
+            .is_empty()
+            .then(|| sin_incidentes(resumen, incompletos));
+        let incidentes: Vec<_> = incidentes
+            .into_iter()
+            .map(|i| Entrada {
+                mas: match i.alertas.as_ref().map_or(0, Vec::len) {
+                    0 | 1 => None,
+                    n => Some(format!("(+{})", n - 1)),
+                },
+                cuando: hace(i.desde.as_ref()),
+                ..Entrada::new(
+                    gravedad(i.severidad.as_ref()).marca(),
+                    i.entidad.as_ref(),
+                    i.titulo.as_ref(),
+                    largo,
+                )
+            })
+            .collect();
+        let avisos: Vec<_> = avisos
+            .into_iter()
+            .map(|a| Entrada {
+                cuando: hace(a.desde()),
+                ..Entrada::new("• ".into(), a.entidad.as_ref(), a.titulo(), largo)
+            })
+            .collect();
+        let aparte: Vec<_> = resumen
+            .hallazgos
+            .iter()
+            .flatten()
+            .map(|h| Entrada {
+                cuando: queda(h, ahora),
+                ..Entrada::new("  ".into(), h.entidad.as_ref(), h.titulo.as_ref(), largo)
+            })
+            .collect();
+
+        let todas = || incidentes.iter().chain(&avisos).chain(&aparte);
+        let maximo = |de: fn(&Entrada) -> &str| todas().map(|e| Span::raw(de(e)).width()).max();
+        let nombre = maximo(|e| &e.nombre).unwrap_or(0);
+        let cuando = maximo(|e| &e.cuando).unwrap_or(0).min(CUANDO);
+        Self {
+            sin_incidentes,
+            incidentes,
+            avisos,
+            aparte,
+            ancho,
+            nombre,
+            cuando,
+        }
+    }
+
+    /// Las líneas que harían falta para enseñarlo todo entero.
+    pub fn pide(&self) -> usize {
+        let entradas = self
+            .incidentes
+            .iter()
+            .chain(&self.avisos)
+            .chain(&self.aparte);
+        let altos: usize = entradas.map(|e| self.alto(e)).sum();
+        self.fijas() + usize::from(!self.aparte.is_empty()) + altos
+    }
+
+    /// Las líneas que caben. Primero una por incidente; después sus títulos enteros; y solo entonces lo que no es un incidente.
+    pub fn lineas(&self, alto: usize) -> Vec<Line<'static>> {
+        let altos: Vec<_> = self.incidentes.iter().map(|i| self.alto(i)).collect();
+        let rotulo = usize::from(!self.aparte.is_empty());
+        let demas = self.avisos.len() + self.aparte.len();
+        let minimo = self.fijas()
+            + if demas == 0 {
+                altos.len()
+            } else {
+                altos.iter().sum()
+            }
+            + demas
+            + rotulo;
+        // Si no se va a ver todo, la última línea dice cuánto falta.
+        let falta = minimo > alto;
+        let mut libres = alto.saturating_sub(usize::from(falta));
+
+        let mut lineas = Vec::new();
+        if let Some(linea) = &self.sin_incidentes
+            && libres > 0
+        {
+            lineas.push(linea.clone());
+            libres -= 1;
+        }
+        let mut incidentes = vec![1; libres.min(altos.len())];
+        libres -= incidentes.len();
+        let caben = incidentes.len() == altos.len();
+        let enteros = estirar(&mut incidentes, &altos, &mut libres) && caben;
+        let (mut avisos, mut aparte) = (Vec::new(), Vec::new());
+        if enteros {
+            avisos = vec![1; libres.min(self.avisos.len())];
+            libres -= avisos.len();
+            // El rótulo no va solo.
+            if rotulo == 1 && avisos.len() == self.avisos.len() && libres > 1 {
+                aparte = vec![1; (libres - 1).min(self.aparte.len())];
+                libres -= 1 + aparte.len();
+            }
+            for (altos, entradas) in [(&mut avisos, &self.avisos), (&mut aparte, &self.aparte)] {
+                let enteras: Vec<_> = entradas.iter().map(|e| self.alto(e)).collect();
+                estirar(altos, &enteras, &mut libres);
+            }
+        }
+
+        let vistas = incidentes.len() + avisos.len() + aparte.len();
+        let con_rotulo = !aparte.is_empty();
+        let pintar = |lineas: &mut Vec<_>, entradas: &[Entrada], altos: Vec<usize>| {
+            for (entrada, alto) in entradas.iter().zip(altos) {
+                lineas.extend(self.pintar(entrada, alto));
+            }
+        };
+        let peor = self.incidentes.get(incidentes.len()).map(|i| i.marca.style);
+        pintar(&mut lineas, &self.incidentes, incidentes);
+        pintar(&mut lineas, &self.avisos, avisos);
+        if con_rotulo {
+            lineas.push("  Silenciadas y en observación".fg(super::APAGADO).into());
+        }
+        pintar(&mut lineas, &self.aparte, aparte);
+        let fuera = self.incidentes.len() + demas - vistas;
+        if fuera > 0 && alto > 0 {
+            // Van de lo más grave a lo menos: el primero que no cabe es lo peor que se esconde.
+            let resto = Span::styled(format!("+{fuera} más"), peor.unwrap_or_default());
+            lineas.push(resto.bold().into());
+        }
+        lineas
+    }
+
+    fn fijas(&self) -> usize {
+        usize::from(self.sin_incidentes.is_some())
+    }
+
+    /// Lo que queda para el título: en la primera línea, que lleva también la antigüedad, y en las demás.
+    fn huecos(&self) -> (usize, usize) {
+        let ancho = self.ancho.saturating_sub(2 + self.nombre + 1).max(1);
+        (ancho.saturating_sub(self.cuando + 1).max(1), ancho)
+    }
+
+    fn alto(&self, entrada: &Entrada) -> usize {
+        partir(&entrada.piezas(entrada.titulo.len(), true), self.huecos()).len()
+    }
+
+    fn pintar(&self, entrada: &Entrada, alto: usize) -> Vec<Line<'static>> {
+        let huecos = self.huecos();
+        let mut textos = entrada.en(alto, huecos).into_iter();
+        let primera = Celda(huecos.0, false, textos.next().unwrap_or_default().into());
+        let cuando = recortar(&entrada.cuando, self.cuando);
+        let mut lineas = vec![Line::from(vec![
+            entrada.marca.clone(),
+            ajustar(Celda(self.nombre, false, entrada.nombre.clone().bold())),
+            " ".into(),
+            ajustar(primera),
+            " ".into(),
+            ajustar(Celda(self.cuando, true, cuando.into())),
+        ])];
+        let sangria = " ".repeat(2 + self.nombre + 1);
+        lineas.extend(textos.map(|t| Line::from(format!("{sangria}{t}"))));
+        lineas
+    }
+}
+
+impl Entrada {
+    fn new(
+        marca: Span<'static>,
+        entidad: Option<&Entidad>,
+        titulo: Option<&Texto>,
+        largo: usize,
+    ) -> Self {
+        let titulo = match titulo.map_or("", |t| t.0.trim()) {
+            "" => "sin título",
+            titulo => titulo,
+        };
+        let equipo = entidad.and_then(|e| e.host.as_ref());
+        let equipo = equipo.filter(|h| !h.0.trim().is_empty());
+        Self {
+            marca,
+            nombre: nombre(entidad.and_then(|e| e.id.as_ref()), largo),
+            titulo: titulo.split_whitespace().map(str::to_owned).collect(),
+            mas: None,
+            equipo: equipo.map(|h| format!("en {}", nombre(Some(h), largo))),
+            cuando: String::new(),
+        }
+    }
+
+    /// Las primeras palabras del título y lo que va detrás de él.
+    fn piezas(&self, palabras: usize, con_equipo: bool) -> Vec<String> {
+        let mut piezas = self.titulo[..palabras].to_vec();
+        if palabras < self.titulo.len() {
+            match piezas.last_mut() {
+                Some(ultima) => ultima.push('…'),
+                None => piezas.push("…".to_owned()),
+            }
+        }
+        piezas.extend(self.mas.clone());
+        piezas.extend(self.equipo.clone().filter(|_| con_equipo));
+        piezas
+    }
+
+    /// El texto en esas líneas como mucho. Lo que cede es el final del título, por palabras; si no cabe ni una, el equipo.
+    fn en(&self, alto: usize, huecos: (usize, usize)) -> Vec<String> {
+        for con_equipo in [true, false] {
+            for palabras in (1..=self.titulo.len()).rev() {
+                let lineas = partir(&self.piezas(palabras, con_equipo), huecos);
+                if lineas.len() <= alto {
+                    return lineas;
+                }
+            }
+        }
+        // Una sola palabra más larga que su sitio.
+        let mas = self
+            .mas
+            .as_deref()
+            .map_or_else(String::new, |m| format!(" {m}"));
+        let sitio = huecos.0.saturating_sub(Span::raw(&mas).width());
+        vec![recortar(&self.titulo.join(" "), sitio) + &mas]
+    }
+}
+
+/// Da a cada entrada, por orden, las líneas que le faltan. Dice si todas tienen las suyas.
+fn estirar(altos: &mut [usize], enteros: &[usize], libres: &mut usize) -> bool {
+    let mut todas = true;
+    for (alto, entero) in altos.iter_mut().zip(enteros) {
+        let extra = (entero - *alto).min(*libres);
+        *alto += extra;
+        *libres -= extra;
+        todas &= alto == entero;
+    }
+    todas
+}
+
+/// Las piezas en líneas, sin partir ninguna salvo que no quepa en una entera.
+fn partir(piezas: &[String], (primera, demas): (usize, usize)) -> Vec<String> {
+    let mut lineas = vec![String::new()];
+    let mut ocupado = 0;
+    for pieza in piezas {
+        let largo = Span::raw(pieza).width();
+        let hueco = |lineas: &Vec<String>| if lineas.len() == 1 { primera } else { demas };
+        let union = usize::from(ocupado > 0);
+        if ocupado + union + largo <= hueco(&lineas) {
+            if union == 1 {
+                push(&mut lineas, ' ');
+            }
+            ocupado += union + largo;
+            pieza.chars().for_each(|c| push(&mut lineas, c));
+            continue;
+        }
+        if ocupado > 0 || largo <= demas {
+            lineas.push(String::new());
+            ocupado = 0;
+        }
+        for c in pieza.chars() {
+            let ancho = Span::raw(c.to_string()).width();
+            if ocupado > 0 && ocupado + ancho > hueco(&lineas) {
+                lineas.push(String::new());
+                ocupado = 0;
+            }
+            push(&mut lineas, c);
+            ocupado += ancho;
+        }
+    }
+    lineas
+}
+
+fn push(lineas: &mut [String], c: char) {
+    if let Some(linea) = lineas.last_mut() {
+        linea.push(c);
+    }
+}
+
+/// Un incidente siempre cambia el estado global: si no se sabe cuánto, es un aviso.
+fn gravedad(severidad: Option<&Texto>) -> Nivel {
+    match severidad.map(|s| s.0.as_str()) {
+        Some("critical") => Nivel::Rojo,
+        _ => Nivel::Ambar,
+    }
+}
+
+/// Regla 4: que la lista llegue vacía no es que no los haya.
+fn sin_incidentes(resumen: &Resumen, incompletos: bool) -> Line<'static> {
+    let responde = resumen.fuentes.as_ref().and_then(|f| f.gjallarhorn);
+    match responde {
+        Some(false) => "? no se sabe: Gjallarhorn no responde".into(),
+        Some(true) if resumen.incidentes.is_some() && !incompletos => {
+            "• sin incidentes".fg(Color::Green).into()
+        }
+        _ => "? no se sabe si hay incidentes".into(),
+    }
+}
+
+/// Lo que le queda a un silencio. Un contador no tiene hora: no se sabe desde cuándo.
+fn queda(hallazgo: &Hallazgo, ahora: Option<f64>) -> String {
+    if hallazgo.origen.as_ref().is_some_and(|o| o.0 == "contador") {
+        return String::new();
+    }
+    let hasta = hallazgo.silencio.as_ref().and_then(|s| s.hasta.as_ref());
+    let hasta = hasta.and_then(|h| fecha::segundos(&h.0));
+    match hasta.zip(ahora).map(|(hasta, ahora)| hasta - ahora) {
+        None => RAYA.to_owned(),
+        Some(s) if s < 1.0 => "vencido".to_owned(),
+        Some(s) => {
+            let cuanto = antiguedad(s as u64);
+            let plural = if cuanto.starts_with("1 ") { "" } else { "n" };
+            format!("queda{plural} {cuanto}")
+        }
+    }
+}

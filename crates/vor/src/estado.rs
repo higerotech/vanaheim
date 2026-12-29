@@ -2,7 +2,7 @@
 //! sesión abierta aguante una actualización de `vanaheimd`; los que faltan en el resumen llegan como null.
 
 use dominio::estado::EstadoGlobal;
-use serde::de::{Deserialize, Deserializer, Error};
+use serde::de::{Deserialize, Deserializer, Error, IgnoredAny};
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Mensaje {
@@ -19,6 +19,8 @@ pub struct Hlidskjalf {
     /// Segundos desde el último resumen bueno.
     pub edad_s: Option<f64>,
     pub resumen: Option<Resumen>,
+    /// Las partes del resumen que faltan o llegaron mal.
+    pub incompletas: Option<Vec<Texto>>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -31,9 +33,13 @@ pub struct Cabecera {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Resumen {
+    /// Su hora, en segundos desde 1970.
+    pub generado: Option<f64>,
     pub fuentes: Option<Fuentes>,
     pub wan: Option<Vec<Wan>>,
     pub incidentes: Option<Vec<Incidente>>,
+    pub avisos: Option<Vec<Aviso>>,
+    pub hallazgos: Option<Vec<Hallazgo>>,
     pub pia: Option<Pia>,
     /// midgard.
     pub host: Option<Host>,
@@ -45,6 +51,7 @@ pub struct Resumen {
 #[derive(Debug, serde::Deserialize)]
 pub struct Fuentes {
     pub mimir: Option<bool>,
+    pub gjallarhorn: Option<bool>,
 }
 
 /// En los números, 1 es que sí y 0 que no.
@@ -116,15 +123,58 @@ pub struct Actualizacion {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Incidente {
-    entidad: Option<Entidad>,
+    pub entidad: Option<Entidad>,
     pub severidad: Option<Texto>,
     pub titulo: Option<Texto>,
+    pub desde: Option<Texto>,
+    /// Solo importa cuántas son.
+    pub alertas: Option<Vec<IgnoredAny>>,
+}
+
+/// A qué afecta algo.
+#[derive(Debug, serde::Deserialize)]
+pub struct Entidad {
+    tipo: Option<Texto>,
+    pub id: Option<Texto>,
+    /// El equipo de un servicio, si se sabe.
+    pub host: Option<Texto>,
+}
+
+/// No cambia el estado global: una alerta informativa o un recordatorio.
+#[derive(Debug, serde::Deserialize)]
+pub struct Aviso {
+    pub entidad: Option<Entidad>,
+    pub alerta: Option<Alerta>,
+}
+
+impl Aviso {
+    pub fn titulo(&self) -> Option<&Texto> {
+        self.alerta.as_ref()?.titulo.as_ref()
+    }
+
+    pub fn desde(&self) -> Option<&Texto> {
+        self.alerta.as_ref()?.desde.as_ref()
+    }
 }
 
 #[derive(Debug, serde::Deserialize)]
-struct Entidad {
-    tipo: Option<Texto>,
-    id: Option<Texto>,
+pub struct Alerta {
+    pub titulo: Option<Texto>,
+    pub desde: Option<Texto>,
+}
+
+/// Una alerta silenciada o un contador de disco estable, según su origen.
+#[derive(Debug, serde::Deserialize)]
+pub struct Hallazgo {
+    pub origen: Option<Texto>,
+    pub entidad: Option<Entidad>,
+    pub titulo: Option<Texto>,
+    pub silencio: Option<Silencio>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Silencio {
+    pub hasta: Option<Texto>,
 }
 
 impl Incidente {

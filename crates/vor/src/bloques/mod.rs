@@ -1,6 +1,7 @@
 //! Los bloques con contenido. Cada uno da sus líneas con su turno; aquí está lo que comparten: los niveles, las columnas y
 //! qué se queda fuera cuando no cabe todo.
 
+pub mod alertas;
 pub mod nodos;
 pub mod red;
 
@@ -62,6 +63,8 @@ enum Turno {
     Rojo,
     DetalleRojo,
     Ambar,
+    /// El de una WAN. También está en ALERTAS: cede antes que el túnel.
+    IncidenteRojo,
     DetalleAmbar,
     SinDato,
     /// Muchos servicios caídos en un nodo no esconden a otro nodo que falla.
@@ -92,10 +95,15 @@ impl Fila {
 
     /// Lo mismo, sin colores: ya no es actual.
     pub fn apagada(mut self) -> Self {
-        for trozo in &mut self.linea.spans {
-            trozo.style = Style::new().fg(APAGADO);
-        }
+        apagar(&mut self.linea);
         self
+    }
+}
+
+/// Quita los colores: ya no es actual.
+pub fn apagar(linea: &mut Line) {
+    for trozo in &mut linea.spans {
+        trozo.style = Style::new().fg(APAGADO);
     }
 }
 

@@ -47,7 +47,7 @@ pub fn filas(resumen: &Resumen, ancho: usize) -> Vec<Fila> {
         let nivel = wan.map_or(Nivel::NoSeSabe, nivel);
         // Una WAN sana con un incidente se queda antes que él.
         let turno = match suyos.first() {
-            Some((Turno::DetalleRojo, _)) => Turno::Rojo,
+            Some((Turno::IncidenteRojo, _)) => Turno::Rojo,
             Some(_) => nivel.turno().min(Turno::Ambar),
             None if wan.is_some_and(lenta) => nivel.turno().min(Turno::Ambar),
             None => nivel.turno(),
@@ -57,10 +57,11 @@ pub fn filas(resumen: &Resumen, ancho: usize) -> Vec<Fila> {
         filas.push(Fila::new(turno, linea));
         filas.extend(suyos.into_iter().map(|(turno, l)| Fila::new(turno, l)));
     }
-    filas.push(pia(
-        resumen.pia.as_ref().unwrap_or(&Pia::default()),
-        columna,
-    ));
+    let mut tunel = pia(resumen.pia.as_ref().unwrap_or(&Pia::default()), columna);
+    if incidentes(resumen).any(|i| i.wan().is_some()) {
+        tunel.turno = tunel.turno.min(Turno::Ambar);
+    }
+    filas.push(tunel);
     filas
 }
 
@@ -227,7 +228,7 @@ fn nombres(resumen: &Resumen) -> Vec<&str> {
 /// La línea de un incidente y su turno. Una gravedad que no se conoce se enseña tal cual.
 fn gravedad(incidente: &Incidente) -> (Turno, Line<'static>) {
     let (turno, color, palabra) = match incidente.severidad.as_ref().map(|s| s.0.as_str()) {
-        Some("critical") => (Turno::DetalleRojo, Color::Red, "crítico"),
+        Some("critical") => (Turno::IncidenteRojo, Color::Red, "crítico"),
         Some("warning") => (Turno::DetalleAmbar, Color::Yellow, "aviso"),
         Some(otra) => (Turno::DetalleAmbar, Color::Yellow, otra),
         None => (Turno::DetalleAmbar, Color::Yellow, "incidente"),

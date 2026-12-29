@@ -12,7 +12,7 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 - **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
   versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
-  deja la terminal como estaba. ALERTAS y SENSORES siguen vacíos hasta T-022. Usa `ratatui` 0.30.2 y `nix` 0.32,
+  deja la terminal como estaba. SENSORES dice que no hay ninguno dado de alta, hasta T-065. Usa `ratatui` 0.30.2 y `nix` 0.32,
   y `vor` entra en el paquete del Pi.
 
 - **Vör, la red y los nodos** (T-021, HIG-295): cada WAN con su ruta, pérdida, latencia, velocidades y mínimo; el túnel PIA; y
@@ -20,9 +20,13 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
   actualización. Lo que falla lleva marca y color, y si falta sitio se ve antes que lo sano. Necesita la versión de yggdrasil que
   añade esos datos al resumen; con una anterior, lo que falta sale como «—».
 
+- **Vör, las alertas** (T-022, HIG-296): los incidentes por gravedad y antigüedad, con a qué afectan, cuántas alertas agrupan y
+  desde hace cuánto; detrás los avisos y, aparte, las silenciadas y los discos en observación. Dice «sin incidentes» en verde
+  solo si Gjallarhorn respondió. Con datos viejos, los bloques se atenúan y su título dice de hace cuánto son.
+
 ### Cambiado
 
-- Plan 0.2.26, X1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
+- Plan 0.2.27, X1 y CP-2.1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
   T-065, que sube a 3 puntos.
 - Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
   datos que faltaban, y `vanaheimd` los deja pasar.
