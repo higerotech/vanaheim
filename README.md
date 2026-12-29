@@ -8,7 +8,7 @@ cosecha. Aquí entra lo que se mide del mundo físico: agua, clima, puertas, con
 
 | Pieza | Qué hace | Estado |
 |---|---|---|
-| **Vör** | Terminal tipo Glances con el estado de la casa: internet y red, nodos y servicios, alertas y sensores. Muestra datos por ssh y en la consola física, y permite acciones con PIN | Gate 1 aprobado (0.2.0) |
+| **Vör** | Terminal tipo Glances con el estado de la casa: internet y red, nodos y servicios, alertas y sensores. Muestra datos por ssh y en la consola física, y permitirá acciones con PIN | Solo lectura desde la 0.2.2; faltan los sensores y las acciones |
 | **Urd** | Monitor del tanque de agua: Arduino Mega 2560 con HC-SR04 y DHT11 | Gate 0 cerrado (v0.1.0 en su repo), Gate 1 en curso |
 | **Energía** | Encendido, apagado forzado y reset de los hosts de la casa por GPIO, con optoacopladores | Gate 1 aprobado (0.2.0) |
 | **Radio** | Sensores de 433 MHz (clima, puertas, PIR) y evaluación de RF (inventario, barrido de espectro, ADS-B) con un SDR RTL2832 | Épica; requisitos en un incremento 0.1.x |
@@ -29,7 +29,7 @@ La documentación de cada fase está en `docs/`.
 `urd/` conserva el repo de Urd tal como estaba, con su historia. Sus documentos se irán integrando en las fases
 de Vanaheim.
 
-**Versión publicada:** `0.2.1` (2026-12-28), con `vanaheimd` y `vanaheim-instalar` para el Pi. El Gate 2 está en curso.
+**Versión publicada:** `0.2.2` (2026-12-29), con `vanaheimd`, Vör y `vanaheim-instalar` para el Pi. El Gate 2 está en curso.
 Cómo verificar una release: `docs/05-deployment/release.md`. Requisitos en `docs/01-requirements/`, que se derivan de
 `vanaheim.yaml` con `python tools/prd.py`; diseño, ADR y contratos en `docs/02-design/`.
 

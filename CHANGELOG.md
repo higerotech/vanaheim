@@ -8,6 +8,11 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+Primera versión con Vör, la pantalla del Pi, de solo lectura. `vanaheimd` le pasa los datos nuevos del resumen: CPU, RAM,
+túnel PIA, respaldos y actualizaciones. Es otra versión intermedia del Gate 2, que sigue abierto y cortará la 0.3.0.
+
 ### Añadido
 
 - **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
@@ -193,7 +198,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0
