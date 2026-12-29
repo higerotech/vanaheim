@@ -16,6 +16,8 @@ pub struct Mensaje {
 #[derive(Debug, serde::Deserialize)]
 pub struct Hlidskjalf {
     pub cabecera: Cabecera,
+    /// Segundos desde el último resumen bueno.
+    pub edad_s: Option<f64>,
     pub resumen: Option<Resumen>,
 }
 

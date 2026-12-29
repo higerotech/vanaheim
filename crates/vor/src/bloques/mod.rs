@@ -14,7 +14,7 @@ pub const APAGADO: Color = Color::DarkGray;
 /// Lo que falta: nunca un 0, ni verde (regla 10 de T-021).
 const RAYA: &str = "—";
 /// Con menos líneas, los títulos de las columnas ceden su sitio a los datos.
-const ALTO_CON_TITULOS: usize = 4;
+const ALTO_CON_TITULOS: usize = 7;
 
 /// Cómo está algo, de peor a mejor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -99,7 +99,8 @@ impl Fila {
     }
 }
 
-/// Las líneas que caben, en su orden. Si sobran, se quedan las de los primeros turnos y la última dice cuántas faltan.
+/// Las líneas que caben, en su orden. Si sobran, se quedan las de los primeros turnos y la última dice cuántas faltan, con el
+/// color de la peor.
 pub fn que_quepan(filas: Vec<Fila>, alto: usize) -> Vec<Line<'static>> {
     let caben = if filas.len() <= alto {
         filas.len()
@@ -109,14 +110,22 @@ pub fn que_quepan(filas: Vec<Fila>, alto: usize) -> Vec<Line<'static>> {
     let fuera = filas.len() - caben;
     let mut orden: Vec<usize> = (0..filas.len()).collect();
     orden.sort_by_key(|i| match filas[*i].turno {
-        Turno::Titulos if alto < ALTO_CON_TITULOS => Turno::DetalleSano,
+        Turno::Titulos if alto < ALTO_CON_TITULOS => Turno::SinDato,
         turno => turno,
     });
-    orden.truncate(caben);
+    let escondidas = orden.split_off(caben);
+    let esconde = |color| {
+        let mut trozos = escondidas.iter().flat_map(|i| &filas[*i].linea.spans);
+        trozos.any(|t| t.style.fg == Some(color))
+    };
+    let color = [Color::Red, Color::Yellow]
+        .into_iter()
+        .find(|c| esconde(*c));
     orden.sort_unstable();
     let mut lineas: Vec<_> = orden.into_iter().map(|i| filas[i].linea.clone()).collect();
     if fuera > 0 && alto > 0 {
-        lineas.push(Line::from(format!("+{fuera} líneas más")).bold());
+        let resto = Span::from(format!("+{fuera} líneas más")).bold();
+        lineas.push(Line::from(resto.fg(color.unwrap_or_default())));
     }
     lineas
 }
@@ -280,7 +289,8 @@ mod pruebas {
                 Fila::new(Turno::Rojo, "roja"),
             ]
         };
-        let cuatro = ["títulos", "ámbar", "roja", "+2 líneas más"];
+        // Con tan poco alto, los títulos tampoco pasan delante de lo que falla.
+        let cuatro = ["ámbar", "detalle", "roja", "+2 líneas más"];
         assert_eq!(textos(&que_quepan(filas(), 4)), cuatro);
         let tres = ["ámbar", "roja", "+3 líneas más"];
         assert_eq!(textos(&que_quepan(filas(), 3)), tres);

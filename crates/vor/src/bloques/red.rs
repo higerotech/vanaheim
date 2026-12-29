@@ -49,6 +49,7 @@ pub fn filas(resumen: &Resumen, ancho: usize) -> Vec<Fila> {
         let turno = match suyos.first() {
             Some((Turno::DetalleRojo, _)) => Turno::Rojo,
             Some(_) => nivel.turno().min(Turno::Ambar),
+            None if wan.is_some_and(lenta) => nivel.turno().min(Turno::Ambar),
             None => nivel.turno(),
         };
         let celdas = wan.map_or_else(sin_datos, |w| celdas(w, nivel));
@@ -75,12 +76,12 @@ fn nivel(wan: &Wan) -> Nivel {
     let midiendo =
         wan.sleipnir_midiendo == Some(1.0) || wan.medicion_hace_s.is_some_and(|s| s < TRAS_MEDIR_S);
     let pierde = wan.perdida_pct.is_some_and(|p| p >= PERDIDA_PCT);
-    let lenta = wan.latencia_p95_ms.is_some_and(|l| l >= LATENCIA_MS);
+    let tarda = wan.latencia_p95_ms.is_some_and(|l| l >= LATENCIA_MS);
     match wan.up {
         None => Nivel::NoSeSabe,
         Some(0.0) => Nivel::Rojo,
         _ if wan.en_ruta == Some(0.0) => Nivel::Ambar,
-        _ if !midiendo && (pierde || lenta) => Nivel::Ambar,
+        _ if !midiendo && (pierde || tarda) => Nivel::Ambar,
         _ => Nivel::Bien,
     }
 }
@@ -147,9 +148,19 @@ fn velocidad(mbps: Option<f64>) -> String {
     mbps.map_or_else(|| RAYA.to_owned(), entero)
 }
 
+fn por_debajo(mbps: Option<f64>, minimo: Option<f64>) -> bool {
+    mbps.zip(minimo).is_some_and(|(v, m)| v < m)
+}
+
+/// Su fila no va en ámbar, pero tampoco se queda fuera antes que una sana.
+fn lenta(wan: &Wan) -> bool {
+    por_debajo(wan.bajada_mbps, wan.slo_bajada_mbps)
+        || por_debajo(wan.subida_mbps, wan.slo_subida_mbps)
+}
+
 /// Regla 3: por debajo de su mínimo, solo esa cifra en ámbar.
 fn medido(mbps: Option<f64>, minimo: Option<f64>) -> Span<'static> {
-    if mbps.zip(minimo).is_some_and(|(v, m)| v < m) {
+    if por_debajo(mbps, minimo) {
         format!("▼{}", velocidad(mbps)).fg(Color::Yellow)
     } else {
         velocidad(mbps).into()

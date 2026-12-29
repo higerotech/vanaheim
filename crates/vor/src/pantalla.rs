@@ -19,6 +19,8 @@ pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("VOR_COM
 
 /// Desde este tamaño, dos columnas; por debajo, los bloques apilados.
 const DOS_COLUMNAS: (u16, u16) = (120, 30);
+/// Un resumen de hace más ya no es actual (ADR-0002, punto 5).
+const RESUMEN_S: f64 = 60.0;
 /// Un bloque sin contenido: el título y una línea.
 const VACIO: u16 = 2;
 
@@ -155,9 +157,9 @@ fn contenido(visto: &Visto, ahora: Instant, filas: impl Fn(&Resumen) -> Vec<Fila
         Some(resumen) => filas(resumen),
         None => vec![Fila::texto("el último mensaje no trae el resumen")],
     };
-    // Con SIN DATOS, el resumen que trae el mensaje es el último que hubo (ADR-0002, punto 5).
-    let sin_datos = mensaje.hlidskjalf.cabecera.estado == Some(EstadoGlobal::SinDatos);
-    if sin_datos || viejo(visto, ahora) {
+    // SIN DATOS puede ser también que Gjallarhorn no responda, con el resto del resumen al día: decide la edad.
+    let caduco = mensaje.hlidskjalf.edad_s.is_none_or(|s| s > RESUMEN_S);
+    if caduco || viejo(visto, ahora) {
         filas.into_iter().map(Fila::apagada).collect()
     } else {
         filas

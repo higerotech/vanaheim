@@ -114,25 +114,26 @@ impl Nodo<'_> {
         let respaldo = self.respaldo(host);
         let actualizado = actualizado(host);
 
-        let peor = [
-            &temperatura,
-            &disco.0,
-            &servicios,
-            &respaldo.0,
-            &actualizado,
-        ]
-        .into_iter()
-        .map(|(_, nivel)| *nivel)
-        .min()
-        .filter(|n| *n < Nivel::NoSeSabe);
+        let juzgados = [
+            temperatura.1,
+            disco.0.1,
+            servicios.1,
+            respaldo.0.1,
+            actualizado.1,
+        ];
+        // Con un dato que falta, un nodo en el que nada falla no se da por bueno.
+        let peor = if host.cpu_pct.is_none() || host.memoria_pct.is_none() {
+            Nivel::NoSeSabe
+        } else {
+            Nivel::Bien
+        };
+        let peor = juzgados.into_iter().fold(peor, Nivel::min);
         let viejo = host.thor_hace_s.filter(|s| *s > THOR_S);
-        let nivel = match (host.thor_hace_s, peor) {
+        let nivel = match host.thor_hace_s {
             _ if viejo.is_some() => Nivel::Ambar,
             // Mimir contesta y del nodo no llega nada: calla él, como dice la tablet.
-            (None, _) if self.host.is_some() && hay_mimir => Nivel::Rojo,
-            (_, Some(peor)) => peor,
-            (None, None) => Nivel::NoSeSabe,
-            (Some(_), None) => Nivel::Bien,
+            None if self.host.is_some() && hay_mimir => Nivel::Rojo,
+            _ => peor,
         };
 
         let mut disco_y_punto = alinear(pintar(&disco.0), disco.0.1);
@@ -206,12 +207,15 @@ impl Nodo<'_> {
         if self.servicios.is_empty() {
             return (RAYA.to_owned(), Nivel::NoSeSabe);
         }
+        let (bien, total) = (con(1.0), self.servicios.len());
         let nivel = if con(0.0) > 0 {
             Nivel::Rojo
+        } else if bien < total {
+            Nivel::NoSeSabe
         } else {
             Nivel::Bien
         };
-        (format!("{} de {}", con(1.0), self.servicios.len()), nivel)
+        (format!("{bien} de {total}"), nivel)
     }
 
     fn caidos(&self, ancho: usize) -> Vec<Line<'static>> {
@@ -232,14 +236,18 @@ impl Nodo<'_> {
             .iter()
             .max_by(|a, b| atraso(a.hace_h).total_cmp(&atraso(b.hace_h)))
         else {
-            let texto = if self.nombre == SIN_RESPALDO {
-                ""
+            let dato = if self.nombre == SIN_RESPALDO {
+                (String::new(), Nivel::Bien)
             } else {
-                RAYA
+                (RAYA.to_owned(), Nivel::NoSeSabe)
             };
-            return ((texto.to_owned(), Nivel::NoSeSabe), String::new());
+            return (dato, String::new());
         };
-        let texto = hace(peor.hace_h.map(|h| h * 3600.0));
+        let texto = match peor.hace_h {
+            // Llega en horas enteras.
+            Some(h) if h < 1.0 => "hace 0 h".to_owned(),
+            h => hace(h.map(|h| h * 3600.0)),
+        };
         if atraso(peor.hace_h) < RESPALDO_H {
             return ((texto, Nivel::Bien), String::new());
         }
