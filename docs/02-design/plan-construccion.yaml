@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.19
+version: 0.2.28
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -188,6 +188,102 @@ cambios:
     vanaheim-orden fuera del paquete del Pi, porque el workflow compila todo el workspace para aarch64 y el tag fallaría
     porque sobra; para eso, y solo para eso, puede cambiar release.yml.'
   carga: '2026-12-28: comentario en HIG-272'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-030: siete reglas. Mimir lee vanaheimd en el 9472 cada 15 s con host="vanaheim" y servicio="vanaheimd". Los
+    puertos 9473 a 9476 no se leen hasta que exista su servicio, porque su alerta sonaría siempre: cada tarea que cree uno
+    añade su destino al job vanaheim en yggdrasil, y VanaheimServicioCaido ya vale para él. La alerta es warning, salta a los 5 min y calla si Mimir tampoco recibe el Thor del Pi. Una lectura con más de 500 series
+    se descarta. vanaheimd no entra en THOR_UNIDADES. Entran en el alcance las líneas de validar-configs.yml que nombran las
+    reglas y las pruebas nuevas, el CHANGELOG y la documentación de alertas de yggdrasil. AC-020 ya se cumple.'
+  carga: '2026-12-28: X1 en un comentario de HIG-285; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-030: validadas las pruebas (vanaheim-alertas.test.yml y prueba-vanaheim.py) y seis decisiones. Sin serie del
+    Thor del Pi, la alerta avisa; con Thor congelado pero legible llegan dos avisos; al volver el Pi los 5 min empiezan de cero;
+    una lectura fallida de Thor con un servicio caído repite el aviso; el host es obligatorio solo en el resumen; y la tarea que
+    cree un servicio puede añadir su puerto a SERVICIOS de prueba-vanaheim.py, y nada más de ese fichero.'
+  carga: '2026-12-28: comentario en HIG-285'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-020: diez reglas y dos decisiones. Vör solo lee estado.sock, enseña el mismo estado que la tablet y pone SIN
+    DATOS con más de 10 s sin mensajes. Dos columnas desde 120x30 y los bloques apilados por debajo. El bloque de red lista las
+    WAN y marca sus incidentes; los otros tres quedan sin contenido hasta T-021 y T-022. Una WAN por debajo de su mínimo no
+    añade nada a la cabecera, porque ya la cambia la alerta. T-021 usa los umbrales de la tablet: CPU, 80 grados aviso y 90
+    crítico; disco, menos del 10 % libre aviso y del 3 % crítico. Vör ignora los campos desconocidos del mensaje de estado y
+    lleva su propio commit. Entran en el alcance ratatui, Cargo.toml y Cargo.lock, vor en BINARIOS_AARCH64 y los documentos.
+    No se publica otra versión hasta tener T-021 y T-022. vanaheim_build_info sigue pendiente.'
+  carga: '2026-12-28: comentario en HIG-291; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020: validadas las 50 pruebas protegidas con las 16 decisiones del evaluador, que están en
+    tests/aceptacion/US-010/README.md. Entra en el alcance tests/aceptacion/US-015/prueba_t012_estatica.py: su test_e12 admite
+    ahora la ruta del socket también en crates/vor/src. La revisión independiente repite las mutaciones de m15, t16 y t18, que
+    el evaluador relajó después de mutarlas.'
+  carga: '2026-12-28: comentario en HIG-291'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020, segunda parte: validadas las 9 pruebas que el evaluador añadió tras la revisión independiente y las
+    decisiones 17 a 21 de tests/aceptacion/US-010/README.md. Son ya 59 pruebas y 21 decisiones.'
+  carga: '2026-12-28: comentario en HIG-291'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-021: once reglas y dos cambios previos, así que pasa de 3 a 5 puntos. El resumen de Hlidskjalf gana, sin subir de
+    versión, el túnel PIA, la CPU, la RAM, la última actualización y los respaldos de cada host; vanaheimd los deja pasar y Vör
+    no consulta Mimir. (1) Cada WAN, una fila: ruta, pérdida, latencia p95, bajada, subida, mínimo y antigüedad de la medida, con
+    sus incidentes debajo. (2) Rojo si está caída, y entonces sin latencia, pérdida ni velocidades; ámbar si está fuera de ruta,
+    pierde el 1 % o más o llega a 200 ms, salvo mientras Sleipnir mide y los 330 s siguientes. (3) Una velocidad por debajo de
+    su mínimo pone en ámbar solo esa cifra. (4) PIA: túnel arriba o caído y número de equipos; ámbar si está caído o si los
+    equipos salen sin pasar por él. (5) midgard, nidavellir y vanaheim, en ese orden, y detrás cualquier otro. (6) Temperatura y
+    disco con los umbrales de la tablet; el disco más lleno, y antes uno sin montar, en rojo; CPU y RAM sin color. (7) Servicios
+    «23 de 23»; si falla alguno, en rojo y con su nombre debajo. (8) El respaldo más atrasado de cada nodo, ámbar desde 26 h;
+    Vanaheim dice «sin respaldo», sin color, hasta T-064; los de Bragi y Zitadel no entran. (9) Antigüedad de la última
+    actualización correcta, ámbar si la última falló o si pasan 15 días. (10) Lo que falta es «—», nunca 0 ni verde; un nodo
+    caído dice «no responde» y uno con datos de más de 5 min, su antigüedad, atenuado. (11) En 80x24 cabe todo si no hay fallos;
+    si falta sitio, lo que falla se ve antes que lo sano. Ninguna cambia la cabecera.'
+  carga: '2026-12-28: comentario en HIG-295; issue en In Progress con 5 puntos'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-021: pruebas validadas y dieciocho decisiones, las de tests/aceptacion/US-010/README.md, más tres del
+    resumen en US-011. Las que cambian lo que se ve: un respaldo que nunca salió bien va en ámbar (8); un nodo del que no llega
+    nada con Mimir en marcha va en rojo, como en la tablet, y es la única forma de saber que midgard calla (18); y un nodo con
+    datos viejos pierde los colores de nivel (14).'
+  carga: '2026-12-28: comentario en HIG-295'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-021, segunda parte: decisiones 19 a 25 y sus pruebas, tras la revisión independiente. Con SIN DATOS
+    decide la edad del resumen (19); un nodo al que le falta un dato no va en verde (22); y un respaldo de midgard que nunca
+    salió bien sigue sin verse en Vör, porque esa lista la pinta también la tablet (20): se revisa si midgard gana otro respaldo.'
+  carga: '2026-12-29: comentario en HIG-295'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-022: diez reglas y dos decisiones. Solo cambia Vör: los incidentes, avisos y hallazgos ya le llegan. (1) Cada
+    incidente: marca y color (rojo crítico, ámbar aviso), a qué afecta, título y desde hace cuánto; si agrupa varias alertas,
+    +N. (2) Primero los críticos y, a igual gravedad, el más antiguo; los avisos detrás y sin color, porque no cambian el estado
+    global. (3) Las silenciadas aparte, al final, sin color y con lo que le queda al silencio; el comentario, en T-024. (4) «Sin
+    incidentes», en verde, solo si Gjallarhorn respondió; si no, «no se sabe: Gjallarhorn no responde». (5) La antigüedad se
+    calcula con la hora del resumen, no con el reloj del Pi; si no se puede leer, «—». (6) Los incidentes de una WAN salen en
+    ALERTAS y también en RED. (7) Con un resumen de más de 60 s, o más de 10 s sin mensajes, RED, NODOS y ALERTAS se atenúan y
+    su título dice «hace N». (8) Si no responde Mimir, lo dicen RED y NODOS, y ALERTAS sigue normal. (9) Si falta sitio se queda
+    lo más grave y +N cuenta el resto, con el color de lo peor que esconde; en 80x24, SENSORES ocupa dos líneas y ALERTAS enseña al menos lo más
+    grave. (10) Un título largo pasa a otra línea y solo se corta si no cabe, sin partir
+    palabras. Decisiones: los contadores de disco estables van con las silenciadas, sin color, como en la tablet; y SENSORES solo
+    dice «sin sensores dados de alta», porque el Pi no tiene ninguno y el contrato no dice cómo llegarían. El dibujo de cada
+    sensor pasa a T-065, con los datos reales de Urd, que sube de 2 a 3 puntos.'
+  carga: '2026-12-29: comentarios en HIG-296 y HIG-304; HIG-296 en In Progress; HIG-304 con 3 puntos'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi Alcalá
+  cambio: 'CP-2.1 de T-022: validadas las 41 pruebas y sus 19 decisiones, que están en el README de US-010. Las que más cambian lo
+    que se ve: un incidente de gravedad desconocida va en ámbar; si no consta que Gjallarhorn respondiera, «no se sabe», sin verde;
+    un título largo se corta antes que esconder otro incidente; y en RED el detalle de una WAN cede antes que el túnel, porque
+    ese incidente ya está en ALERTAS. Se ajustan cuatro comprobaciones de T-020 y T-021 que daban por vacíos los dos bloques.'
+  carga: '2026-12-29: comentario en HIG-296'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi Alcalá
+  cambio: 'Dos huecos de T-022 que salieron en su revisión, con 8 pruebas y las decisiones 20 a 27 validadas (CP-2.1). ALERTAS dice
+    «puede haber más incidentes» si vanaheimd marcó esa lista como incompleta y queda alguno; desde 80x24 se ve siempre, aunque mande un
+    incidente al +N. Y la cabecera pasa a SIN DATOS a la vez que se atenúan los bloques, cuando el resumen tiene más de 60 s o no se
+    sabe su edad.'
+  carga: '2026-12-29: comentario en HIG-296'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1055,11 +1151,17 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/vor/**
+    - Cargo.toml
+    - Cargo.lock
+    - .github/workflows/release.yml (solo BINARIOS_AARCH64)
+    - CHANGELOG.md
+    - docs/02-design/**
     - tests/aceptacion/US-001/**
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
+    - tests/aceptacion/US-015/prueba_t012_estatica.py (solo test_e12)
     alcance_prohibido:
-    - .github/**
+    - el resto de .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-001/**
@@ -1091,7 +1193,7 @@ issues:
   ciclo: null
   bloquea: []
   proyecto: VANAHEIM
-  estimate: 3
+  estimate: 5
   prioridad: 2
   labels:
   - Tipo › Feature
@@ -1119,17 +1221,25 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - crates/vor/src/bloques/red.rs
-    - crates/vor/src/bloques/nodos.rs
+    - crates/vor/src/**
+    - crates/vanaheimd/src/resumen/esquema.rs
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/** (los campos nuevos del resumen)
+    - CHANGELOG.md
+    - docs/02-design/**
+    - yggdrasil: deploy/nornas/src/hlidskjalf-resumen.js, el flujo que lo lleva dentro y su contrato
+    - yggdrasil: deploy/nornas/tests/**, hlidskjalf/escenarios/**, docs/02-design/hlidskjalf-v2-contratos.md y CHANGELOG.md
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-010/**
+    - tests/aceptacion/US-011/**
+    - yggdrasil: deploy/nornas/tests/**
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
-    factores: []
+    factores:
+    - toca el resumen de Hlidskjalf y vanaheimd además de Vör
     revisores:
       requeridos: 1
       roles:
@@ -1180,10 +1290,11 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - crates/vor/src/bloques/alertas.rs
-    - crates/vor/src/bloques/sensores.rs
+    - crates/vor/src/**
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
+    - CHANGELOG.md
+    - docs/02-design/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
@@ -1574,12 +1685,17 @@ issues:
     alcance_permitido:
     - deploy/prometheus/prometheus.yml
     - deploy/prometheus/rules/vanaheim-alertas.yml
-    - deploy/prometheus/tests/vanaheim-alertas.test.yml
+    - deploy/prometheus/tests/**
+    - .github/workflows/validar-configs.yml (solo las líneas de las reglas y pruebas nuevas)
+    - CHANGELOG.md
+    - docs/02-design/architecture.md
+    - docs/04-testing/inventario-pruebas.md
     alcance_prohibido:
-    - .github/**
+    - el resto de .github/**
     - AGENTS.md
     pruebas_protegidas:
     - deploy/prometheus/tests/vanaheim-alertas.test.yml
+    - deploy/prometheus/tests/prueba-vanaheim.py
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: rojo
     factores:
@@ -2905,7 +3021,7 @@ issues:
   ciclo: null
   bloquea: []
   proyecto: VANAHEIM
-  estimate: 2
+  estimate: 3
   prioridad: 3
   labels:
   - Tipo › Feature
@@ -2939,6 +3055,8 @@ issues:
     alcance_permitido:
     - crates/urd/src/metricas.rs
     - crates/vanaheimd/src/sensores.rs
+    - crates/vor/src/bloques/sensores.rs
+    - docs/02-design/contratos/ipc-v1.schema.json (cómo llegan los sensores a Vör)
     - tests/aceptacion/US-010/**
     alcance_prohibido:
     - .github/**
@@ -2948,7 +3066,7 @@ issues:
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
-    - 'baja: bloque de sensores ya hecho'
+    - dibuja los sensores en Vör y añade al contrato cómo llegan (X1 de T-022)
     revisores:
       requeridos: 1
       roles:

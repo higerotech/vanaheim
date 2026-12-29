@@ -108,6 +108,9 @@ def _json(nombre):
 
 ESQUEMA = _json("hlidskjalf-resumen-v2.schema.json")
 PARTES = tuple(ESQUEMA["properties"])
+#: Lo que añadió T-021 (HIG-295), por la parte en la que va. El esquema lo exige, pero un Nornas anterior no lo manda: que falte no
+#: deja nada incompleto. Los campos de dentro de cada uno sí son obligatorios, como todos.
+DE_T021 = {"": ("pia",), "host": ("cpu_pct", "memoria_pct", "actualizacion"), "hosts": ("respaldos", "cpu_pct", "memoria_pct", "actualizacion")}
 _EJEMPLOS = {n: _json(n + ".json") for n in ("critica", "degradada", "sin-datos")}
 
 
@@ -115,6 +118,15 @@ def ejemplo(nombre="critica", **cambios):
     """Copia de un ejemplo, con las partes de primer nivel que se quieran cambiar."""
     d = copy.deepcopy(_EJEMPLOS[nombre])
     d.update(cambios)
+    return d
+
+
+def anterior(d):
+    """El mismo resumen, de un Nornas anterior a T-021."""
+    d = {k: v for k, v in copy.deepcopy(d).items() if k not in DE_T021[""]}
+    for parte, h in [("host", d["host"])] + [("hosts", x) for x in d["hosts"]]:
+        for k in DE_T021[parte]:
+            del h[k]
     return d
 
 
@@ -151,8 +163,9 @@ def _de_otro_tipo(s):
 class CampoRoto:
     """Un campo del ejemplo que se quita o se cambia de tipo, y el resumen que se espera."""
 
-    def __init__(self, ruta_campo, enviado, esperado, parte, clase):
+    def __init__(self, ruta_campo, enviado, esperado, parte, clase, incompletas):
         self.ruta, self.enviado, self.esperado, self.parte, self.clase = ruta_campo, enviado, esperado, parte, clase
+        self.incompletas = incompletas
 
     def __repr__(self):
         return "%s (%s)" % (self.ruta, self.clase)
@@ -201,7 +214,8 @@ def campos_rotos():
                     del _en(esperado, camino[:-1])[camino[-1]]
                 else:
                     _en(esperado, camino)[campo] = None
-                res.append(CampoRoto((clave + "." + campo).lstrip("."), enviado, esperado, camino[0], clase))
+                puede_faltar = clase == "falta" and campo in DE_T021.get(clave.strip(".[]"), ())
+                res.append(CampoRoto((clave + "." + campo).lstrip("."), enviado, esperado, camino[0], clase, [] if puede_faltar else [camino[0]]))
 
     recorrer(ESQUEMA, base, [], "")
     return res
@@ -358,12 +372,13 @@ def _mapear(v, f):
 
 def diferencias(esperado, visto, camino="resumen"):
     """Diferencias entre dos resúmenes, con los tipos JSON (1 no es true). Una parte que no se pudo leer puede venir
-    como null o no venir, y lo mismo un atributo opcional del esquema (hallazgos.contador.atributos)."""
+    como null o no venir, y lo mismo un atributo opcional del esquema (hallazgos.contador.atributos) y los campos de T-021."""
     if isinstance(esperado, dict) and isinstance(visto, dict):
         res = []
         omisibles = camino == "resumen" or camino.endswith(".atributos")
         for k in sorted(set(esperado) | set(visto)):
-            if omisibles and esperado.get(k) is None and visto.get(k) is None:
+            de_t021 = k in DE_T021.get(re.sub(r"^resumen\.|\[\d+\]$", "", camino), ())
+            if (omisibles or de_t021) and esperado.get(k) is None and visto.get(k) is None:
                 continue
             if k not in visto:
                 res.append("%s.%s: falta" % (camino, k))

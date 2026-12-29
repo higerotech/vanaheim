@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "generado", "fuentes", "hogar", "wan", "alertas", "host", "servicios", "hosts",
-               "estado_global", "contadores", "incidentes", "avisos", "hallazgos", "frescura"],
+               "estado_global", "contadores", "incidentes", "avisos", "hallazgos", "frescura", "pia"],
   "properties": {
     "version": { "const": 2 },
     "generado": { "$ref": "#/$defs/epoch" },
@@ -19,10 +19,20 @@
       "properties": { "up": { "$ref": "#/$defs/num" }, "disponibilidad_30d": { "$ref": "#/$defs/num" } }
     },
     "wan": { "type": "array", "items": { "$ref": "#/$defs/wan" } },
+    "pia": {
+      "description": "Túnel PIA de midgard. Los tres a null si Thor no publica su estado: con el servicio parado desaparece, y quien lo dice entonces es pia-tunel.service en servicios.",
+      "type": "object", "additionalProperties": false, "required": ["tunel_up", "desvio_activo", "equipos"],
+      "properties": {
+        "tunel_up": { "$ref": "#/$defs/num" },
+        "desvio_activo": { "$ref": "#/$defs/num", "description": "0 con equipos mayor que 0: salen sin pasar por el túnel" },
+        "equipos": { "$ref": "#/$defs/num" }
+      }
+    },
     "alertas": { "type": "array", "items": { "$ref": "#/$defs/alerta_v1" } },
     "host": {
       "type": "object", "additionalProperties": false,
-      "required": ["thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "respaldo", "respaldos"],
+      "required": ["thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "respaldo", "respaldos",
+                   "cpu_pct", "memoria_pct", "actualizacion"],
       "properties": {
         "thor_hace_s": { "$ref": "#/$defs/num" },
         "arranque_hace_s": { "$ref": "#/$defs/num" },
@@ -33,7 +43,9 @@
           "type": "object", "additionalProperties": false, "required": ["ultimo_exito", "hace_h"],
           "properties": { "ultimo_exito": { "$ref": "#/$defs/num" }, "hace_h": { "$ref": "#/$defs/num" } }
         },
-        "respaldos": { "type": "array", "items": { "$ref": "#/$defs/respaldo" } }
+        "respaldos": { "type": "array", "items": { "$ref": "#/$defs/respaldo" } },
+        "cpu_pct": { "$ref": "#/$defs/cpu_pct" }, "memoria_pct": { "$ref": "#/$defs/memoria_pct" },
+        "actualizacion": { "$ref": "#/$defs/actualizacion" }
       }
     },
     "servicios": { "type": "array", "items": { "$ref": "#/$defs/servicio" } },
@@ -121,14 +133,25 @@
     },
     "otro_host": {
       "type": "object", "additionalProperties": false,
-      "required": ["nombre", "up", "thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "servicios"],
+      "required": ["nombre", "up", "thor_hace_s", "arranque_hace_s", "cpu_temperatura_c", "discos", "fs", "servicios",
+                   "respaldos", "cpu_pct", "memoria_pct", "actualizacion"],
       "properties": {
         "nombre": { "type": "string" }, "up": { "$ref": "#/$defs/num" },
         "thor_hace_s": { "$ref": "#/$defs/num" }, "arranque_hace_s": { "$ref": "#/$defs/num" }, "cpu_temperatura_c": { "$ref": "#/$defs/num" },
         "discos": { "type": "array", "items": { "$ref": "#/$defs/disco" } },
         "fs": { "type": "array", "items": { "$ref": "#/$defs/fs" } },
-        "servicios": { "type": "array", "items": { "$ref": "#/$defs/servicio" } }
+        "servicios": { "type": "array", "items": { "$ref": "#/$defs/servicio" } },
+        "respaldos": { "type": "array", "items": { "$ref": "#/$defs/respaldo" }, "description": "Los de este host, por nombre; vacía si no tiene ninguno" },
+        "cpu_pct": { "$ref": "#/$defs/cpu_pct" }, "memoria_pct": { "$ref": "#/$defs/memoria_pct" },
+        "actualizacion": { "$ref": "#/$defs/actualizacion" }
       }
+    },
+    "cpu_pct": { "type": ["number", "null"], "description": "Uso medio de CPU de los últimos 5 min, de 0 a 100 (host:cpu_pct:5m), con un decimal" },
+    "memoria_pct": { "type": ["number", "null"], "description": "Memoria que no está disponible (MemAvailable), de 0 a 100, con un decimal" },
+    "actualizacion": {
+      "description": "Actualización semanal de paquetes. resultado: 1 si el último intento terminó bien y 0 si falló o abortó",
+      "type": "object", "additionalProperties": false, "required": ["ultimo_exito", "hace_s", "resultado"],
+      "properties": { "ultimo_exito": { "$ref": "#/$defs/num" }, "hace_s": { "$ref": "#/$defs/num" }, "resultado": { "$ref": "#/$defs/num" } }
     },
 
     "entidad": {

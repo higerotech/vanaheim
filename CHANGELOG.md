@@ -8,6 +8,40 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+Primera versión con Vör, la pantalla del Pi, de solo lectura. `vanaheimd` le pasa los datos nuevos del resumen: CPU, RAM,
+túnel PIA, respaldos y actualizaciones. Es otra versión intermedia del Gate 2, que sigue abierto y cortará la 0.3.0.
+
+### Añadido
+
+- **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
+  versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
+  deja la terminal como estaba. Si la sesión es anterior al permiso para leer, dice que hay que volver a entrar. SENSORES
+  dice que no hay ninguno dado de alta, hasta T-065. Usa `ratatui` 0.30.2 y `nix` 0.32, y `vor` entra en el paquete del Pi.
+
+- **Vör, la red y los nodos** (T-021, HIG-295): cada WAN con su ruta, pérdida, latencia, velocidades y mínimo; el túnel PIA; y
+  de cada nodo la CPU, la RAM, la temperatura, el disco más lleno, los servicios, el respaldo más atrasado y la última
+  actualización. Lo que falla lleva marca y color, y si falta sitio se ve antes que lo sano. Necesita la versión de yggdrasil que
+  añade esos datos al resumen; con una anterior, lo que falta sale como «—».
+
+- **Vör, las alertas** (T-022, HIG-296): los incidentes por gravedad y antigüedad, con a qué afectan, cuántas alertas agrupan y
+  desde hace cuánto; detrás los avisos y, aparte, las silenciadas y los discos en observación. Dice «sin incidentes» en verde
+  solo si Gjallarhorn respondió, y avisa de que puede haber más si parte de la lista llegó mal. Con datos viejos, la cabecera
+  pasa a SIN DATOS, los bloques se atenúan y su título dice de hace cuánto son.
+
+### Cambiado
+
+- Plan 0.2.28, X1 y CP-2.1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
+  T-065, que sube a 3 puntos.
+- Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
+  datos que faltaban, y `vanaheimd` los deja pasar.
+- ADR-0002 1.4.0, con las reglas de Vör, y ADR-0003 1.0.4: en la consola, Ctrl+C termina Vör y getty la relanza.
+- Plan 0.2.23, X1 y CP-2.1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
+  En `ipc-v1`, Vör ignora los campos que no conoce del mensaje de estado, y el commit instalado lo pone Vör.
+- Plan 0.2.20 y contrato de métricas 0.2.4, X1 y CP-2.1 de T-030 (Jeremi, 2026-12-28): siete reglas y seis decisiones para
+  que Mimir lea `vanaheimd` y avise si cae. Los demás puertos se leen cuando exista su servicio.
+
 ## [0.2.1] - 2026-12-28
 
 Primera versión con programas para el Pi: `vanaheim-instalar` y `vanaheimd`. Es una versión intermedia del Gate 2, que
@@ -164,7 +198,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/higerotech/vanaheim/releases/tag/v0.1.0

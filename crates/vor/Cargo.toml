@@ -1,0 +1,25 @@
+[package]
+name = "vor"
+description = "Vör: el estado de la casa en una terminal, solo de lectura (T-020, ADR-0002)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Todas con licencia MIT o Apache-2.0 (deny.toml).
+[dependencies]
+dominio = { path = "../dominio" }
+ipc = { path = "../ipc" }
+# Las señales, también sin código unsafe nuestro.
+nix = { version = "0.32", default-features = false, features = ["signal"] }
+# La pantalla y, a través de crossterm, las teclas.
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+# Los modos y el tamaño de la terminal, y de quién es, sin código unsafe nuestro.
+rustix = { version = "1.1", default-features = false, features = ["fs", "process", "std", "termios"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
+serde_json = "1.0"
