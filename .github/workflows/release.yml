@@ -30,7 +30,7 @@ env:
   CARGO_TERM_COLOR: always
   # Los programas del paquete del Pi, separados por espacios. Con un tag, el paquete lleva exactamente estos o el run
   # falla. Un programa nuevo se añade aquí en el mismo PR que su crate. vanaheim-orden no va en este paquete.
-  BINARIOS_AARCH64: "vanaheim-instalar vanaheimd"
+  BINARIOS_AARCH64: "vanaheim-instalar vanaheimd vor"
 
 jobs:
   compilar:

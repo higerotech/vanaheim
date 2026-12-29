@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.20
+version: 0.2.23
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -203,6 +203,28 @@ cambios:
     una lectura fallida de Thor con un servicio caído repite el aviso; el host es obligatorio solo en el resumen; y la tarea que
     cree un servicio puede añadir su puerto a SERVICIOS de prueba-vanaheim.py, y nada más de ese fichero.'
   carga: '2026-12-28: comentario en HIG-285'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-020: diez reglas y dos decisiones. Vör solo lee estado.sock, enseña el mismo estado que la tablet y pone SIN
+    DATOS con más de 10 s sin mensajes. Dos columnas desde 120x30 y los bloques apilados por debajo. El bloque de red lista las
+    WAN y marca sus incidentes; los otros tres quedan sin contenido hasta T-021 y T-022. Una WAN por debajo de su mínimo no
+    añade nada a la cabecera, porque ya la cambia la alerta. T-021 usa los umbrales de la tablet: CPU, 80 grados aviso y 90
+    crítico; disco, menos del 10 % libre aviso y del 3 % crítico. Vör ignora los campos desconocidos del mensaje de estado y
+    lleva su propio commit. Entran en el alcance ratatui, Cargo.toml y Cargo.lock, vor en BINARIOS_AARCH64 y los documentos.
+    No se publica otra versión hasta tener T-021 y T-022. vanaheim_build_info sigue pendiente.'
+  carga: '2026-12-28: comentario en HIG-291; issue en In Progress'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020: validadas las 50 pruebas protegidas con las 16 decisiones del evaluador, que están en
+    tests/aceptacion/US-010/README.md. Entra en el alcance tests/aceptacion/US-015/prueba_t012_estatica.py: su test_e12 admite
+    ahora la ruta del socket también en crates/vor/src. La revisión independiente repite las mutaciones de m15, t16 y t18, que
+    el evaluador relajó después de mutarlas.'
+  carga: '2026-12-28: comentario en HIG-291'
+- fecha: '2026-12-28'
+  decidido_por: Jeremi
+  cambio: 'CP-2.1 de T-020, segunda parte: validadas las 9 pruebas que el evaluador añadió tras la revisión independiente y las
+    decisiones 17 a 21 de tests/aceptacion/US-010/README.md. Son ya 59 pruebas y 21 decisiones.'
+  carga: '2026-12-28: comentario en HIG-291'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1070,11 +1092,17 @@ issues:
     - ~/.claude/CLAUDE.md
     alcance_permitido:
     - crates/vor/**
+    - Cargo.toml
+    - Cargo.lock
+    - .github/workflows/release.yml (solo BINARIOS_AARCH64)
+    - CHANGELOG.md
+    - docs/02-design/**
     - tests/aceptacion/US-001/**
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
+    - tests/aceptacion/US-015/prueba_t012_estatica.py (solo test_e12)
     alcance_prohibido:
-    - .github/**
+    - el resto de .github/**
     - AGENTS.md
     pruebas_protegidas:
     - tests/aceptacion/US-001/**

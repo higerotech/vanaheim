@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.3.0
+* **Versión:** 1.4.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -92,6 +92,16 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - **Métrica:** `vanaheim_sesiones_vor`, por origen: `consola` es el usuario `vor` y `ssh`, los demás.
    - **Lo que le toca a Vör:** si pasan más de 10 s sin un mensaje, el dato ya no es actual aunque el socket siga
      abierto. Lo enseña como tal y se reconecta (T-020).
+
+   Reglas de Vör (X1 y CP-2.1 de T-020, Jeremi, 2026-12-28):
+   - **Qué envía:** la suscripción, y nada más. Antes comprueba que el servidor corre como `vanaheim`.
+   - **Reconexión:** un intento cada 5 s, contados de uno a otro. Un corte no se anuncia mientras lo último que se supo
+     tenga 10 s o menos.
+   - **Mensaje ilegible:** el que está mal formado o lleva otro `v`, otro `tipo` o un estado que no se conoce. Se
+     conserva el anterior y se dice. Los campos de más se ignoran, para que una sesión abierta aguante una actualización de `vanaheimd`.
+   - **Texto recibido:** antes de dibujarlo se le quitan los caracteres de control, los de dirección y los invisibles.
+   - **Como shell de la cuenta `vor`:** sin terminal, o con cualquier argumento que no sea `--version`, termina con un
+     error. `vor -c orden` no ejecuta nada.
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
    el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
    modo 600 (AC-241), y rechaza los PIN triviales (AC-243). Por esos 19 MiB, el `MemoryMax` de `acciones` es 32 MB

@@ -1,10 +1,10 @@
 # Contratos de Vanaheim
 
 * **Estado:** approved
-* **Fecha:** 2026-12-25
+* **Fecha:** 2026-12-28
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 0.2.3
+* **Versión:** 0.2.4
 
 Vanaheim no expone una API HTTP propia: sus interfaces son sockets Unix locales, el comando forzado de los hosts,
 `/metrics` y los eventos de journald hacia Loki. Por eso los contratos son esquemas JSON (draft 2020-12), no

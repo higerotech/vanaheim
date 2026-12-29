@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/higerotech/vanaheim/docs/02-design/contratos/ipc-v1.schema.json",
   "title": "Protocolo local de Vanaheim, versión 1 (ADR-0002)",
-  "description": "JSON por líneas sobre sockets Unix en /run/vanaheim/. Un mensaje por línea, 8 KiB como máximo, salvo los de vanaheimd a vor por estado.sock, que pueden llegar a 512 KiB; si se excede, se cierra la conexión. Todo mensaje lleva v=1 y tipo. Un tipo o un campo desconocido cierra la conexión. El servidor identifica al cliente por SO_PEERCRED, nunca por un campo del mensaje. estado.sock: vor a vanaheimd. acciones.sock: vor a acciones. energia.sock: acciones a energia. energia publica además su estado en /run/vanaheim/energia-estado.json (0644, tmpfs, renombrado atómico cada segundo), que vanaheimd lee para Vör.",
+  "description": "JSON por líneas sobre sockets Unix en /run/vanaheim/. Un mensaje por línea, 8 KiB como máximo, salvo los de vanaheimd a vor por estado.sock, que pueden llegar a 512 KiB; si se excede, se cierra la conexión. Todo mensaje lleva v=1 y tipo. Un servidor cierra la conexión ante un tipo o un campo desconocido; Vör ignora los campos que no conoce del mensaje estado, para que una sesión abierta aguante una actualización. El servidor identifica al cliente por SO_PEERCRED, nunca por un campo del mensaje. estado.sock: vor a vanaheimd. acciones.sock: vor a acciones. energia.sock: acciones a energia. energia publica además su estado en /run/vanaheim/energia-estado.json (0644, tmpfs, renombrado atómico cada segundo), que vanaheimd lee para Vör.",
   "$defs": {
     "base": { "type": "object", "required": ["v", "tipo"], "properties": { "v": { "const": 1 }, "tipo": { "type": "string" } } },
     "uuid": { "type": "string", "format": "uuid" },
@@ -28,7 +28,7 @@
       "additionalProperties": false,
       "properties": {
         "v": true, "tipo": { "const": "estado" },
-        "version": { "type": "string", "maxLength": 40, "description": "Versión instalada de Vanaheim (AC-007). El commit llega con T-020" },
+        "version": { "type": "string", "maxLength": 40, "description": "Versión de vanaheimd. Vör lleva la suya, con su commit (AC-007), y enseña las dos si no coinciden" },
         "hlidskjalf": {
           "description": "Lo mismo que enseña vanaheimd --resumen, con el último resumen aunque la petición más reciente fallara",
           "type": "object", "additionalProperties": false,

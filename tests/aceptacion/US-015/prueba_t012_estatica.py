@@ -37,8 +37,8 @@ class E10_Estatica(unittest.TestCase):
         self.assertEqual(T1.cargar_toml("Cargo.toml")["workspace"]["lints"]["rust"]["unsafe_code"], "forbid")
 
     def test_e12_la_ruta_del_socket_solo_en_su_sitio(self):
-        """En el módulo del socket de vanaheimd o en `ipc`. Los comentarios no cuentan."""
-        sitios = ("crates/vanaheimd/src/socket", "crates/ipc/src/")
+        """En el módulo del socket de vanaheimd, en `ipc` o en Vör, que es quien se conecta (T-020). Los comentarios no cuentan."""
+        sitios = ("crates/vanaheimd/src/socket", "crates/ipc/src/", "crates/vor/src/")
         vistos = []
         for p in self.ficheros("crates"):
             for linea in A.leer(p).splitlines() if p.endswith(".rs") else []:

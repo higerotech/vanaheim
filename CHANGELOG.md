@@ -8,8 +8,18 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Añadido
+
+- **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
+  versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
+  deja la terminal como estaba. Los otros tres bloques siguen vacíos hasta T-021 y T-022. Usa `ratatui` 0.30.2 y `nix` 0.32,
+  y `vor` entra en el paquete del Pi.
+
 ### Cambiado
 
+- ADR-0002 1.4.0, con las reglas de Vör, y ADR-0003 1.0.4: en la consola, Ctrl+C termina Vör y getty la relanza.
+- Plan 0.2.23, X1 y CP-2.1 de T-020 (Jeremi, 2026-12-28): diez reglas para el armazón de Vör, y los umbrales de la tablet para T-021.
+  En `ipc-v1`, Vör ignora los campos que no conoce del mensaje de estado, y el commit instalado lo pone Vör.
 - Plan 0.2.20 y contrato de métricas 0.2.4, X1 y CP-2.1 de T-030 (Jeremi, 2026-12-28): siete reglas y seis decisiones para
   que Mimir lea `vanaheimd` y avise si cae. Los demás puertos se leen cuando exista su servicio.
 
