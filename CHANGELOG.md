@@ -22,11 +22,12 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 - **Vör, las alertas** (T-022, HIG-296): los incidentes por gravedad y antigüedad, con a qué afectan, cuántas alertas agrupan y
   desde hace cuánto; detrás los avisos y, aparte, las silenciadas y los discos en observación. Dice «sin incidentes» en verde
-  solo si Gjallarhorn respondió. Con datos viejos, los bloques se atenúan y su título dice de hace cuánto son.
+  solo si Gjallarhorn respondió, y avisa de que puede haber más si parte de la lista llegó mal. Con datos viejos, la cabecera
+  pasa a SIN DATOS, los bloques se atenúan y su título dice de hace cuánto son.
 
 ### Cambiado
 
-- Plan 0.2.27, X1 y CP-2.1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
+- Plan 0.2.28, X1 y CP-2.1 de T-022 (Jeremi, 2026-12-29): diez reglas para los bloques de alertas y de sensores. El dibujo de cada sensor pasa a
   T-065, que sube a 3 puntos.
 - Plan 0.2.25, X1 y CP-2.1 de T-021 (Jeremi, 2026-12-28 y 29): once reglas y veinticinco decisiones para los bloques de red y de nodos. El resumen de Hlidskjalf gana los
   datos que faltaban, y `vanaheimd` los deja pasar.

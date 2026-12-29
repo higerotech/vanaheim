@@ -394,6 +394,48 @@ Chocaban con la X1 de T-022. Lo demás sigue igual:
 - **s11 y s15** (T-021, `otros_bloques`): donde pedían `sin contenido` en los dos bloques, piden `sin incidentes` y `sin sensores dados de alta`.
 - **n19** (T-021): `no responde` sigue prohibido en NODOS para un nodo sin datos, pero ya no cuenta el de `Mimir no responde`, que lo pide la regla 8.
 
+### Los dos huecos (2026-12-29)
+
+Dos comportamientos que Jeremi aprobó el 2026-12-29, con los bloques ya escritos. Las pruebas están en `prueba_t022_huecos.py`, van con las demás de T-022
+y se escribieron antes que el código.
+
+1. **Incidentes ilegibles.** Si `hlidskjalf.incompletas` lleva `incidentes` y aun así queda alguno en la lista, ALERTAS dice `puede haber más incidentes`.
+   No afirma que falten: esa parte también cuenta como incompleta cuando a un incidente solo le falta un campo.
+2. **La cabecera** pasa a SIN DATOS a la vez que los bloques se atenúan, cuando el resumen pasa de 60 s entre dos mensajes. Vuelve con un resumen reciente.
+
+**Interfaz.** La frase es `puede haber más incidentes`, en mayúsculas o minúsculas, en el título de ALERTAS o dentro del bloque: en una línea suya, en dos, o al
+lado de otra cosa, como el `+N`. Las palabras del detalle de la cabecera no se fijan; solo lo que no puede decir (decisiones 25 y 26).
+
+| Pruebas | Qué comprueban | Fuente |
+|---|---|---|
+| i11 | Cuándo sale la frase: con la lista incompleta, completa, vacía o a null, con otras partes incompletas, con Gjallarhorn caído y con datos viejos | Hueco 1 |
+| i12 | Dieciséis listas en 80×24 y seis en 100×26 y 120×30: lo de c12 se cumple igual con la frase delante, también con los cuatro bloques fallando | Hueco 1, regla 9 |
+| i13 | En 50×18, lo más grave sigue ahí | Hueco 1 |
+| i14 | Con el `vanaheimd` del árbol, que quita de la lista un incidente sin `id` | Hueco 1 |
+| i15 | Los mensajes cumplen el contrato, y la lectura encuentra la frase en cinco sitios | Evaluador |
+| k11 | La cabecera con un resumen de 60 y 61 s, sin edad, omitido, sin autorización y cuando ya dice SIN DATOS `vanaheimd` | Hueco 2 |
+| k12 | Un resumen que llega con 55 s: cada fotograma, hasta que cambia y cuando vuelve | Hueco 2 |
+| k13 | Además, más de 10 s sin mensajes | Regla 3 de T-020 |
+
+**Decisiones 20 a 27, validadas por Jeremi en CP-2.1 el 2026-12-29:**
+
+20. **La frase sale solo si `incompletas` lleva `incidentes` y queda alguno en la lista** (i11). Con otras partes incompletas, no. Con la lista vacía o a null
+    sigue diciendo `no se sabe`, sin la frase. También sale si Gjallarhorn no responde y aun así llegan incidentes.
+21. **La frase no lleva color de nivel** (i11, i12), como `no se sabe`: no se sabe si hay más, ni de qué gravedad. Con datos viejos sigue ahí, atenuada.
+22. **Desde 80×24 la frase se ve siempre** (i12). Le ceden el sitio los títulos largos, los avisos, las silenciadas y, si hace falta, un incidente, que pasa a
+    contarse en `+N`. No le ceden el más grave ni el propio `+N`, que cuenta entradas y no la frase. Por debajo de 80×24 la frase puede faltar (i13).
+23. **Con más de 60 s, SIN DATOS diga lo que diga el mensaje** (k11, k12), contando como en los bloques: a los 60 s justos aún no. Vale también si el resumen
+    no cabía en el mensaje (`resumen_omitido`), porque el estado sale de él.
+24. **Un resumen sin `edad_s` se da por viejo también en la cabecera** (k11), como en la decisión 13. Si no llega ni el resumen ni su edad, manda lo que diga
+    el mensaje, y `sin autorización` no cambia.
+25. **SIN DATOS se ve igual lo diga `vanaheimd` o lo diga Vör** (k11), **y el motivo del estado anterior no se escribe** (k11, k12): «falla wan2» al lado de
+    SIN DATOS se leería como actual. Si es `vanaheimd` quien manda SIN DATOS, su motivo sigue a la vista: dice qué falla.
+26. **Mientras lleguen mensajes, la cabecera no habla del último mensaje ni dice que `vanaheimd` no responda** (k11, k12). Si dice `hace N`, es la edad del
+    resumen, y no lo que hace del último mensaje, que es lo que dice la interfaz de T-020 para cuando no llegan.
+27. **Con más de 10 s sin mensajes manda la regla 3 de T-020** (k13), aunque además el resumen sea viejo: `hace N s` es lo que hace del último mensaje.
+
+**Sin fijar:** el sitio de la frase, su marca, las palabras del detalle y si con la cabecera ya en SIN DATOS se avisa de un corte de menos de 10 s.
+
 ### Sin fijar y sin prueba
 
 - **Sin fijar:** el orden entre silenciadas y contadores, el de dos incidentes de la misma hora, a qué bloque van las líneas que sobran, una fecha sin zona
