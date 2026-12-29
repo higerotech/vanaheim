@@ -12,8 +12,8 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 - **Vör, el armazón** (T-020, HIG-291): `vor` enseña en la terminal el estado de la casa, las WAN con sus incidentes y la
   versión instalada con su commit. Solo lee. Si `vanaheimd` calla más de 10 s dice SIN DATOS y se reconecta, y al salir
-  deja la terminal como estaba. SENSORES dice que no hay ninguno dado de alta, hasta T-065. Usa `ratatui` 0.30.2 y `nix` 0.32,
-  y `vor` entra en el paquete del Pi.
+  deja la terminal como estaba. Si la sesión es anterior al permiso para leer, dice que hay que volver a entrar. SENSORES
+  dice que no hay ninguno dado de alta, hasta T-065. Usa `ratatui` 0.30.2 y `nix` 0.32, y `vor` entra en el paquete del Pi.
 
 - **Vör, la red y los nodos** (T-021, HIG-295): cada WAN con su ruta, pérdida, latencia, velocidades y mínimo; el túnel PIA; y
   de cada nodo la CPU, la RAM, la temperatura, el disco más lleno, los servicios, el respaldo más atrasado y la última

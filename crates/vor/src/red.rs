@@ -63,8 +63,22 @@ fn motivo(e: &io::Error) -> String {
         ErrorKind::InvalidData => "vanaheimd envió un mensaje demasiado grande".into(),
         // Sin código del sistema, el de `ipc`: al otro lado hay un usuario que no es el de vanaheimd.
         ErrorKind::PermissionDenied if e.raw_os_error().is_some() => {
-            "este usuario no tiene permiso para leer el estado".into()
+            // Una sesión abierta antes de entrar en el grupo sigue sin él.
+            "sin permiso para leer el estado; cierra la sesión y vuelve a entrar".into()
         }
         _ => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn sin_permiso_dice_que_hacer_y_cabe() {
+        let texto = motivo(&io::Error::from_raw_os_error(nix::libc::EACCES));
+        assert!(texto.contains("cierra la sesión"), "{texto}");
+        // Con el espacio de delante, en 80 columnas.
+        assert!(texto.chars().count() < 80, "{texto}");
     }
 }
