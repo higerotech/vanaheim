@@ -307,6 +307,18 @@ def edad(t, segundos, desde=0):
                  if abs(int(m.group(1)) * UNIDADES[m.group(2)] - segundos) < UNIDADES[m.group(2)]), None)
 
 
+RE_MENOS_DE_UNA = re.compile(r"(?:(?:menos de|<) ?1|(?<![\w.,/])0) ?h(?!\w)")
+
+
+def edad_en_horas(t, horas, desde=0):
+    """La de un respaldo, que llega en horas enteras: no se sabe de minutos ni de segundos. Con 0, «0 h», «<1 h» o «menos de 1 h»."""
+    if horas == 0:
+        m = RE_MENOS_DE_UNA.search(t.texto, desde)
+        return m and m.span()
+    return next(((m.start(), m.end()) for m in RE_EDAD.finditer(t.texto, desde) if UNIDADES[m.group(2)] >= HORA
+                 and abs(int(m.group(1)) * UNIDADES[m.group(2)] - horas * HORA) < UNIDADES[m.group(2)]), None)
+
+
 def forma(t, sin=()):
     """Lo que se lee sin color y sin las cifras: si dos niveles tienen la misma forma, solo los distingue el color."""
     texto = t.texto if isinstance(t, Texto) else t
@@ -404,7 +416,7 @@ class ConVor(A.ConVor):
         pasos.append(("servicios", (lambda i: (lambda m: m and m.span())(re.compile(cuenta).search(t.texto, i))) if lista else texto(RAYA)))
         horas = [x["hace_h"] for x in d["respaldos"]]
         if horas:
-            pasos.append(("respaldo", hace(None if None in horas else max(horas) * HORA)))
+            pasos.append(("respaldo", texto(RAYA) if None in horas else lambda i: edad_en_horas(t, max(horas), i)))
         else:
             pasos.append(("respaldo", texto(SIN_RESPALDO if nombre == "vanaheim" else RAYA)))
         return pasos + [("actualizacion", hace(d["actualizacion"]["hace_s"]))]
@@ -432,6 +444,16 @@ class ConVor(A.ConVor):
         """Todo cabe: ningún «+N» en los dos bloques."""
         for b in (RED, NODOS):
             self.assertIsNone(A.RE_MAS.search(f.bloque(b)), "dice que falta algo en %s, y tiene que caber todo (regla 11).\n%s" % (b, f))
+
+    def lo_que_falta(self, f, bloque, esperado):
+        """El «+N» lleva el color de lo peor que esconde: rojo, ámbar o, con None, ninguno de aviso."""
+        vistos = set()
+        for x in map(lambda x: Texto([x]), renglones(f, bloque)):
+            for m in A.RE_MAS.finditer(x.texto):
+                vistos |= x.tonos(*m.span())
+        self.assertRegex(f.bloque(bloque), A.RE_MAS, "no cabe todo en %s y no lo dice.\n%s" % (bloque, f))
+        peor = next((c for c in (ROJO, AMBAR) if c in vistos), None)
+        self.assertEqual(peor, esperado, "el «+N» de %s tiene que ir en %s.\n%s" % (bloque, esperado or "ningún color de aviso", f))
 
     def otros_bloques(self, f):
         for b in VACIOS:

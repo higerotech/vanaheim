@@ -61,7 +61,7 @@ ELEGIDO = serie("n-elegido", en_nodos([{"fs": x} for x, _p, _n in ELEGIR]))
 # --- n16: servicios
 CAIDOS = [("todos bien", servicios(23)), ("uno caído", servicios(23, "motor-de-colas")), ("dos caídos", servicios(9, "motor-de-colas", "correo.service")),
           ("todos caídos", servicios(2, "motor-de-colas", "correo.service")), ("uno sin dato", servicios(8, nulos=("motor-de-colas",))),
-          ("ninguno", [])]
+          ("ninguno", []), ("todos sin dato", servicios(3, nulos=("motor-de-colas", "correo.service", "otro")))]
 SERVICIOS = serie("n-servicios", en_nodos([{"servicios": x} for _n, x in CAIDOS]))
 
 # --- n17: respaldos; en vanaheim no hay hasta T-064
@@ -93,6 +93,9 @@ MUDO = serie("n-mudo", [casa(**{n: {"thor_hace_s": None}}) for n in CASA])
 PARTES = ("host", "hosts", "servicios")
 A_NULL = serie("n-a-null", [dict(casa(), **{p: None}) for p in PARTES] + [dict(casa(), **{p: None for p in PARTES}), None], libre=True)
 ANTERIOR = serie("n-anterior", [B.sin_los_nuevos(casa())], libre=True)
+
+# Thor responde, y no trae nada más. Y vanaheim, al que le falta algo que no es su respaldo.
+INCOMPLETO = serie("n-incompleto", [casa(), casa(**{n: dict(NULOS, thor_hace_s=20) for n in CASA}), casa(vanaheim={"memoria_pct": None})])
 
 # --- n20, n21: el nodo que no contesta y el que tiene datos viejos
 MALOS = {"cpu_temperatura_c": 95, "fs": [fs("/", 0.01)], "servicios": servicios(6, "motor-de-colas"), "respaldos": [respaldo("a", 40)],
@@ -188,7 +191,8 @@ class N_Nodos(B.ConVor):
                 donde = self.cifras_de_nodo(f, n, dict(B.SANOS[n], servicios=lista))[1]["servicios"]
                 caidos = [x["nombre"] for x in lista if x["ok"] == 0]
                 self.color(t, donde, ROJO if caidos else None, f, que)
-                if que in ("uno sin dato", "ninguno"):
+                if "sin dato" in que or not lista:
+                    self.sin_marca(t, n, f)
                     self.assertNotIn(VERDE, t.tonos(*donde), "%s, y en verde.\n%s" % (que, f))
                 for x in caidos:
                     i = t.texto.find(x)
@@ -256,6 +260,7 @@ class N_Nodos(B.ConVor):
                     que = {"cpu_pct": "cpu", "memoria_pct": "ram", "cpu_temperatura_c": "temperatura", "fs": "disco",
                            "respaldos": "respaldo"}.get(campo, campo)
                     self.assertEqual(t.tonos(*donde[que]), set(), "sin dato, y con color: «%s»\n%s" % (t, f))
+                    self.sin_marca(t, n, f)
 
     def test_n19b_sin_ningun_dato(self):
         """Regla 10 y decisión 18: en rojo si es Thor el que calla; sin marcar si no se sabe, porque Mimir está caído."""
@@ -277,6 +282,19 @@ class N_Nodos(B.ConVor):
                 self.assertNotIn(NO_RESPONDE, f.bloque(NODOS), "%s" % f)
                 for n in CASA:
                     self.assertEqual(ROJO in self.nodo(f, n).tonos(), n == mudo, "calla %s, y %s: «%s»\n%s" % (mudo, n, self.nodo(f, n), f))
+
+    def sin_marca(self, t, n, f):
+        """Decisión 22: a un nodo al que le falta un dato y no le falla nada no se le da por bueno, ni se le marca como si fallara."""
+        self.assertEqual(B.cabeza(t, n), set(), "a %s le falta un dato y lleva la marca de uno sano o de uno que falla: «%s»\n%s" % (n, t, f))
+        self.assertLessEqual(t.tonos(), {VERDE}, "no le falla nada: «%s»\n%s" % (t, f))
+
+    def test_n22_con_datos_que_faltan_no_va_en_verde(self):
+        """Regla 10 y decisión 22. Cada dato por su lado lo miran n16 y n19. «sin respaldo», en vanaheim, no es un dato que falte."""
+        sana, vacia, sin_ram = self.fotos(INCOMPLETO)
+        for n in CASA:
+            self.assertEqual(B.cabeza(self.nodo(sana, n), n), B.cabeza(self.nodo(sana, "midgard"), "midgard"), "los tres están igual de bien.\n%s" % sana)
+            self.sin_ningun_dato(self.nodo(vacia, n), n, vacia)
+        self.sin_marca(self.nodo(sin_ram, "vanaheim"), "vanaheim", sin_ram)
 
     def test_n19c_partes_a_null(self):
         """Lo que vanaheimd deja a null (T-010): ni tumba a Vör ni se lleva a los demás nodos."""

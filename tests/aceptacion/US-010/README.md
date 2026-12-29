@@ -163,7 +163,7 @@ Añadidas tras la revisión independiente del código (a848e9c). **Validadas por
     medias en la pantalla no se fija: no hay forma de escribir en ella.
 20. **Si la terminal pasa a ser de otro programa, Vör termina solo** en 3 s y puede decir por qué (t24).
 21. **Con la cabecera en SIN DATOS y el resumen de hace más de 60 s, las WAN y sus incidentes van atenuados** (f23), aunque `vanaheimd` conteste.
-    Con un resumen de menos de 60 s y Nornas fallando, no se fija.
+    Con un resumen de menos de 60 s y Nornas fallando, no se fija. Lo fija la decisión 19 de T-021.
 
 ### Sin fijar y sin prueba
 
@@ -226,11 +226,15 @@ reparto del espacio quedan libres.
 | n17 | Respaldo de 0, 25, 26 y 27 h, el más atrasado de varios, ninguno, uno sin fecha, y vanaheim | 8 |
 | n18 | Actualización de 15 días y un segundo antes y después; fallida; sin ninguna correcta | 9 |
 | n19 | Cada dato que falta, un nodo sin ninguno, con Mimir y sin él; Thor callado; cada parte a null y un `vanaheimd` sin los campos nuevos | 10 |
+| n22, n16, n19 | A un nodo le falta un dato, o todos sus servicios están sin dato: ni verde ni aviso; `sin respaldo` en vanaheim no cuenta | 10 |
 | n20, n21 | `no responde`; datos de 299, 300 y 301 s, y de horas, en los tres nodos | 10 |
 | s11, s13 | En ocho tamaños cabe todo, sin `+N` ni ningún color de aviso; con dos fallos, también en 80×24 | 11 |
 | s12 | Cuarenta servicios caídos, dieciséis equipos o veintiuna WAN: lo que falla se ve, y `+N`. También por debajo de 80×24 y tras pasar por tamaños diminutos | 11 |
 | s14, s15 | Nombres con órdenes, invisibles, de 300 caracteres, de doble ancho y vacíos, en WAN, servicios, hosts y puntos de montaje, sin tapar las cifras de su fila; cifras negativas o enormes | AC-114 |
 | s16 | SIN DATOS, porque lo dice la cabecera y por 11 s de silencio: todo atenuado y sin color de nivel | X1 de T-020, 3 |
+| s19 | SIN DATOS porque calla Gjallarhorn, con el resumen de hace 0, 59, 60 y 61 s, y sin edad | ADR-0002, 5 |
+| s20 | El color de `+N`: con algo rojo, ámbar, sano o sin dato escondido, y con SIN DATOS | 11 |
+| s21 | En 80×17, 80×19 y 100×17, las dos WAN, el túnel y los tres nodos, todos fallando | 11 |
 | s17 | Con tres estados y todo caído, la cabecera dice lo mismo. Se comprueba además en todas las series | 11 |
 | s18 | Con el `vanaheimd` del árbol: los campos nuevos llegan de Nornas a la pantalla | AC-102, AC-103 |
 | e21 a e24 | Sin direcciones reales; los resúmenes cumplen el esquema; el lector de colores y de filas lee bien | AGENTS.md |
@@ -259,6 +263,20 @@ Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-
 18. **Un nodo sin la hora de Thor** (`thor_hace_s` a `null`) **va marcado en rojo si Mimir funciona** (`fuentes.mimir` a `true`), como en la tablet: es
     el caso de midgard callado, que no tiene `up` (n19, n20, s12). No dice `no responde`, y lo que falta sigue siendo `—`. Se lee también sin color. Con Mimir
     caído, o sin saberse cómo está, no se marca (n19). Un host que no viene en el resumen, tampoco: conserva su línea con `—` (n12).
+
+Añadidas tras la revisión independiente del código. **Pendientes de que Jeremi las valide en CP-2.1:**
+
+19. **Con la cabecera en SIN DATOS manda la edad del resumen** (s19): de 0 a 60 s los bloques conservan sus colores; con más de 60, o sin edad, van
+    atenuados. Pasa cuando cae Gjallarhorn y Mimir sigue. Cierra lo que la decisión 21 de T-020 dejó sin fijar.
+20. **Un respaldo que nunca salió bien llega en `hosts[].respaldos`** con sus fechas a `null`, porque Thor publica su resultado a 0 aunque no tenga fecha
+    (yggdrasil, `hlidskjalf.test.mjs`). Los de midgard no cambian: los pinta la tablet. Por eso, uno de midgard que nunca salió bien sigue sin verse en Vör.
+21. **Una WAN por debajo de su mínimo cuenta como fallo cuando falta sitio** (s12): va antes que las sanas, y `+N` en ámbar si la esconde. Su nombre sigue sin
+    ir en ámbar (regla 3).
+22. **Un nodo al que le falta un dato no lleva la marca de sano** (n16, n19, n22), ni la de aviso si no le falla nada. Un solo servicio sin dato ya cuenta. Si falta
+    sitio, va después de lo que falla y antes que lo sano (s12). El `sin respaldo` de vanaheim no es un dato que falte.
+23. **`+N` lleva el color de lo peor que esconde** (s20), también si son incidentes. Con SIN DATOS atenuado, ninguno.
+24. **Con poco alto, los títulos de columna ceden su línea** a lo que falla (s21): en 80×17 caben las dos WAN, el túnel y los tres nodos.
+25. **La antigüedad de un respaldo va en horas o en días** (n17), que es lo que se sabe. Con `hace_h` a 0 valen `0 h`, `<1 h` y `menos de 1 h`; ni segundos ni minutos.
 
 ### Cambios en las pruebas de T-020
 
