@@ -15,8 +15,8 @@ const CUANDO: usize = 13;
 
 /// Lo que hay que enseñar y en qué orden, sin saber aún cuánto cabe.
 pub struct Alertas {
-    /// Lo que se dice si no hay ningún incidente.
-    sin_incidentes: Option<Line<'static>>,
+    /// Lo que se dice si no hay ningún incidente, o si puede haber más.
+    nota: Option<Line<'static>>,
     incidentes: Vec<Entrada>,
     avisos: Vec<Entrada>,
     aparte: Vec<Entrada>,
@@ -56,9 +56,12 @@ impl Alertas {
             let segundos = ahora.zip(desde(t)).map(|(ahora, desde)| ahora - desde);
             super::hace(segundos)
         };
-        let sin_incidentes = incidentes
-            .is_empty()
-            .then(|| sin_incidentes(resumen, incompletos));
+        let nota = if incidentes.is_empty() {
+            Some(sin_incidentes(resumen, incompletos))
+        } else {
+            // No se afirma que falten: a uno de la lista le puede faltar solo un campo.
+            incompletos.then(|| "? puede haber más incidentes".into())
+        };
         let incidentes: Vec<_> = incidentes
             .into_iter()
             .map(|i| Entrada {
@@ -97,7 +100,7 @@ impl Alertas {
         let nombre = maximo(|e| &e.nombre).unwrap_or(0);
         let cuando = maximo(|e| &e.cuando).unwrap_or(0).min(CUANDO);
         let mut alertas = Self {
-            sin_incidentes,
+            nota,
             incidentes,
             avisos,
             aparte,
@@ -130,7 +133,7 @@ impl Alertas {
             .chain(&self.avisos)
             .chain(&self.aparte);
         let altos: usize = entradas.map(|e| self.alto(e)).sum();
-        self.fijas() + usize::from(!self.aparte.is_empty()) + altos
+        usize::from(self.nota.is_some()) + usize::from(!self.aparte.is_empty()) + altos
     }
 
     /// Las líneas que caben. Primero una por incidente; después sus títulos enteros; y solo entonces lo que no es un incidente.
@@ -138,7 +141,10 @@ impl Alertas {
         let altos: Vec<_> = self.incidentes.iter().map(|i| self.alto(i)).collect();
         let rotulo = usize::from(!self.aparte.is_empty());
         let demas = self.avisos.len() + self.aparte.len();
-        let minimo = self.fijas()
+        // La nota deja sitio al incidente más grave y a `+N`.
+        let nota = self.nota.as_ref();
+        let nota = nota.filter(|_| altos.is_empty() || alto > (altos.len() + demas).min(2));
+        let minimo = usize::from(nota.is_some())
             + if demas == 0 {
                 altos.len()
             } else {
@@ -151,12 +157,8 @@ impl Alertas {
         let mut libres = alto.saturating_sub(usize::from(falta));
 
         let mut lineas = Vec::new();
-        if let Some(linea) = &self.sin_incidentes
-            && libres > 0
-        {
-            lineas.push(linea.clone());
-            libres -= 1;
-        }
+        let nota = nota.filter(|_| libres > 0);
+        libres -= usize::from(nota.is_some());
         let mut incidentes = vec![1; libres.min(altos.len())];
         libres -= incidentes.len();
         let caben = incidentes.len() == altos.len();
@@ -185,6 +187,7 @@ impl Alertas {
         };
         let peor = self.incidentes.get(incidentes.len()).map(|i| i.marca.style);
         pintar(&mut lineas, &self.incidentes, incidentes);
+        lineas.extend(nota.cloned());
         pintar(&mut lineas, &self.avisos, avisos);
         if con_rotulo {
             lineas.push("  Silenciadas y en observación".fg(super::APAGADO).into());
@@ -197,10 +200,6 @@ impl Alertas {
             lineas.push(resto.bold().into());
         }
         lineas
-    }
-
-    fn fijas(&self) -> usize {
-        usize::from(self.sin_incidentes.is_some())
     }
 
     /// Lo que queda para el título: en la primera línea, que lleva también la antigüedad, y en las demás.
@@ -374,9 +373,10 @@ fn queda(hallazgo: &Hallazgo, ahora: Option<f64>) -> String {
     let hasta = hasta.and_then(|h| fecha::segundos(&h.0));
     match hasta.zip(ahora).map(|(hasta, ahora)| hasta - ahora) {
         None => RAYA.to_owned(),
-        Some(s) if s < 1.0 => "vencido".to_owned(),
+        Some(s) if s <= 0.0 => "vencido".to_owned(),
         Some(s) => {
-            let cuanto = antiguedad(s as u64);
+            // Hacia arriba: a uno que aún no ha vencido no le quedan 0 s.
+            let cuanto = antiguedad(s.ceil() as u64);
             let plural = if cuanto.starts_with("1 ") { "" } else { "n" };
             format!("queda{plural} {cuanto}")
         }

@@ -33,7 +33,9 @@ pub fn pintar(marco: &mut Frame, visto: &Visto, ahora: Instant) {
         Constraint::Length(1),
     ])
     .areas(area);
-    marco.render_widget(Paragraph::new(lineas_cabecera(visto, ahora)), cabecera);
+    let datos = Datos::new(visto, ahora);
+    let lineas = lineas_cabecera(visto, &datos, ahora);
+    marco.render_widget(Paragraph::new(lineas), cabecera);
     pintar_pie(marco, pie, visto);
 
     let dos_columnas = area.width >= DOS_COLUMNAS.0 && area.height >= DOS_COLUMNAS.1;
@@ -60,7 +62,6 @@ pub fn pintar(marco: &mut Frame, visto: &Visto, ahora: Instant) {
     };
     let [izquierda, derecha] = columnas.map(|c| usize::from(marco_de("", "").inner(c).width));
 
-    let datos = Datos::new(visto, ahora);
     let red = datos.filas(|r| bloques::red::filas(r, izquierda));
     let nodos = datos.filas(|r| bloques::nodos::filas(r, izquierda));
     let alertas = datos.alertas(derecha);
@@ -149,7 +150,7 @@ fn viejo(visto: &Visto, ahora: Instant) -> bool {
 }
 
 /// El estado y su motivo; debajo, lo que falla entre Vör y `vanaheimd`.
-fn lineas_cabecera(visto: &Visto, ahora: Instant) -> Vec<Line<'_>> {
+fn lineas_cabecera<'a>(visto: &'a Visto, datos: &Datos, ahora: Instant) -> Vec<Line<'a>> {
     let sin_noticias = visto.ultimo.is_none() || viejo(visto, ahora);
     let (estado, detalle) = match &visto.ultimo {
         None => (
@@ -163,6 +164,20 @@ fn lineas_cabecera(visto: &Visto, ahora: Instant) -> Vec<Line<'_>> {
                 hace(ahora.saturating_duration_since(*llegada))
             ),
         ),
+        // El estado salió de ese resumen. Si ya es SIN DATOS, el motivo de `vanaheimd` dice más.
+        Some((mensaje, _))
+            if datos.resumen_viejo()
+                && !matches!(
+                    mensaje.hlidskjalf.cabecera.estado,
+                    None | Some(EstadoGlobal::SinDatos)
+                ) =>
+        {
+            let detalle = match datos.edad {
+                Some(s) => format!("el resumen es de hace {}", bloques::antiguedad(s as u64)),
+                None => "no se sabe de cuándo es el resumen".to_owned(),
+            };
+            (Some(EstadoGlobal::SinDatos), detalle)
+        }
         Some((mensaje, _)) => {
             let cabecera = &mensaje.hlidskjalf.cabecera;
             let motivo = cabecera.motivo.as_ref().map_or("", |m| &m.0);
@@ -219,6 +234,14 @@ impl<'a> Datos<'a> {
             hlidskjalf,
             edad,
             caduco,
+        }
+    }
+
+    /// Hay un resumen y ya no es actual, aunque `vanaheimd` siga contestando.
+    fn resumen_viejo(&self) -> bool {
+        match self.edad {
+            Some(s) => s.floor() > RESUMEN_S,
+            None => self.hlidskjalf.is_some_and(|h| h.resumen.is_some()),
         }
     }
 
