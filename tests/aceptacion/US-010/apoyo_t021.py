@@ -34,7 +34,7 @@ T10, T11 = A.T10, A.T11
 
 RAYA = "—"  # regla 10
 RED, NODOS = A.BLOQUES[:2]
-VACIOS = A.BLOQUES[2:]  # hasta T-022
+VACIOS = A.BLOQUES[2:]  # los que no llevan ningún dato de T-021; en `casa`, sin incidentes ni sensores
 CASA = ("midgard", "nidavellir", "vanaheim")  # regla 5, en su orden
 
 PERDIDA_PCT, LATENCIA_MS = 1, 200  # regla 2: desde ahí, ámbar
@@ -456,8 +456,8 @@ class ConVor(A.ConVor):
         self.assertEqual(peor, esperado, "el «+N» de %s tiene que ir en %s.\n%s" % (bloque, esperado or "ningún color de aviso", f))
 
     def otros_bloques(self, f):
-        for b in VACIOS:
-            self.assertIn(A.SIN_CONTENIDO, f.bloque(b).lower(), "%s sigue vacío hasta T-022.\n%s" % (b, f))
+        for b, texto in zip(VACIOS, ("sin incidentes", A.SIN_SENSORES)):  # X1 de T-022
+            self.assertIn(texto, f.bloque(b).lower(), "%s no tiene nada que enseñar, y lo dice.\n%s" % (b, f))
 
 
 def datos_de_nodos(r):

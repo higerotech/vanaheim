@@ -14,6 +14,7 @@
 mod bloques;
 mod comun;
 mod estado;
+mod fecha;
 mod pantalla;
 mod red;
 mod terminal;

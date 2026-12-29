@@ -62,7 +62,8 @@ CPU_MAXIMA = 0.10  # AC-012, de un núcleo
 
 #: Interfaz que fija el evaluador (README).
 ILEGIBLE = "ilegible"
-SIN_CONTENIDO = "sin contenido"
+SIN_CONTENIDO = "sin contenido"  # hasta T-022, en los bloques vacíos; desde entonces, en ninguno
+SIN_SENSORES = "sin sensores dados de alta"  # X1 de T-022
 RE_HACE = re.compile(r"\bhace (\d+) s\b")
 RE_MAS = re.compile(r"\+\d+")
 FILAS_PIE = 2

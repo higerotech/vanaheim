@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.25
+version: 0.2.27
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -254,6 +254,29 @@ cambios:
     decide la edad del resumen (19); un nodo al que le falta un dato no va en verde (22); y un respaldo de midgard que nunca
     salió bien sigue sin verse en Vör, porque esa lista la pinta también la tablet (20): se revisa si midgard gana otro respaldo.'
   carga: '2026-12-29: comentario en HIG-295'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi
+  cambio: 'X1 de T-022: diez reglas y dos decisiones. Solo cambia Vör: los incidentes, avisos y hallazgos ya le llegan. (1) Cada
+    incidente: marca y color (rojo crítico, ámbar aviso), a qué afecta, título y desde hace cuánto; si agrupa varias alertas,
+    +N. (2) Primero los críticos y, a igual gravedad, el más antiguo; los avisos detrás y sin color, porque no cambian el estado
+    global. (3) Las silenciadas aparte, al final, sin color y con lo que le queda al silencio; el comentario, en T-024. (4) «Sin
+    incidentes», en verde, solo si Gjallarhorn respondió; si no, «no se sabe: Gjallarhorn no responde». (5) La antigüedad se
+    calcula con la hora del resumen, no con el reloj del Pi; si no se puede leer, «—». (6) Los incidentes de una WAN salen en
+    ALERTAS y también en RED. (7) Con un resumen de más de 60 s, o más de 10 s sin mensajes, RED, NODOS y ALERTAS se atenúan y
+    su título dice «hace N». (8) Si no responde Mimir, lo dicen RED y NODOS, y ALERTAS sigue normal. (9) Si falta sitio se queda
+    lo más grave y +N cuenta el resto, con el color de lo peor que esconde; en 80x24, SENSORES ocupa dos líneas y ALERTAS enseña al menos lo más
+    grave. (10) Un título largo pasa a otra línea y solo se corta si no cabe, sin partir
+    palabras. Decisiones: los contadores de disco estables van con las silenciadas, sin color, como en la tablet; y SENSORES solo
+    dice «sin sensores dados de alta», porque el Pi no tiene ninguno y el contrato no dice cómo llegarían. El dibujo de cada
+    sensor pasa a T-065, con los datos reales de Urd, que sube de 2 a 3 puntos.'
+  carga: '2026-12-29: comentarios en HIG-296 y HIG-304; HIG-296 en In Progress; HIG-304 con 3 puntos'
+- fecha: '2026-12-29'
+  decidido_por: Jeremi Alcalá
+  cambio: 'CP-2.1 de T-022: validadas las 41 pruebas y sus 19 decisiones, que están en el README de US-010. Las que más cambian lo
+    que se ve: un incidente de gravedad desconocida va en ámbar; si no consta que Gjallarhorn respondiera, «no se sabe», sin verde;
+    un título largo se corta antes que esconder otro incidente; y en RED el detalle de una WAN cede antes que el túnel, porque
+    ese incidente ya está en ALERTAS. Se ajustan cuatro comprobaciones de T-020 y T-021 que daban por vacíos los dos bloques.'
+  carga: '2026-12-29: comentario en HIG-296'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1260,10 +1283,11 @@ issues:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - crates/vor/src/bloques/alertas.rs
-    - crates/vor/src/bloques/sensores.rs
+    - crates/vor/src/**
     - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
+    - CHANGELOG.md
+    - docs/02-design/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
@@ -2990,7 +3014,7 @@ issues:
   ciclo: null
   bloquea: []
   proyecto: VANAHEIM
-  estimate: 2
+  estimate: 3
   prioridad: 3
   labels:
   - Tipo › Feature
@@ -3024,6 +3048,8 @@ issues:
     alcance_permitido:
     - crates/urd/src/metricas.rs
     - crates/vanaheimd/src/sensores.rs
+    - crates/vor/src/bloques/sensores.rs
+    - docs/02-design/contratos/ipc-v1.schema.json (cómo llegan los sensores a Vör)
     - tests/aceptacion/US-010/**
     alcance_prohibido:
     - .github/**
@@ -3033,7 +3059,7 @@ issues:
     entorno: sandbox_efimero_sin_red_ni_produccion
     carril_riesgo: amarillo
     factores:
-    - 'baja: bloque de sensores ya hecho'
+    - dibuja los sensores en Vör y añade al contrato cómo llegan (X1 de T-022)
     revisores:
       requeridos: 1
       roles:

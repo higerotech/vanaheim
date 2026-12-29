@@ -269,7 +269,8 @@ class N_Nodos(B.ConVor):
             self.assertEqual(B.nodos_a_la_vista(f), list(CASA), "%s" % f)
             for n in CASA:
                 self.sin_ningun_dato(self.nodo(f, n), n, f, mudo=f is colgados)
-            self.assertNotIn(NO_RESPONDE, f.bloque(NODOS), "eso es de uno caído, no de uno sin datos.\n%s" % f)
+            # «Mimir no responde» sí puede ir en el bloque: lo pide la regla 8 de T-022.
+            self.assertNotIn(NO_RESPONDE, re.sub("(?i)mimir " + NO_RESPONDE, "", f.bloque(NODOS)), "eso es de uno caído, no de uno sin datos.\n%s" % f)
         for n in CASA:
             self.assertNotEqual(B.forma(self.nodo(colgados, n)), B.forma(self.nodo(sin_mimir[1], n)), "que %s calla solo lo dice el color.\n%s" % (n, colgados))
         for f in self.fotos(SIN_FUENTES):
