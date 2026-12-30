@@ -8,6 +8,12 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Vör, alertas en pantallas estrechas** (T-022, HIG-296): si el mismo fallo está en dos equipos y el nombre del equipo no cabe, se
+  corta la primera palabra del título para enseñarlo, por ejemplo «Conte… en mid…». Con un nombre de servicio largo y un
+  «(+N)» puede seguir sin caber.
+
 ### Corregido
 
 - **Vör sin datos después de actualizar** (HIG-321): al instalar una versión sobre otra, `/run/vanaheim` perdía el permiso de
