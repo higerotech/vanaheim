@@ -357,7 +357,7 @@ La palabra se busca en la salida sin distinguir mayúsculas ni acentos.
 | 3 | Verificación: no se puede leer la clave pública; firma inválida, de otra clave o con el comentario de confianza alterado; nombre que no figura en `SHA256SUMS` o que no sigue el patrón; suma que no coincide | `clave`, `firma`, `nombre` o `suma`, según la causa |
 | 4 | El paquete no es un tar.gz válido o no es seguro | `paquete` |
 | 5 | Versión inferior a la actual sin `--forzar-version` | `inferior` |
-| 6 | Una unidad reiniciada no quedó sana. Al instalar, ya se volvió solo a la versión anterior. Con `--volver`, la vuelta no se deshace: los enlaces se quedan en la versión a la que se volvió (Jeremi, 2026-12-26) | `salud` |
+| 6 | Una unidad reiniciada no quedó sana. Al instalar, ya se volvió solo a la versión anterior. Con `--volver`, la vuelta no se deshace: los enlaces se quedan en la versión a la que se volvió (Jeremi, 2026-12-26). **Salvo** si la que falla es `vanaheimd`: ver T-081 | `salud` |
 | 7 | `--volver` sin versión anterior | `anterior` |
 
 ### Verificación (X1 punto 3)
@@ -418,6 +418,9 @@ detrás de las legítimas.
 
 ### Salud (X1 punto 6, decisión de Jeremi: solo `active`)
 
+Ampliado por T-081 (Jeremi, 2027-01-01): a `vanaheimd` se le pide además su socket, y los 5 s no cuentan lo que tarde
+systemd en responder. Ver esa sección.
+
 - Una unidad reiniciada **queda active** si, dentro de los 30 s siguientes al reinicio, se observa de forma continuada
   durante una **ventana de estabilidad de entre 3 y 10 s** (se recomiendan 5) con `ActiveState=active` y
   `SubState=running`, sin que cambien su `InvocationID` ni su `NRestarts`.
@@ -448,7 +451,8 @@ detrás de las legítimas.
 - Sin `anterior` (o si su directorio no existe): código 7 sin tocar nada.
 - **Si tras `--volver` una unidad no queda sana** (decisión de Jeremi, 2026-12-26): sale con el código 6 y la palabra
   `salud`, y **no deshace la vuelta**. Los enlaces se quedan en la versión a la que se volvió (`actual` = la que era
-  `anterior`), sin volver solo a la de antes. Es lo que hace el código fusionado.
+  `anterior`), sin volver solo a la de antes. Es lo que hace el código fusionado. Si la que falla es `vanaheimd`, desde
+  T-081 se queda la que había.
 
 ### Versiones (X1 punto 8, THR-023)
 
@@ -963,7 +967,7 @@ tiene el oráculo, la fabricación de paquetes y los escenarios. Reutiliza, sin 
 
 - **Paquetes:** llevan el `deploy/` real del repositorio y **binarios falsos**, porque los servicios todavía no
   existen. Cada binario falso se queda en marcha y anota, desde dentro de su unidad real, su versión y si puede listar
-  el `.ssh` de acciones y crear ficheros en `/run/vanaheim`. Las unidades `vanaheim-t007-*` cubren los casos que los
+  el `.ssh` de acciones y crear ficheros en `/run/vanaheim`. El de `vanaheimd` abre además `estado.sock`, como pide T-081. Las unidades `vanaheim-t007-*` cubren los casos que los
   cinco servicios no cubren. Su texto es el de `vanaheim-gna.service` con otro `ExecStart`.
 - **Contenedores:** cada escenario tiene el suyo (la imagen de T-003, systemd 252 como PID 1), hasta ocho a la vez. La
   suite tarda unos tres minutos con las imágenes ya construidas.
@@ -1036,7 +1040,7 @@ se escribieron antes que el arreglo. Jeremi validó las pruebas y las ocho decis
   nadie más puede, y el directorio sigue siendo de root y con el bit sticky.
 - **X, `vanaheimd` de verdad:** un cliente como `vor` y otro como `jalcala` conectan a `estado.sock` y reciben el estado
   después de actualizar desde una versión como la del Pi (x01), de actualizar otra vez (x02), de `systemd-tmpfiles
-  --create` y un reinicio del servicio (x03) y de `--volver` (x04).
+  --create` y un reinicio del servicio (x03) y de `--volver` (x04). Volver a la versión del Pi se rechaza (x05, T-081).
 
 Decisiones:
 
@@ -1060,6 +1064,7 @@ Decisiones:
    o la 0.2.2). Los paquetes ya publicados no se pueden cambiar, y si el arreglo está solo en el tmpfiles.d, esa vuelta
    repite el incidente con código 0 (medido el 2026-12-29). Evitarlo obligaría a que el instalador compruebe o reponga
    los permisos al volver. Jeremi lo aceptó el 2026-12-29: el arreglo a mano está en `docs/05-deployment/release.md`.
+   **Cambiado por T-081** (Jeremi, 2027-01-01): esa vuelta da código 6 y se queda la versión que había (x05).
 
 Si un paso deja el directorio sin escritura, la prueba lo anota y repone la máscara antes del siguiente, para que cada
 fallo sea de su orden. Cuando todo cumple no repone nada.
@@ -1129,7 +1134,8 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
   su binario (b07).
 - **Enmascarada por Jeremi** (enlace a `/dev/null`): sigue enmascarada y parada, sea de las que ya estaban o nueva. No
   hace fallar la orden ni cuenta para la salud (m01, m02) **(evaluador)**.
-- **Salud:** la regla de T-003 para las reiniciadas y también para las nuevas (s21 a s24).
+- **Salud:** la regla de T-003 para las reiniciadas y también para las nuevas (s21 a s24). Para `vanaheimd`, además, la
+  de T-081.
 - **La misma versión** no vuelve a habilitar, arrancar ni escribir nada (a10, b11).
 
 ### Vuelta atrás sola (código 6)
@@ -1139,7 +1145,7 @@ Solo si el paquete trae alguna unidad instalable. La salida dice la palabra de l
 - En la primera instalación no queda ningún fichero de unidad, enlace ni drop-in del paquete, ni la versión (p01, p02).
   Después se puede instalar una versión sana (p04).
 - **Si tras `--volver` algo no queda sano**, sigue valiendo lo decidido en T-003: código 6 sin deshacer la vuelta. No se
-  prueba aquí **(evaluador)**.
+  prueba aquí **(evaluador)**. Si la que falla es `vanaheimd`, la vuelta se deshace: ver T-081.
 
 ### Lo que no se toca nunca
 
@@ -1264,3 +1270,89 @@ lo validó el 2026-12-26 (CP-2.1), incluido ordenar N tras un corte.
 - No se prueban: el Pi real ni una VM aarch64 (aplazado en el plan 0.2.10), los servicios de verdad, el acceso real a
   `/dev/gpiochip0` y `/dev/urd` (solo el grupo del proceso), las unidades que no son `.service`, un cambio de
   `[Install]` entre versiones, ni que la vuelta atrás reponga el tmpfiles.d de la versión anterior.
+
+---
+
+# Pruebas de aceptación protegidas de T-081 (HIG-369)
+
+El 2026-12-29 el instalador dio por buena una versión cuyo `vanaheimd` no podía abrir `/run/vanaheim/estado.sock`: devolvió
+0 y Vör se quedó sin datos. Desde T-081, `vanaheimd` solo queda sano si además contesta en su socket. Cubren **AC-002** y
+**AC-003** en lo que toca a la salud.
+
+Las escribió un agente evaluador independiente a partir de la X1 de T-081 (siete reglas, confirmada por Jeremi el
+2027-01-01), antes de que existiera ninguna implementación. **El implementador no las edita.** Si un oráculo está mal, lo
+cambia el responsable en CP-2.1.
+
+## Cómo se ejecutan
+
+Desde la raíz del repositorio, con Python 3.11 o posterior:
+
+```sh
+python tests/aceptacion/US-001/ejecutar_t081.py -v
+```
+
+Tarda un minuto más lo que tarde en compilar: cada clase espera sus 30 s en su propio contenedor, y corren a la vez.
+Necesita lo mismo que T-007 y reutiliza `apoyo_t007.py`. x05, con `vanaheimd` de verdad, está en la suite de T-007
+(`prueba_t007_permisos.py`), que ya lo compila.
+
+## Las siete reglas y sus pruebas
+
+| Regla (X1) | Pruebas |
+|---|---|
+| 1. Si `vanaheimd` se instala o se reinicia, solo queda sano si además su socket contesta y lo sirve el proceso nuevo, dentro de los mismos 30 s | a01 (primera instalación), b01 y b03 (fichero abandonado, los 30 s), c01 (lo sirve otro proceso), d01 (abrirlo tarde vale), e01 (lo abrió uno que ya murió), f01 (al recoger una orden cortada) |
+| 2. No se comprueba si hay datos | Todas: el `vanaheimd` falso cierra sin enviar nada, y el de verdad (x01 a x05) corre sin red |
+| 3. Si no contesta, versión anterior, código 6 y el mensaje nombra el socket | a01, b01, b02, e01, f01 |
+| 4. La versión recuperada se comprueba igual; si tampoco, el mensaje lo dice y no se retrocede más | c01, c02 |
+| 5. `--volver` sigue la misma regla: se queda la que había | v01, v02, x05 |
+| 6. Los 5 s no cuentan lo que tarde systemd en responder | g01, g02, g03 |
+| 7. Los demás servicios, como hasta ahora; y si `vanaheimd` no se reinicia, tampoco se mira | d02, w01 |
+
+El `vanaheimd` falso (`SERVIDOR_ESTADO`, en `apoyo_t007.py`) hace lo que el de verdad: quita el socket abandonado, no toca
+el que contesta, reintenta, no borra el suyo al morir y cierra a root sin decirle nada.
+
+**Regla 6, sin cargar la máquina:** un `/usr/bin/systemctl` interpuesto retrasa lecturas de estado. En g01 la lectura se toma
+con energía viva y se entrega 5,5 s después, con energía ya muerta. En g02 la primera lectura no se toma hasta que energía ha
+muerto y ha vuelto a arrancar. En g03 todas tardan 2 s y energía está sana.
+
+## Contrato de T-081
+
+Las palabras se buscan como en T-003, sin distinguir mayúsculas ni acentos.
+
+| Cuándo | Código | Palabras |
+|---|---|---|
+| El socket de `vanaheimd` no contesta, o contesta otro proceso | 6 | `salud` y `estado.sock` |
+| Además, la versión recuperada no queda sana | 6 | también `tampoco`; y `estado.sock` si es por el socket |
+
+Decisiones del evaluador donde X1 no llega, **validadas por Jeremi el 2027-01-01 (CP-2.1)**:
+
+1. **Quién sirve el socket** es el pid que da `SO_PEERCRED` al conectar, y tiene que ser el `MainPID` de
+   `vanaheimd.service`. No basta que sea del usuario `vanaheim` (c01). Con poder conectar sobra: no se envía ni se espera
+   nada.
+2. **El proceso que cuenta es el que está en marcha** al darlo por sano. Que otro anterior, también de la versión nueva,
+   llegara a abrir el socket no vale (e01).
+3. **Los mismos 30 s:** ni un plazo propio para el socket, que empiece tras los 5 s de estabilidad, ni uno más corto. Se
+   mide cuánto vive un `vanaheimd` que no lo abre: entre 28 y 34 s (b03).
+4. **`tampoco` se reserva** para cuando la versión recuperada no queda sana: si queda sana, el mensaje no lo dice (b01, v01).
+5. **`--volver` rechazado** deja todo como antes de la orden, igual que la vuelta atrás sola: enlaces, versiones,
+   definiciones y unidades en marcha, también las que la otra versión no trae. Repetir la versión actual no cambia nada
+   (v02).
+6. **`--volver` cuando falla otro servicio,** con `vanaheimd` sano: sigue la decisión de T-003 (Jeremi, 2026-12-26), código 6
+   sin deshacer la vuelta (w01). Así, `--volver` se comporta distinto según qué servicio falle. La regla 5 solo habla del
+   socket, y la 7 deja a los demás como estaban.
+7. **Un `vanaheimd` que muere al volver** tampoco abre su socket: se queda la que había. Sin prueba.
+8. **Los 5 s van** desde que llega la primera lectura buena hasta que se pide la última. Contar desde que se pide la primera
+   también falla: puede haberse tomado mucho después (g02). Una sola lectura lenta no hace rechazar una versión sana (g03).
+9. **Al recoger una orden cortada,** si se ordena N y N no abre el socket: código 6 con las mismas palabras (f01). Cómo queda
+   lo demás no se fija, igual que en r41.
+10. **Volver a la 0.2.1 o a la 0.2.2** desde una versión con el tmpfiles.d arreglado se rechaza, y la que se queda recupera
+    los permisos de `/run/vanaheim` y sirve el estado (x05). Sustituye a la decisión 8 de «Los permisos de `/run/vanaheim`».
+
+**Sin fijar, y sin prueba:** un socket servido por un proceso hijo de `vanaheimd`; uno que se abre en los últimos segundos
+del plazo; que la vuelta atrás no mire el socket si no reinicia `vanaheimd`; y cómo queda todo si tras rechazar `--volver` la
+versión que había tampoco queda sana, más allá de la regla 4.
+
+## Para mantener
+
+- g01 a g03 suponen que el estado se lee con `/usr/bin/systemctl`, como los cortes de T-007. Si no se puede retrasar
+  ninguna lectura, fallan con «entorno».
+- b03 deja 4 s de margen por arriba. Un plazo aparte tras los 5 s de estabilidad pasa de 35, así que no se puede subir más.

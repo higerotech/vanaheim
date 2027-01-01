@@ -145,16 +145,22 @@ class X_SocketReal(A.CasoT007):
             raise RuntimeError("entorno: con el tmpfiles.d de la 0.2.2 aplicado dos veces, vanaheim sigue pudiendo escribir "
                                "en %s: no se reproduce el estado del Pi" % A.DIR_RUN)
         ver("desde la 0.2.2", A.N, c.instalar("real-n"))
+        ver("volver a la 0.2.2", A.N, c.volver())
+        cls.enlaces = c.enlaces()
+        if not A.destino_es(cls.enlaces[0], A.N):
+            # Se quedó en la vieja: se repone N para juzgar lo que sigue por sí mismo.
+            c.instalar("real-n")
+            antes[0] = A.conectar_estado(c)["principal"]
         ver("actualizar", A.N1, c.instalar("real-n1"))
         A.repetir_tmpfiles(c)
         c.exigir_sh("systemctl restart vanaheimd.service", "no se pudo reiniciar vanaheimd")
         ver("tmpfiles y reinicio", A.N1)
         ver("volver", A.N, c.volver())
 
-    def exigir_conexion(self, paso):
+    def exigir_conexion(self, paso, rc=A.RC_OK):
         r, version, antes, res = self.pasos[paso]
         if r is not None:
-            self.exigir_rc(r, A.RC_OK, paso)
+            self.exigir_rc(r, rc, paso)
         self.assertEqual(res.get("programa"), "%s/%s/bin/vanaheimd" % (A.BASE, version), "tras «%s»: %r" % (paso, res))
         self.assertNotEqual(res["principal"], antes, "tras «%s», vanaheimd tiene que ser otro proceso" % paso)
         for q in A.CLIENTES:
@@ -177,6 +183,14 @@ class X_SocketReal(A.CasoT007):
 
     def test_x04_volver(self):
         self.exigir_conexion("volver")
+
+    def test_x05_volver_a_la_version_del_pi_se_rechaza(self):
+        """T-081 (HIG-369), regla 5: con el tmpfiles.d de la 0.2.2, el vanaheimd de verdad no puede abrir su socket al volver."""
+        paso = "volver a la 0.2.2"
+        self.exigir_conexion(paso, A.RC_SALUD)
+        for palabra in ("salud", "estado.sock"):
+            self.exigir_palabra(self.pasos[paso][0], palabra, paso)
+        self.exigir_enlaces(self.enlaces, A.N, A.VIEJA_REAL, paso)
 
 
 if __name__ == "__main__":

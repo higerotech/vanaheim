@@ -21,6 +21,8 @@ pub struct Observacion {
     pub invocacion: String,
     /// `NRestarts`.
     pub reinicios: String,
+    /// `MainPID`; 0 si no corre.
+    pub principal: String,
 }
 
 fn systemctl(args: &[&str]) -> Result<String, String> {
@@ -218,6 +220,8 @@ pub fn estado(unidades: &[String]) -> Result<HashMap<String, Observacion>, Strin
         "InvocationID",
         "-p",
         "NRestarts",
+        "-p",
+        "MainPID",
         "--",
     ];
     args.extend(unidades.iter().map(String::as_str));
@@ -241,6 +245,7 @@ pub fn estado(unidades: &[String]) -> Result<HashMap<String, Observacion>, Strin
                 sub: valor("SubState"),
                 invocacion: valor("InvocationID"),
                 reinicios: valor("NRestarts"),
+                principal: valor("MainPID"),
             },
         );
     }

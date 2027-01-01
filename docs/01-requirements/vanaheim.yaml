@@ -537,8 +537,8 @@ checkpoints:
 # Generado por tools/prd.py: no editar a mano.
 rtm:
   - {ac: AC-001, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-105], abuso: [MU-009], obligacion_prueba: false, task: [T-002], linear: [HIG-272], carril: rojo, estado: planificado}
-  - {ac: AC-002, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-003], linear: [HIG-275], carril: rojo, estado: planificado}
-  - {ac: AC-003, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-003], linear: [HIG-275], carril: rojo, estado: planificado}
+  - {ac: AC-002, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-003, T-081], linear: [HIG-275, HIG-369], carril: rojo, estado: planificado}
+  - {ac: AC-003, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-003, T-081], linear: [HIG-275, HIG-369], carril: rojo, estado: planificado}
   - {ac: AC-004, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [RNF-105], abuso: [MU-009], obligacion_prueba: false, task: [T-003], linear: [HIG-275], carril: rojo, estado: planificado}
   - {ac: AC-005, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-003], linear: [HIG-275], carril: rojo, estado: planificado}
   - {ac: AC-006, us: US-001, epica: EP-000, objetivos: [OBJ-001, OBJ-002, OBJ-003, OBJ-004], rnf: [], abuso: [MU-009], obligacion_prueba: false, task: [T-001, T-004, T-007], linear: [HIG-271, HIG-279, HIG-321], carril: rojo, estado: planificado}
