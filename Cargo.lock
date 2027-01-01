@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "dominio"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "either"
@@ -373,10 +373,12 @@ dependencies = [
 
 [[package]]
 name = "instalar"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "flate2",
+ "ipc",
  "minisign-verify",
+ "rustix",
  "sha2",
  "signal-hook",
  "tar",
@@ -384,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "ipc"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "rustix",
 ]
@@ -1037,7 +1039,7 @@ checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "vanaheimd"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dominio",
  "ipc",
@@ -1050,7 +1052,7 @@ dependencies = [
 
 [[package]]
 name = "vor"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dominio",
  "ipc",

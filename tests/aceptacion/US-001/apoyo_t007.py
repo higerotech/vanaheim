@@ -107,10 +107,49 @@ def deploy_real():
     return res
 
 
-def binario_falso(nombre, etiqueta, malo=False):
+SOCKET_ESTADO = "/run/vanaheim/estado.sock"
+
+#: Lo que hace el vanaheimd falso con su socket (HIG-369): lo abre como el de verdad (quita el abandonado, no el que
+#: contesta), lo deja en su sitio al morir y a quien conecta le cierra sin decirle nada. En perl, que ya está en la imagen.
+#: Sin comillas simples: va dentro de unas de sh. Modos:
+#:
+#: - abre: desde que arranca. Es el de todos los paquetes de T-007; los demás son de T-081.
+#: - tarde: a los `segundos`.
+#: - nunca: sigue en marcha sin abrirlo.
+#: - una-vez: lo abre en su primer arranque y en los siguientes no.
+#: - y-muere: como una-vez, pero ese primer arranque termina con error a los 2 s.
+SERVIDOR_ESTADO = r"""
+use strict; use Socket; $| = 1;
+my ($ruta, $modo, $segundos) = @ARGV; my $primera = "$ruta-prueba-primera";
+print "prueba-t081 arranca\n"; $SIG{TERM} = sub { print "prueba-t081 para\n"; exit 0 };
+if ($modo eq "una-vez" || $modo eq "y-muere") {
+  if (-e $primera) { $modo = "nunca" } else { open(my $f, ">", $primera) or die "no se pudo dejar la marca: $!" }
+}
+if ($modo eq "nunca") { sleep 3600 while 1 }
+my $desde = time; while ((my $queda = $desde + $segundos - time) > 0) { sleep $queda }
+my $s;
+sub abrir {
+  socket($s, PF_UNIX, SOCK_STREAM, 0) or return 0;
+  if (-e $ruta) {
+    return 0 if connect($s, sockaddr_un($ruta)) or !$!{ECONNREFUSED} or !unlink $ruta;
+    socket($s, PF_UNIX, SOCK_STREAM, 0) or return 0;
+  }
+  return bind($s, sockaddr_un($ruta)) && chmod(0660, $ruta) && listen($s, 16);
+}
+sleep 1 until abrir();
+$SIG{ALRM} = sub { exit 1 }; alarm 2 if $modo eq "y-muere";
+while (1) { my $c; close $c if accept($c, $s) }
+"""
+
+
+def binario_falso(nombre, etiqueta, malo=False, socket="abre", segundos=0):
     """Script que se queda en marcha y deja en el entorno de su proceso (que root lee en /proc) qué versión corre y
     qué puede hacer desde dentro de su unidad real: listar el .ssh de acciones y crear un fichero en /run/vanaheim.
-    Muere al segundo si es el malo o si la definición de la unidad pone PRUEBA_T007_MUERE."""
+    Muere al segundo si es el malo o si la definición de la unidad pone PRUEBA_T007_MUERE. El de vanaheimd abre además su
+    socket (`socket` y `segundos`, ver SERVIDOR_ESTADO)."""
+    sigue = "sleep infinity"
+    if nombre == "vanaheimd":
+        sigue = "perl -e '%s' %s %s %d" % (SERVIDOR_ESTADO, SOCKET_ESTADO, socket, segundos)
     return ("""#!/bin/sh
 # Binario falso de la prueba T-007.
 if [ -n "%(malo)s$PRUEBA_T007_MUERE" ]; then sleep 1; exit 1; fi
@@ -119,8 +158,8 @@ if ls -A /var/lib/vanaheim-acciones/.ssh >/dev/null 2>&1; then ssh=si; fi
 run=no
 f=/run/vanaheim/prueba-t007-$$
 if ( : > "$f" ) 2>/dev/null; then run=si; rm -f "$f"; fi
-exec env PRUEBA_T007_CORRE="%(etiqueta)s" PRUEBA_T007_SSH=$ssh PRUEBA_T007_RUN=$run sleep infinity
-""" % {"malo": "si" if malo else "", "etiqueta": "%s %s" % (nombre, etiqueta)}).encode()
+exec env PRUEBA_T007_CORRE="%(etiqueta)s" PRUEBA_T007_SSH=$ssh PRUEBA_T007_RUN=$run %(sigue)s
+""" % {"malo": "si" if malo else "", "etiqueta": "%s %s" % (nombre, etiqueta), "sigue": sigue}).encode()
 
 
 def con_directivas(texto, directivas):
@@ -814,7 +853,6 @@ def resumen(i):
 # --------------------------------------------------------------------------------------------- permisos de /run/vanaheim
 
 DIR_RUN = "/run/vanaheim"
-SOCKET_ESTADO = DIR_RUN + "/estado.sock"
 #: Los tres que crean su socket ahí (ADR-0002, punto 2): {unidad: usuario}.
 SERVIDORES = {u: d["usuario"] for u, d in SERVICIOS.items() if d["socket"]}
 #: Segundos que se espera a que un cliente pueda conectar, desde que termina la orden (evaluador). Con los 5 de la salud,

@@ -8,6 +8,18 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-01
+
+El instalador comprueba que `vanaheimd` sirva su socket antes de darlo por sano. Es otra versión intermedia del Gate 2, que sigue
+abierto y cortará la 0.3.0.
+
+### Corregido
+
+- **El instalador ya no da por buena una versión que deja a Vör sin datos (HIG-369).** Si `vanaheimd` no abre su socket en 30 s,
+  se vuelve a la versión anterior con código 6. `--volver` hace lo mismo, así que volver a la 0.2.1 o a la 0.2.2 se rechaza.
+  Tampoco da por sano un servicio ya caído cuando systemd tarda en contestar. **Hay que copiar el instalador al Pi a mano**
+  antes de instalar esta versión: los pasos están en `docs/05-deployment/release.md`.
+
 ## [0.2.3] - 2027-01-01
 
 Corrige la pérdida de permisos al actualizar, que dejó a Vör sin datos al instalar la 0.2.2. Es otra versión intermedia del
@@ -215,7 +227,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/higerotech/vanaheim/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/higerotech/vanaheim/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1

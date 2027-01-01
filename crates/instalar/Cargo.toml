@@ -18,6 +18,9 @@ workspace = true
 # Sin red (X1 de T-003): ni clientes HTTP ni descargas. La firma y la suma se verifican en el propio binario, sin
 # programas externos. Todas con licencia MIT o Apache-2.0 (deny.toml).
 [dependencies]
+# Conectar con el socket de vanaheimd y preguntar al kernel quién lo sirve (T-081); solo sockets Unix.
+ipc = { path = "../ipc" }
+rustix = { version = "1.1", default-features = false, features = ["net", "std"] }
 # Descompresión del paquete; el backend por defecto es miniz_oxide, Rust puro.
 flate2 = "1.1"
 # Verificación de firmas minisign (del autor de minisign); sin dependencias.
