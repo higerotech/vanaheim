@@ -548,7 +548,7 @@ Se mira cada fotograma de cada mensaje, no solo el último. Si un fotograma pued
 
 ### Decisiones de T-023
 
-Las reglas no lo decían o admitían dos lecturas. **Pendientes de validar por Jeremi:**
+Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-2.1 el 2027-01-01:**
 
 1. **Un ping o un DNS sin configurar no cuenta: decide el otro** (q11, e41). Si falta por medir, se espera; en los dos casos, si uno responde, midgard está vivo. Si no
    se sabe nada de ninguno, la cabecera no afirma nada de midgard y manda el resumen.

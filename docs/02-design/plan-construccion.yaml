@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.32
+version: 0.2.33
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -321,6 +321,13 @@ cambios:
     columnas; un destino sin configurar o sin medir no cuenta como caído, y sin datos del sondeo la cabecera funciona igual. El
     alcance se amplía al resto de Vör, a sus pruebas y a la documentación.'
   carga: '2027-01-01: X1 en un comentario de HIG-297; issue en In Progress'
+- fecha: '2027-01-01'
+  decidido_por: Jeremi Alcalá
+  cambio: 'CP-2.1 de T-023: validadas las 32 pruebas y sus 14 decisiones, que están en el README de US-010. Las que más cambian lo
+    que se ve: con midgard caído, el último contacto es el más reciente de su ping, su DNS y Nornas; «puede ser la red del Pi» solo
+    sale si tampoco responde nidavellir; la hora es la local del Pi, con el día si no es de hoy; y una causa que no cabe en 80
+    columnas se corta con «…».'
+  carga: '2027-01-01: comentario en HIG-297'
 equipo: HIG
 convencion_epicas: hito
 escala:
