@@ -8,6 +8,13 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Añadido
+
+- **Vör, la cabecera con el sondeo local** (T-023, HIG-297): si se apaga midgard dice «midgard no responde» en rojo, y si solo
+  falla Yggdrasil, «midgard vivo, Yggdrasil sin responder» en ámbar, con la hora del último contacto. Antes solo decía SIN DATOS.
+  La segunda línea avisa si tampoco responden nidavellir, el DNS de midgard o internet. Un resumen viejo dice de cuándo es y por
+  qué. La hora sale de `time` 0.3.55, que ya venía con otra dependencia. Un cambio de zona horaria se ve al volver a abrir Vör.
+
 ## [0.2.4] - 2027-01-01
 
 El instalador comprueba que `vanaheimd` sirva su socket antes de darlo por sano. Es otra versión intermedia del Gate 2, que sigue

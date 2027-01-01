@@ -1,17 +1,18 @@
-//! Qué se ve: la cabecera con el estado, los cuatro bloques y el pie. Solo dibuja; no sabe de dónde sale nada. Lo que
-//! llevan los bloques está en `bloques`.
+//! Qué se ve: la cabecera, los cuatro bloques y el pie. Solo dibuja; no sabe de dónde sale nada. Lo que dicen está en
+//! `cabecera` y en `bloques`.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use dominio::estado::EstadoGlobal;
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
-use ratatui::style::{Color, Style, Stylize};
+use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Padding, Paragraph};
+use time::UtcOffset;
 
 use crate::bloques::alertas::Alertas;
 use crate::bloques::{self, APAGADO, Fila};
+use crate::cabecera::{self, Edad};
 use crate::comun::{VIGENCIA, Visto};
 use crate::estado::{Hlidskjalf, Resumen};
 
@@ -21,21 +22,26 @@ pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("VOR_COM
 /// Desde este tamaño, dos columnas; por debajo, los bloques apilados.
 const DOS_COLUMNAS: (u16, u16) = (120, 30);
 /// Un resumen de hace más ya no es actual (ADR-0002, punto 5). En segundos enteros, como llega su edad.
-const RESUMEN_S: f64 = 60.0;
+pub const RESUMEN_S: f64 = 60.0;
 /// Lo que dice SENSORES hasta que haya uno (T-065).
 const SIN_SENSORES: &str = "sin sensores dados de alta";
 
-pub fn pintar(marco: &mut Frame, visto: &Visto, ahora: Instant) {
+/// `zona`: la del Pi, para las horas.
+pub fn pintar(marco: &mut Frame, visto: &Visto, zona: UtcOffset, ahora: Instant) {
     let area = marco.area();
-    let [cabecera, cuerpo, pie] = Layout::vertical([
+    let [arriba, cuerpo, pie] = Layout::vertical([
         Constraint::Length(2),
         Constraint::Min(0),
         Constraint::Length(1),
     ])
     .areas(area);
     let datos = Datos::new(visto, ahora);
-    let lineas = lineas_cabecera(visto, &datos, ahora);
-    marco.render_widget(Paragraph::new(lineas), cabecera);
+    let edad = Edad {
+        segundos: datos.edad,
+        caduco: datos.caduco,
+    };
+    let lineas = cabecera::lineas(visto, &edad, zona, ahora, area.width.into());
+    marco.render_widget(Paragraph::new(lineas), arriba);
     pintar_pie(marco, pie, visto);
 
     let dos_columnas = area.width >= DOS_COLUMNAS.0 && area.height >= DOS_COLUMNAS.1;
@@ -145,73 +151,8 @@ fn reparto(total: u16, base: u16, red: u16, nodos: u16) -> u16 {
 }
 
 /// Lo último que se supo ya no es actual.
-fn viejo(visto: &Visto, ahora: Instant) -> bool {
+pub fn viejo(visto: &Visto, ahora: Instant) -> bool {
     visto.edad(ahora).is_some_and(|edad| edad > VIGENCIA)
-}
-
-/// El estado y su motivo; debajo, lo que falla entre Vör y `vanaheimd`.
-fn lineas_cabecera<'a>(visto: &'a Visto, datos: &Datos, ahora: Instant) -> Vec<Line<'a>> {
-    let sin_noticias = visto.ultimo.is_none() || viejo(visto, ahora);
-    let (estado, detalle) = match &visto.ultimo {
-        None => (
-            Some(EstadoGlobal::SinDatos),
-            "todavía no ha llegado ningún mensaje de vanaheimd".into(),
-        ),
-        Some((_, llegada)) if sin_noticias => (
-            Some(EstadoGlobal::SinDatos),
-            format!(
-                "último mensaje de vanaheimd: {}",
-                hace(ahora.saturating_duration_since(*llegada))
-            ),
-        ),
-        // El estado salió de ese resumen, que ya no es actual. Si era SIN DATOS, se deja con su motivo.
-        Some((mensaje, _))
-            if datos.caduco
-                && (datos.edad.is_some() || datos.resumen().is_ok())
-                && !matches!(
-                    mensaje.hlidskjalf.cabecera.estado,
-                    None | Some(EstadoGlobal::SinDatos)
-                ) =>
-        {
-            let detalle = match datos.edad {
-                Some(s) => format!("el resumen es de hace {}", bloques::antiguedad(s as u64)),
-                None => "no se sabe de cuándo es el resumen".to_owned(),
-            };
-            (Some(EstadoGlobal::SinDatos), detalle)
-        }
-        Some((mensaje, _)) => {
-            let cabecera = &mensaje.hlidskjalf.cabecera;
-            let motivo = cabecera.motivo.as_ref().map_or("", |m| &m.0);
-            (cabecera.estado, motivo.to_owned())
-        }
-    };
-    let (texto, color) = match estado {
-        Some(EstadoGlobal::Normal) => ("NORMAL", Color::Green),
-        Some(EstadoGlobal::Degradada) => ("DEGRADADA", Color::Yellow),
-        Some(EstadoGlobal::Critica) => ("CRITICA", Color::Red),
-        Some(EstadoGlobal::SinDatos) => ("SIN DATOS", Color::Gray),
-        None => ("sin autorización", Color::Gray),
-    };
-    let rotulo = Style::new().fg(Color::Black).bg(color);
-    let mut avisos = Vec::new();
-    if visto.ilegible {
-        avisos.push("el último mensaje de vanaheimd es ilegible");
-    }
-    // Un corte breve no se anuncia: lo último que se supo sigue siendo reciente.
-    if sin_noticias {
-        avisos.extend(visto.corte.as_deref());
-    }
-    vec![
-        Line::from(vec![
-            Span::styled(format!(" {texto} "), rotulo),
-            Span::raw(format!("  {detalle}")),
-        ]),
-        Line::from(format!(" {}", avisos.join(" · "))).fg(Color::Yellow),
-    ]
-}
-
-fn hace(edad: Duration) -> String {
-    format!("hace {}", bloques::antiguedad(edad.as_secs()))
 }
 
 /// Lo último que se supo, y si todavía es actual.

@@ -4,6 +4,8 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use time::OffsetDateTime;
+
 use crate::estado::Mensaje;
 
 /// Con más tiempo sin un mensaje legible, lo último que se supo ya no es actual (ADR-0002, punto 5).
@@ -14,6 +16,8 @@ pub const VIGENCIA: Duration = Duration::from_secs(10);
 pub struct Visto {
     /// El último mensaje que se entendió, y cuándo llegó.
     pub ultimo: Option<(Arc<Mensaje>, Instant)>,
+    /// La hora del Pi cuando llegó.
+    pub hora: OffsetDateTime,
     /// Después llegó otro que no se entiende.
     pub ilegible: bool,
     /// Por qué no hay conexión.
@@ -47,6 +51,7 @@ pub struct Comun {
 pub static COMUN: Comun = Comun {
     visto: Mutex::new(Visto {
         ultimo: None,
+        hora: OffsetDateTime::UNIX_EPOCH,
         ilegible: false,
         corte: None,
         repintar: false,

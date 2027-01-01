@@ -22,4 +22,6 @@ ratatui = { version = "0.30.2", default-features = false, features = ["crossterm
 # Los modos y el tamaño de la terminal, y de quién es, sin código unsafe nuestro.
 rustix = { version = "1.1", default-features = false, features = ["fs", "process", "std", "termios"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["raw_value"] }
+# La hora local del último contacto.
+time = { version = "0.3.55", default-features = false, features = ["local-offset"] }

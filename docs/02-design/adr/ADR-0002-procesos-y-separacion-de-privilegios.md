@@ -4,7 +4,7 @@
 * **Fecha:** 2026-12-25
 * **Decisores:** Jeremi
 * **Fase AI-DLC:** 02-design
-* **Versión:** 1.4.0
+* **Versión:** 1.5.0
 * **ID:** ADR-0002
 * **Supersede / Superseded-by:** —
 * **Controles OWASP afectados:** A01 (control de acceso), A04 (fallos criptográficos), A06 (diseño inseguro)
@@ -102,6 +102,14 @@ Con un solo binario que lo haga todo, Vör tendría los privilegios de lo más s
    - **Texto recibido:** antes de dibujarlo se le quitan los caracteres de control, los de dirección y los invisibles.
    - **Como shell de la cuenta `vor`:** sin terminal, o con cualquier argumento que no sea `--version`, termina con un
      error. `vor -c orden` no ejecuta nada.
+
+   La cabecera de Vör con el sondeo local (X1 y CP-2.1 de T-023, Jeremi, 2027-01-01):
+   - **Quién manda:** con Nornas caída, el sondeo sustituye al estado del resumen: «midgard no responde» si tampoco
+     contestan su ping ni su DNS, y «midgard vivo, Yggdrasil sin responder» si contesta alguno. Si la última petición a
+     Nornas salió bien, manda el resumen, que es más reciente.
+   - **Último contacto:** la hora local del Pi y cuánto hace. «Cuánto hace» no depende del reloj.
+   - **Resumen de más de 60 s:** SIN DATOS, con su antigüedad y la causa.
+   - **Sondeo ilegible:** se descarta la entrada que no se entiende; el mensaje sigue valiendo.
 6. **Gestión del PIN:** `vanaheim-pin` es un subcomando de `acciones` que se ejecuta con sudo por ssh (AC-240). Escribe
    el hash argon2id (m = 19 MiB, t = 2, p = 1, el mínimo de OWASP) en `/var/lib/vanaheim-acciones/pin.argon2`, con
    modo 600 (AC-241), y rechaza los PIN triviales (AC-243). Por esos 19 MiB, el `MemoryMax` de `acciones` es 32 MB

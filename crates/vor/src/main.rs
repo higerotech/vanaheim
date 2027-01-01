@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod bloques;
+mod cabecera;
 mod comun;
 mod estado;
 mod fecha;
@@ -25,6 +26,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use comun::COMUN;
+use time::UtcOffset;
 
 /// Entre dos dibujos. Con mensajes sin parar, Vör no gasta la CPU en pintar lo que nadie llega a ver.
 const PAUSA: Duration = Duration::from_millis(20);
@@ -50,7 +52,9 @@ fn decir(linea: &str) {
 }
 
 fn sesion() -> ExitCode {
-    let resultado = terminal::abrir().and_then(dibujar);
+    // Antes que nada: con más de un hilo no se puede leer. Un cambio de zona horaria se ve al volver a abrir Vör.
+    let zona = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
+    let resultado = terminal::abrir().and_then(|pantalla| dibujar(pantalla, zona));
     terminal::restaurar();
     match (COMUN.bloquear().salir, resultado) {
         (Some(codigo), _) | (None, Ok(codigo)) => ExitCode::from(codigo),
@@ -62,7 +66,7 @@ fn sesion() -> ExitCode {
 }
 
 /// Dibuja cada novedad y, mientras no la haya, una vez por segundo, por la antigüedad. Termina cuando alguien pide salir.
-fn dibujar(mut pantalla: terminal::Pantalla) -> io::Result<u8> {
+fn dibujar(mut pantalla: terminal::Pantalla, zona: UtcOffset) -> io::Result<u8> {
     thread::spawn(red::escuchar);
     thread::spawn(terminal::teclado);
     let mut area = None;
@@ -77,7 +81,7 @@ fn dibujar(mut pantalla: terminal::Pantalla) -> io::Result<u8> {
             area = ahora;
             pantalla.resize(area.unwrap_or_default())?;
         }
-        pantalla.draw(|marco| pantalla::pintar(marco, &visto, Instant::now()))?;
+        pantalla.draw(|marco| pantalla::pintar(marco, &visto, zona, Instant::now()))?;
         thread::sleep(PAUSA);
         COMUN.esperar(visto.hasta_el_siguiente_segundo(Instant::now()));
     }
