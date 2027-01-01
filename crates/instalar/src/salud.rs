@@ -9,7 +9,9 @@
 //! se queda sin datos. Si hay datos o no, no se mira: dependen de la red.
 
 use std::collections::HashMap;
+use std::fs;
 use std::io::ErrorKind;
+use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -45,18 +47,8 @@ pub enum Veredicto {
 pub struct Insanas {
     /// La causa, para el mensaje.
     pub causa: String,
-    /// Si [`VANAHEIMD`] es una de ellas; `None` si otra falló antes de saberlo.
-    pub vanaheimd: Option<bool>,
-}
-
-impl From<String> for Insanas {
-    /// Un error de systemd, que no dice nada de ninguna unidad.
-    fn from(causa: String) -> Self {
-        Insanas {
-            causa,
-            vanaheimd: None,
-        }
-    }
+    /// Si [`VANAHEIMD`] es una de ellas.
+    pub vanaheimd: bool,
 }
 
 /// Cuándo se hizo una lectura, desde el reinicio. systemd puede tardar en contestar, y el estado que da es el de algún
@@ -106,58 +98,71 @@ impl Vigilancia {
 }
 
 /// Observa las unidades hasta que todas queden sanas (`Ok`) o una no pueda quedarlo o venza [`PLAZO`] (`Err` con la
-/// causa).
-pub fn vigilar(unidades: &[String]) -> Result<(), Insanas> {
+/// causa). Con `hasta_vanaheimd`, que otra falle no basta para acabar: se sigue hasta saber si [`VANAHEIMD`] queda sano.
+pub fn vigilar(unidades: &[String], hasta_vanaheimd: bool) -> Result<(), Insanas> {
     let inicio = Instant::now();
+    let seguir = hasta_vanaheimd && unidades.iter().any(|u| u == VANAHEIMD);
     let mut vigilancia = Vigilancia::default();
+    let mut vigiladas = unidades.to_vec();
+    let mut causas: Vec<String> = Vec::new();
     loop {
         let pedida = inicio.elapsed();
-        let estados = systemd::estado(unidades)?;
+        let estados = systemd::estado(&vigiladas).map_err(|causa| Insanas {
+            causa,
+            vanaheimd: false,
+        })?;
         let l = Lectura {
             pedida,
             llegada: inicio.elapsed(),
         };
         // Se observan todas en cada vuelta, también las que ya cumplieron su ventana: si una se cae mientras otra
         // todavía no está sana, su ventana vuelve a empezar.
-        let mut inestables: Vec<&str> = Vec::new();
+        let mut inestables: Vec<String> = Vec::new();
         let mut sin_socket = None;
-        for u in unidades {
+        let mut caidas: Vec<String> = Vec::new();
+        for u in &vigiladas {
             let o = estados.get(u).cloned().unwrap_or_default();
             match vigilancia.observar(u, &o, l) {
                 Veredicto::Sana if u == VANAHEIMD => sin_socket = sirve_el_socket(&o).err(),
                 Veredicto::Sana => {}
                 Veredicto::Enferma(causa) => {
-                    return Err(Insanas {
-                        causa,
-                        vanaheimd: (u == VANAHEIMD).then_some(true),
-                    });
+                    causas.push(causa);
+                    if !seguir || u == VANAHEIMD {
+                        return Err(Insanas {
+                            causa: causas.join("; "),
+                            vanaheimd: u == VANAHEIMD,
+                        });
+                    }
+                    caidas.push(u.clone());
                 }
-                Veredicto::Esperando => inestables.push(u),
+                Veredicto::Esperando => inestables.push(u.clone()),
             }
         }
-        if inestables.is_empty() && sin_socket.is_none() {
+        vigiladas.retain(|u| !caidas.contains(u));
+        let vanaheimd = sin_socket.is_some() || inestables.iter().any(|u| u == VANAHEIMD);
+        if causas.is_empty() && inestables.is_empty() && !vanaheimd {
             return Ok(());
         }
-        if inicio.elapsed() >= PLAZO {
-            let vanaheimd = sin_socket.is_some() || inestables.contains(&VANAHEIMD);
-            let mut causas = Vec::new();
-            if !inestables.is_empty() {
-                causas.push(format!(
-                    "{} no quedó active y estable {} s seguidos en {} s",
-                    inestables.join(", "),
-                    VENTANA.as_secs(),
-                    PLAZO.as_secs()
-                ));
-            }
-            if let Some(motivo) = sin_socket {
-                causas.push(format!(
-                    "{VANAHEIMD} corre, pero en {} s no sirvió {SOCKET}: {motivo}",
-                    PLAZO.as_secs()
-                ));
-            }
+        let vencido = inicio.elapsed() >= PLAZO;
+        if vencido && !inestables.is_empty() {
+            causas.push(format!(
+                "{} no quedó active y estable {} s seguidos en {} s",
+                inestables.join(", "),
+                VENTANA.as_secs(),
+                PLAZO.as_secs()
+            ));
+        }
+        if vencido && let Some(motivo) = sin_socket {
+            causas.push(format!(
+                "{VANAHEIMD} corre, pero en {} s no sirvió {SOCKET}: {motivo}",
+                PLAZO.as_secs()
+            ));
+        }
+        // Sin vencer, solo hay causas si otra falló y se seguía por vanaheimd, que ya está sano.
+        if vencido || (!causas.is_empty() && !vanaheimd) {
             return Err(Insanas {
                 causa: causas.join("; "),
-                vanaheimd: Some(vanaheimd),
+                vanaheimd,
             });
         }
         thread::sleep(PAUSA);
@@ -169,6 +174,10 @@ pub fn vigilar(unidades: &[String]) -> Result<(), Insanas> {
 fn sirve_el_socket(o: &Observacion) -> Result<(), String> {
     let socket = ipc::conectar(Path::new(SOCKET), ESPERA_SOCKET).map_err(|e| match e.kind() {
         ErrorKind::NotFound => "no existe".to_string(),
+        // A un fichero cualquiera tampoco se puede conectar, y vanaheimd no quita lo que no es suyo.
+        _ if fs::symlink_metadata(SOCKET).is_ok_and(|m| !m.file_type().is_socket()) => {
+            "en su sitio hay algo que no es un socket; mira qué es y quítalo".to_string()
+        }
         ErrorKind::ConnectionRefused => "nadie escucha en él".to_string(),
         _ => format!("no se pudo conectar: {e}"),
     })?;

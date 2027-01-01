@@ -143,8 +143,13 @@ Esas dos versiones llevan un `tmpfiles.d` que, al aplicarse por segunda vez, dej
 Con el instalador de la 0.2.4 o posterior, `--volver` e instalar una de ellas **se rechazan**: código 6, el mensaje nombra
 `estado.sock` y el Pi se queda con la versión que tenía.
 
-Con un instalador anterior, la orden termina bien, pero Vör sale en SIN DATOS y el registro dice
-`socket: estado=sin_socket`. Se arregla sin reiniciar nada:
+Vör puede quedarse en SIN DATOS en dos casos, con `socket: estado=sin_socket` en el registro:
+
+- con un instalador anterior, que da la orden por buena;
+- **si la versión que tenía el Pi era la 0.2.1 o la 0.2.2** y la nueva se rechaza por lo que sea: al reponerla pasa lo mismo, y
+  el mensaje dice que «tampoco» queda sana.
+
+Se arregla sin reiniciar nada:
 
 ```sh
 sudo setfacl -m m::rwx /run/vanaheim
@@ -152,19 +157,37 @@ sudo setfacl -m m::rwx /run/vanaheim
 
 `vanaheimd` lo reintenta cada 5 s. Reiniciar el Pi también lo arregla. Las versiones posteriores no lo necesitan.
 
+Si hay que volver a una de ellas de verdad, lanza `--volver` y, en otra sesión, esa misma orden mientras dice «comprobando la
+salud»: tiene 30 s.
+
+## Si el mensaje dice que en el sitio de `estado.sock` hay algo que no es un socket
+
+`vanaheimd` no quita lo que no es suyo, así que ninguna versión queda sana. Nada del proyecto lo pone ahí: antes de quitarlo,
+mira qué es y de quién, porque puede ser señal de que alguien entró en `vanaheimd`.
+
+```sh
+sudo ls -la /run/vanaheim
+sudo rm /run/vanaheim/estado.sock
+```
+
 ## Cambiar el instalador del Pi
 
 El que se usa es `/usr/local/sbin/vanaheim-instalar`. **Instalar una versión no lo cambia**, aunque el paquete traiga uno
 nuevo: hay que copiarlo a mano cuando una versión lo mejora, y antes de instalarla. La 0.2.4 lo necesita.
 
-Con el paquete ya verificado («Verificar una release a mano»), en el Pi y en la carpeta donde está:
+Con la firma ya comprobada («Verificar una release a mano»), en el Pi y en la carpeta donde está el paquete. Es una sola orden:
+si algo falla, no sigue.
 
 ```sh
-sha256sum -c SHA256SUMS
-tar -xzf vanaheim-X.Y.Z-aarch64.tar.gz bin/vanaheim-instalar
-sudo cp -p /usr/local/sbin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar.previo
-sudo install -o root -g root -m 0755 bin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar
+sha256sum -c SHA256SUMS &&
+  test ! -e /usr/local/sbin/vanaheim-instalar.previo &&
+  tar -xzf vanaheim-X.Y.Z-aarch64.tar.gz bin/vanaheim-instalar &&
+  sudo cp -p /usr/local/sbin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar.previo &&
+  sudo install -o root -g root -m 0755 bin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar &&
+  echo cambiado
 ```
+
+Si no dice `cambiado`, no se cambió. Puede ser que quede un `.previo` de otra vez: bórralo si el instalador de ahora funciona.
 
 Para deshacerlo: `sudo mv /usr/local/sbin/vanaheim-instalar.previo /usr/local/sbin/vanaheim-instalar`. Ningún servicio lo usa,
 así que no se reinicia nada.
