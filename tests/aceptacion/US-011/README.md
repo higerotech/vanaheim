@@ -6,6 +6,8 @@ El cliente del resumen v2 de Hlidskjalf: el binario `vanaheimd` y el módulo `do
 Las escribió un agente evaluador independiente antes de que existiera ninguna implementación. **El implementador no las
 edita.** Si un oráculo está mal, lo corrige el evaluador y lo valida Jeremi en CP-2.1.
 
+Cómo enseña Vör **AC-110** y **AC-112** en su cabecera se prueba en [`../US-010/README.md`](../US-010/README.md), «T-023 (HIG-297)».
+
 ## Cómo se ejecutan
 
 Desde la raíz del repositorio, con Python 3.11 o posterior y Docker:
