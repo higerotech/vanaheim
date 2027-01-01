@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.29
+version: 0.2.30
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -290,6 +290,16 @@ cambios:
     equipo no cabe ni acortado, se corta la primera palabra del título para que se vea. Vale para incidentes, avisos y silenciadas. Se
     ajustan además siete pruebas de T-022 que fallaban con el PC cargado, sin cambiar las reglas que comprueban.'
   carga: '2026-12-30: comentario en HIG-296'
+- fecha: '2027-01-01'
+  decidido_por: Jeremi Alcalá
+  cambio: 'T-081 nueva (HIG-369), tras instalar la 0.2.2 con Vör en SIN DATOS y el instalador dándola por buena. X1, siete reglas.
+    (1) vanaheimd, si se instala o se reinicia, solo queda sano cuando además su socket contesta y lo sirve el proceso nuevo, en los
+    mismos 30 s. (2) No se mira si hay datos. (3) Si no contesta, se vuelve a la versión anterior, código 6, y el mensaje nombra el
+    socket. (4) La versión recuperada se comprueba igual, sin retroceder más. (5) --volver sigue la misma regla, así que volver a la
+    0.2.1 o a la 0.2.2 se rechaza y se queda la actual. (6) Los 5 s de estabilidad se cuentan sin sumar lo que tarde systemd en
+    responder. (7) Los demás servicios, como hasta ahora. Cambia la X1 de T-003 y T-007, que miraba solo active. El instalador en uso
+    en el Pi es el de la 0.2.1 y nada lo actualiza: se cambia a mano una vez, antes de instalar la 0.2.4, y queda documentado.'
+  carga: '2027-01-01: comentario en HIG-369, en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -801,6 +811,74 @@ issues:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
       assisted_by: Claude Code:claude-opus-5-5
+- ref_local: T-081
+  repo: higerotech/vanaheim
+  titulo: 'vanaheim-instalar: comprobar que vanaheimd abre su socket y no dar por sana una versión con dos observaciones'
+  hito: 'R1 MVP: ver'
+  release: R1
+  ciclo: null
+  bloquea: []
+  proyecto: VANAHEIM
+  estimate: 3
+  prioridad: 3
+  labels:
+  - Tipo › Bug
+  - Componente › Vanaheim
+  estado: In Progress
+  linear: HIG-369
+  asignado: Jeremi
+  depende_de:
+  - T-007
+  - T-012
+  duplicado_de: null
+  contrato:
+    refs:
+    - US-001
+    - AC-002
+    - AC-003
+    - ADR-0001
+    - ADR-0002
+    spec: docs/01-requirements/vanaheim.md
+    diseno:
+    - docs/02-design/architecture.md
+    - ADR-0001
+    - ADR-0002
+    responsable_ejecucion: Jeremi
+    ejecutor: mixto
+    agente:
+      herramienta: Claude Code
+      modelo: claude-opus-5-6
+    steering:
+    - AGENTS.md
+    - ~/.claude/CLAUDE.md
+    alcance_permitido:
+    - Cargo.lock
+    - crates/instalar/**
+    - docs/05-deployment/release.md
+    - tests/aceptacion/US-001/**
+    alcance_prohibido:
+    - .github/**
+    - AGENTS.md
+    pruebas_protegidas:
+    - tests/aceptacion/US-001/**
+    entorno: sandbox_efimero_sin_red_ni_produccion
+    carril_riesgo: rojo
+    factores:
+    - 'carril Rojo: el instalador corre como root en el nodo'
+    revisores:
+      requeridos: 2
+      roles:
+      - Jeremi
+      - segunda revisión (code-review del agente)
+    plan_rollback: obligatorio en el PR
+    definicion_de_hecho:
+      hereda: US-001
+      adicional:
+      - la hipótesis de la regla 6 queda confirmada o descartada con una prueba
+    atribucion:
+      refs_trailer: 'Refs: <HIG-…>'
+      spec_trailer: 'Spec: <spec>#<AC>'
+      assisted_by: Claude Code:claude-opus-5-6
 - ref_local: T-010
   repo: higerotech/vanaheim
   titulo: 'vanaheimd: cliente del resumen v2 de Hlidskjalf con validación de esquema, token y frescura'
