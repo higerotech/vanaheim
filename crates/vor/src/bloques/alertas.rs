@@ -10,6 +10,8 @@ use crate::fecha;
 
 /// Más ancho, un nombre se corta. En columnas estrechas, un tercio.
 const NOMBRE: usize = 24;
+/// Lo mínimo de un nombre o de una palabra que se acortan: tres letras y su «…».
+const CORTO: usize = 4;
 /// Las horas imposibles no se quedan con el sitio del título.
 const CUANDO: usize = 13;
 
@@ -284,13 +286,18 @@ impl Entrada {
         piezas
     }
 
-    /// El texto en esas líneas como mucho. Lo que cede es el final del título, por palabras; si no cabe ni una, el equipo, que
-    /// antes de irse se acorta: el mismo servicio puede estar en dos.
+    /// El texto en esas líneas como mucho. Lo que cede es el final del título, por palabras; si no cabe ni una, se acorta el
+    /// equipo, luego esa palabra y al final se va el equipo: el mismo servicio puede estar en dos.
     fn en(&self, alto: usize, huecos: (usize, usize)) -> Vec<String> {
         // Una palabra ocupa al menos dos columnas, con su espacio.
         let sitio = huecos.0 + alto.saturating_sub(1) * huecos.1;
         let tope = self.titulo.len().min(sitio / 2 + 1);
-        for equipo in [NOMBRE, 4, 0] {
+        for equipo in [NOMBRE, CORTO, 0] {
+            if equipo == 0
+                && let Some(lineas) = self.con_la_palabra_partida(alto, huecos)
+            {
+                return lineas;
+            }
             for palabras in (1..=tope).rev() {
                 let lineas = partir(&self.piezas(palabras, equipo), huecos);
                 if lineas.len() <= alto {
@@ -305,6 +312,24 @@ impl Entrada {
             .map_or_else(String::new, |m| format!(" {m}"));
         let sitio = huecos.0.saturating_sub(Span::raw(&mas).width());
         vec![recortar(&self.titulo.join(" "), sitio) + &mas]
+    }
+
+    /// «Conte… en mid…»: en qué equipo es dice más que el resto de la palabra. Con otra línea, el equipo va en ella.
+    fn con_la_palabra_partida(&self, alto: usize, huecos: (usize, usize)) -> Option<Vec<String>> {
+        self.equipo.as_ref()?;
+        let titulo = |sitio| recortar(&self.titulo.join(" "), sitio);
+        let cabe = |equipo, ancho: usize| {
+            let detras = self.piezas(0, equipo).join(" ");
+            Some((ancho.checked_sub(Span::raw(&detras).width())?, detras))
+        };
+        if alto > 1
+            && huecos.0 >= CORTO
+            && let Some((_, detras)) = cabe(NOMBRE, huecos.1).or_else(|| cabe(CORTO, huecos.1))
+        {
+            return Some(vec![titulo(huecos.0), detras]);
+        }
+        let (sitio, detras) = cabe(CORTO, huecos.0)?;
+        (sitio > CORTO).then(|| vec![format!("{} {detras}", titulo(sitio - 1))])
     }
 }
 
@@ -405,6 +430,19 @@ mod pruebas {
             |equipo| entrada("Unidad en fallo desde el arranque", Some(equipo)).en(1, (15, 24));
         assert_eq!(en("midgard"), ["Unidad… en mid…"]);
         assert_eq!(en("nidavellir"), ["Unidad… en nid…"]);
+    }
+
+    #[test]
+    fn la_primera_palabra_se_parte_antes_de_perder_el_equipo() {
+        let en = |ancho| entrada("Contenedor caído", Some("midgard")).en(1, (ancho, 40));
+        assert_eq!(en(19), ["Contenedor… en mid…"]);
+        assert_eq!(en(18), ["Contenedo… en mid…"]);
+        assert_eq!(en(12), ["Con… en mid…"]);
+        // Con menos de tres letras no diría nada: cede el equipo.
+        assert_eq!(en(11), ["Contenedor…"]);
+        // Una palabra que no cabe en su línea, con otra libre: el equipo va en ella.
+        let larga = entrada("PrometheusTargetMissing", Some("midgard"));
+        assert_eq!(larga.en(2, (17, 26)), ["PrometheusTarget…", "en midgard"]);
     }
 
     #[test]

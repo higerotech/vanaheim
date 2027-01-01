@@ -80,19 +80,22 @@ SIN_EDAD = serie("h-sin-edad", [resumen(RECIENTES), (resumen(RECIENTES), {"edad_
 
 # --- h16 y h17: pasa el tiempo sin que llegue nada, y con el reloj de pared saltando
 def callado(ident, mensajes, pasos, **mas):
-    guion = [["leer"]] + [x for i, m in enumerate(mensajes) for x in (["orden", "o%d" % i], ["mandar", A.linea(A.objeto(**dict({"version": marca(i)}, **m)))])]
-    return A.caso(ident, [A.ARRANCA, A.lanzar(GRANDE, **mas), A.orden("o0"), A.ver(marca(0))] + pasos, A.servidor(guion, [["leer"]]))
+    pares = [x for i, m in enumerate(mensajes) for x in (["orden", "o%d" % i], ["mandar", A.linea(A.objeto(**dict({"version": marca(i)}, **m)))])]
+    # Tras más de 10 s callado, Vör vuelve a conectarse: lo que viene después del primer mensaje le llega también así.
+    return A.caso(ident, [A.ARRANCA, A.lanzar(GRANDE, **mas), A.orden("o0"), A.ver(marca(0))] + pasos, A.servidor([["leer"]] + pares, [["leer"]] + pares[2:]), pulso=True)
 
 
 AL_VUELO = [incidente("reciente", "Empezó hace nada", hace=20), critico("minuto", "Va a hacer un minuto", hace=55), silenciada("vence", "Está a punto", queda=5),
             silenciada("vence-luego", "Aún le queda", queda=40)]
-CORRE = callado("h-corre", [{"res": resumen(AL_VUELO), "edad_s": 0}], [A.foto("t0", calma=0.4), A.esperar(3), A.foto("t1", calma=0.1), A.esperar(4), A.foto("t2", calma=0.1)])
+CORRE = callado("h-corre", [{"res": resumen(AL_VUELO), "edad_s": 0}], [A.esperar(8), A.foto("fin")])
+CORRE_S = (0.5, 3.5, 7.6)  # los instantes que se miran, desde que se mandó
 SALTA = callado("h-salta", [{"res": resumen(AL_VUELO), "edad_s": 0}],
                 [A.paso("reloj", s=7200), A.foto("t0", calma=1.3), A.paso("reloj", s=-3 * DIA), A.foto("t1", calma=1.3), A.paso("reloj", s=90 * DIA), A.foto("t2", calma=1.3),
                  A.esperar(8), A.foto("viejo", calma=0.1)], reloj=True)
 #: 53 s al llegar, y vanaheimd se retrasa: a los 8 s el resumen ya tiene más de 60, y aún no han pasado los 10 sin mensajes.
-SE_PASA = callado("h-se-pasa", [{"res": resumen(RECIENTES), "edad_s": 53}, {"res": resumen(RECIENTES), "edad_s": 0}],
-                  [A.foto("c0", calma=0.3), A.esperar(3), A.foto("antes", calma=0.1), A.esperar(5.2), A.foto("viejo", calma=0.1), A.orden("o1"), A.ver(marca(1)), A.foto("vuelto")])
+LLEGA_CON = 53
+SE_PASA = callado("h-se-pasa", [{"res": resumen(RECIENTES), "edad_s": LLEGA_CON}, {"res": resumen(RECIENTES), "edad_s": 0}],
+                  [A.esperar(9.6), A.orden("o1"), A.ver(marca(1)), A.foto("vuelto")])
 #: 11 s sin mensajes, y el último ya traía un resumen de hace 40.
 CALLA = [callado("h-calla-%d" % s, [{"res": resumen(RECIENTES), "edad_s": s}], [A.foto("c0"), A.esperar(11.5), A.foto("viejo", calma=0.1), A.esperar(2), A.foto("mas-viejo", calma=0.1)])
          for s in (0, 40)]
@@ -179,6 +182,10 @@ class H_Tiempo(C.ConVor):
         self.assertIsNone(C.RE_HACE.search(C.cabecera_de(f, SENSORES)), "SENSORES no sale del resumen.\n%s" % f)
         self.sensores(f)
 
+    @staticmethod
+    def dice_de_cuando(f):
+        return C.RE_HACE.search(C.cabecera_de(f, RED)) is not None
+
     def atenuado(self, f, fresca, viejo):
         """Regla 7 y decisión 19 de T-021: con otro estilo y sin ningún color de nivel; o, si es reciente, igual."""
         for b, textos in ((RED, ("wan1", "wan2", "PIA")), (NODOS, B.CASA), (ALERTAS, ("reciente", "de-antes", "Empezó"))):
@@ -195,10 +202,15 @@ class H_Tiempo(C.ConVor):
         for ident in ENVEJECE:
             res, fotos = self.lista(ident)
             for i, (s, viejo) in enumerate(EDADES):
-                with self.subTest(ident, edad_s=s):
-                    a, b = C.pasado(res, i, fotos[i])
-                    self.antiguedad_del_titulo(fotos[i], *((s + a, s + b) if viejo else (None, None)))
-                    self.atenuado(fotos[i], fotos[0], viejo)
+                vistas = C.fotogramas(res, i)
+                self.assertTrue(vistas, res.ver())
+                for v in vistas:
+                    with self.subTest(ident, edad_s=s, t=v.t):
+                        contado = C.como_mucho(res, i, v)
+                        ya = C.ya_viejo(s, v, contado, self.dice_de_cuando)
+                        self.assertTrue(ya or not viejo)
+                        self.antiguedad_del_titulo(v, *((s, s + contado) if ya else (None, None)))
+                        self.atenuado(v, fotos[0], ya)
             n = len(EDADES)
             sin_nada, sin_nada_viejo, vuelto = fotos[n:]
             self.assertEqual(C.frase(sin_nada, ALERTAS, C.SIN_INCIDENTES), {VERDE}, "%s" % sin_nada)
@@ -216,13 +228,21 @@ class H_Tiempo(C.ConVor):
     def test_h18c_se_hace_viejo_entre_dos_mensajes(self):
         """Regla 7: la edad del resumen sigue corriendo aunque no llegue otro mensaje."""
         res = self.caso(SE_PASA)
-        fresca, antes, viejo, vuelto = (self.foto(res, x) for x in ("c0", "antes", "viejo", "vuelto"))
-        a, b = C.pasado(res, 0, viejo)
-        self.assertLess(b, A.VIGENCIA_S, "entorno: la foto llega tarde")
-        self.antiguedad_del_titulo(antes, None, None)
-        self.atenuado(antes, fresca, False)
-        self.antiguedad_del_titulo(viejo, 53 + a, 53 + b)
-        self.atenuado(viejo, fresca, True)
+        _empieza, mandado = C.mandado(res, 0)
+        vistas = C.fotogramas(res)
+        self.assertTrue(vistas, res.ver())
+        for v in vistas:
+            with self.subTest(t=v.t):
+                contado = C.como_mucho(res, 0, v)
+                ya = C.ya_viejo(LLEGA_CON, v, contado, self.dice_de_cuando)
+                self.antiguedad_del_titulo(v, *((LLEGA_CON, LLEGA_CON + contado) if ya else (None, None)))
+                self.atenuado(v, vistas[0], ya)
+        cambio = next((v.t for v in vistas if self.dice_de_cuando(v)), None)
+        self.assertIsNotNone(cambio, "nunca se hace viejo.\n" + res.ver())
+        # Antes de los 10 s sin mensajes, que es otra regla. Si el equipo se paró justo entonces, ese rato no cuenta.
+        plazo = C.RESUMEN_S + 1 - LLEGA_CON
+        self.assertLess(cambio - mandado, plazo + 0.7 + C.frenado(res, mandado + plazo - 0.1, cambio), "tarda en hacerse viejo.\n" + res.ver())
+        vuelto = self.foto(res, "vuelto")
         self.antiguedad_del_titulo(vuelto, None, None)
 
     def test_h19_mas_de_10_s_sin_mensajes(self):
@@ -235,28 +255,32 @@ class H_Tiempo(C.ConVor):
                 for nombre in ("viejo", "mas-viejo"):
                     f = self.foto(res, nombre)
                     self.dice(f, "SIN_DATOS", res)
-                    a, b = C.pasado(res, 0, f)
+                    a, b = C.lapso_en(res, 0, f.t)
                     self.antiguedad_del_titulo(f, s + a, s + b)
                     self.atenuado(f, fresca, True)
 
     def test_h16_el_tiempo_corre(self):
         """Regla 5: sin mensajes nuevos la antigüedad crece y al silencio le queda menos, hasta que vence."""
-        self.corre(self.caso(CORRE), ("t0", "t1", "t2"))
+        res = self.caso(CORRE)
+        self.foto(res, "fin")
+        self.corre(res, [C.mandado(res, 0)[1] + s for s in CORRE_S])
 
     def test_h17_el_reloj_del_pi_no_cuenta(self):
         """Regla 5: salta dos horas adelante, tres días atrás y tres meses adelante."""
         res = self.caso(SALTA)
-        self.corre(res, ("t0", "t1", "t2"))
+        # A los 10 s sin mensajes ya no hay colores: es otra regla.
+        self.corre(res, [min(self.foto(res, x).t, C.mandado(res, 0)[0] + A.VIGENCIA_S - 0.5) for x in ("t0", "t1", "t2")])
         f = self.foto(res, "viejo")
-        self.antiguedad_del_titulo(f, *C.pasado(res, 0, f))
+        self.antiguedad_del_titulo(f, *C.lapso_en(res, 0, f.t))
 
-    def corre(self, res, nombres):
-        for nombre in nombres:
-            with self.subTest(nombre):
-                f = self.foto(res, nombre)
+    def corre(self, res, instantes):
+        """En esos instantes la cuenta no puede ir atrasada; y en ningún fotograma, adelantada."""
+        vistas = [(v, (0, C.como_mucho(res, 0, v))) for v in C.fotogramas(res)]
+        for f, lapso in [(C.pantalla(res, t), C.lapso_en(res, 0, t)) for t in instantes] + [x for x in vistas if x[1][1] < A.VIGENCIA_S]:
+            with self.subTest(t=f.t):
                 lee = self.leer(f, AL_VUELO)
                 for c in AL_VUELO:
-                    self.entrada(lee, c, C.pasado(res, 0, f))
+                    self.entrada(lee, c, lapso)
 
     def test_h20_lo_que_no_cabe_tambien_se_atenua(self):
         """Reglas 7 y 9, y decisión 23 de T-021: atenuado, `+N` no lleva color, y cuenta lo mismo."""

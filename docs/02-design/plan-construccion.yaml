@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.28
+version: 0.2.29
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -284,6 +284,12 @@ cambios:
     incidente al +N. Y la cabecera pasa a SIN DATOS a la vez que se atenúan los bloques, cuando el resumen tiene más de 60 s o no se
     sabe su edad.'
   carga: '2026-12-29: comentario en HIG-296'
+- fecha: '2026-12-30'
+  decidido_por: Jeremi Alcalá
+  cambio: 'Tras ver Vör en el Pi, excepción a la decisión 18 de T-022, con 3 pruebas y las decisiones 28 a 32 validadas (CP-2.1): si el
+    equipo no cabe ni acortado, se corta la primera palabra del título para que se vea. Vale para incidentes, avisos y silenciadas. Se
+    ajustan además siete pruebas de T-022 que fallaban con el PC cargado, sin cambiar las reglas que comprueban.'
+  carga: '2026-12-30: comentario en HIG-296'
 equipo: HIG
 convencion_epicas: hito
 escala:

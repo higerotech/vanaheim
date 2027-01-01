@@ -135,6 +135,18 @@ sha256sum -c SHA256SUMS
 `SHA256SUMS`. Las dos tienen que terminar bien. En el Pi la clave pública es `/etc/vanaheim/minisign.pub`, y quien
 verifica antes de instalar es `vanaheim-instalar` (T-003).
 
+## Volver a la 0.2.1 o a la 0.2.2 en el Pi
+
+Esas dos versiones llevan un `tmpfiles.d` que, al aplicarse por segunda vez, deja a `vanaheimd` sin poder abrir
+`estado.sock`: `vanaheim-instalar --volver` termina bien, pero Vör sale en SIN DATOS y el registro dice
+`socket: estado=sin_socket`. Pasa también al instalar una de ellas sobre otra. Se arregla sin reiniciar nada:
+
+```sh
+sudo setfacl -m m::rwx /run/vanaheim
+```
+
+`vanaheimd` lo reintenta cada 5 s. Reiniciar el Pi también lo arregla. Las versiones posteriores no lo necesitan.
+
 ## Rotar la clave
 
 Se rota si la clave se compromete o se pierde, o si sale del environment por error.

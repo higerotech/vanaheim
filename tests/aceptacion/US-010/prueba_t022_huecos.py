@@ -77,8 +77,8 @@ POR_EDAD = serie("k-por-edad", [m for _q, m, _e in CABECERAS], libre=True)
 # --- k12 y k13: 55 s al llegar. A los 6 ya son 61, y aún no han pasado los 10 sin mensajes.
 EDAD, QUEDAN = 55, 6
 M0, M1 = (A.linea(A.objeto("NORMAL", res=resumen(DOS), version=marca(i), edad_s=s, motivo=MOTIVO)) for i, s in ((0, EDAD), (1, 0)))
-SE_PASA = A.caso("k-se-pasa", [A.ARRANCA, A.lanzar(NORMAL), A.ver(marca(0)), A.foto("antes"), A.esperar(6.7), A.foto("viejo", calma=0.1), A.orden("vuelve"), A.ver(marca(1)),
-                               A.foto("vuelto")], A.servidor([["leer"], ["mandar", M0], ["orden", "vuelve"], ["mandar", M1]]))
+SE_PASA = A.caso("k-se-pasa", [A.ARRANCA, A.lanzar(NORMAL), A.ver(marca(0)), A.esperar(8.5), A.orden("vuelve"), A.ver(marca(1)), A.foto("vuelto")],
+                 A.servidor([["leer"], ["mandar", M0], ["orden", "vuelve"], ["mandar", M1]], [["leer"], ["orden", "vuelve"], ["mandar", M1]]), pulso=True)
 CALLADO = A.caso("k-callado", [A.ARRANCA, A.lanzar(NORMAL), A.ver(marca(0)), A.esperar(11.5), A.foto("f", calma=0.1)], A.servidor([["leer"], ["mandar", M0]], [["leer"]]))
 
 
@@ -212,34 +212,42 @@ class K_Cabecera(C.ConVor):
     def test_k11_segun_la_edad(self):
         """Más de 60 s, o sin saberse, es SIN DATOS diga lo que diga el mensaje. Si no trae resumen ni edad, manda el mensaje."""
         res = self.caso(POR_EDAD)
-        fotos = {q: self.foto(res, str(i)) for i, (q, _m, _e) in enumerate(CABECERAS)}
+        vistas = [C.fotogramas(res, i) for i in range(len(CABECERAS))]
+        self.assertTrue(all(vistas), res.ver())
+        fotos = {q: v[0] for (q, _m, _e), v in zip(CABECERAS, vistas)}
         for i, (que, _m, estado) in enumerate(CABECERAS):
-            with self.subTest(que):
-                self.dice(fotos[que], estado, res)
-                if que in ("61 s", "sin edad", "omitido, 61 s"):
-                    a, b = C.pasado(res, i, fotos[que])
-                    self.resumen_viejo(fotos[que], res, *((61 + a, 61 + b) if que != "sin edad" else ()))
-                    self.assertEqual(rotulo(fotos[que], "SIN DATOS"), rotulo(fotos["lo dice vanaheimd"], "SIN DATOS"),
-                                     "SIN DATOS se ve igual lo diga quien lo diga (decisión).\n%s" % fotos[que])
+            edad = {"60 s": 60, "omitido, 60 s": 60, "61 s": 61, "omitido, 61 s": 61}.get(que)
+            for f in vistas[i]:
+                with self.subTest(que, t=f.t):
+                    contado = C.como_mucho(res, i, f)
+                    # A los 60 s aún no: solo si puede haber pasado ya un segundo entero se admite que lo dé por viejo.
+                    viejo = que == "sin edad" or edad is not None and C.ya_viejo(edad, f, contado, lambda v: v.estados() == ["SIN DATOS"])
+                    self.dice(f, "SIN_DATOS" if viejo else estado, res)
+                    if viejo:
+                        self.resumen_viejo(f, res, *((edad, edad + contado) if edad else ()))
+                        self.assertEqual(rotulo(f, "SIN DATOS"), rotulo(fotos["lo dice vanaheimd"], "SIN DATOS"),
+                                         "SIN DATOS se ve igual lo diga quien lo diga (decisión).\n%s" % f)
         self.assertIn(DE_NORNAS, fotos["lo dice vanaheimd"].cabecera, "se pierde el motivo de vanaheimd (decisión).\n%s" % fotos["lo dice vanaheimd"])
 
     def test_k12_se_hace_viejo_entre_dos_mensajes(self):
         """A la vez que los bloques, en cada fotograma; y con un resumen reciente, como al principio."""
         res = self.caso(SE_PASA)
-        antes, viejo, vuelto = (self.foto(res, x) for x in ("antes", "viejo", "vuelto"))
-        t0 = res.enviado(M0)
-        self.assertLess(viejo.t - t0, A.VIGENCIA_S, "entorno: la foto llega tarde")
-        self.resumen_viejo(viejo, res, *(EDAD + x for x in C.pasado(res, 0, viejo)))
-        for f in (antes, vuelto):
+        vuelto, vistas = self.foto(res, "vuelto"), C.fotogramas(res)
+        self.assertTrue(vistas, res.ver())
+        empieza, mandado = C.mandado(res, 0)
+        for f in (vistas[0], vuelto):
             self.dice(f, "NORMAL", res)
-        self.assertEqual(rotulo(vuelto, "NORMAL"), rotulo(antes, "NORMAL"), "%s" % vuelto)
-        vistas = [v for v in res.a.vistas if v.completa() and marca(0) in v.pie]
+        self.assertEqual(rotulo(vuelto, "NORMAL"), rotulo(vistas[0], "NORMAL"), "%s" % vuelto)
         for v in vistas:
             caduco = C.RE_HACE.search(C.cabecera_de(v, RED)) is not None
             self.assertEqual(v.estados(), ["SIN DATOS" if caduco else "NORMAL"], "la cabecera y los bloques no cambian a la vez.\n%s" % v)
+            if caduco:
+                self.resumen_viejo(v, res, EDAD, EDAD + C.como_mucho(res, 0, v))
         cambio = next((v.t for v in vistas if v.estados() == ["SIN DATOS"]), None)
         self.assertIsNotNone(cambio, res.ver())
-        self.assertTrue(QUEDAN - 0.1 <= cambio - t0 <= QUEDAN + 1.5, "llega con %d s, y cambia a los %.1f s.\n%s" % (EDAD, cambio - t0, res.ver()))
+        # Nunca antes, por cargado que esté el equipo. Después, lo que tarde en repintar, sin contar el rato que el equipo estuvo parado.
+        self.assertGreaterEqual(cambio - empieza, QUEDAN - 0.1, "llega con %d s, y cambia antes de los 61.\n%s" % (EDAD, res.ver()))
+        self.assertLess(cambio - mandado, QUEDAN + 1.5 + C.frenado(res, mandado + QUEDAN - 0.1, cambio), "llega con %d s, y tarda en cambiar.\n%s" % (EDAD, res.ver()))
 
     def test_k13_y_ademas_10_s_sin_mensajes(self):
         """Regla 3 de T-020: entonces sí, «hace N s» es lo que hace del último mensaje."""

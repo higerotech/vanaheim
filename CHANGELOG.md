@@ -8,6 +8,23 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-01-01
+
+Corrige la pérdida de permisos al actualizar, que dejó a Vör sin datos al instalar la 0.2.2. Es otra versión intermedia del
+Gate 2, que sigue abierto y cortará la 0.3.0.
+
+### Cambiado
+
+- **Vör, alertas en pantallas estrechas** (T-022, HIG-296): si el mismo fallo está en dos equipos y el nombre del equipo no cabe, se
+  corta la primera palabra del título para enseñarlo, por ejemplo «Conte… en mid…». Con un nombre de servicio largo y un
+  «(+N)» puede seguir sin caber.
+
+### Corregido
+
+- **Vör sin datos después de actualizar** (HIG-321): al instalar una versión sobre otra, `/run/vanaheim` perdía el permiso de
+  escritura de los servidores, y `vanaheimd` no podía abrir `estado.sock`. Pasó en el Pi al instalar la 0.2.2. Volver a la
+  0.2.1 o a la 0.2.2 lo repite: el arreglo a mano está en `docs/05-deployment/release.md`.
+
 ## [0.2.2] - 2026-12-29
 
 Primera versión con Vör, la pantalla del Pi, de solo lectura. `vanaheimd` le pasa los datos nuevos del resumen: CPU, RAM,
@@ -198,7 +215,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/higerotech/vanaheim/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0

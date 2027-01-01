@@ -45,6 +45,7 @@ LECTURA = 985  # vanaheim-lectura, en el /etc/group del caso
 TIC = os.sysconf("SC_CLK_TCK")
 MS_BIND = 1 << 12
 PR_SET_CHILD_SUBREAPER = 36
+PULSO_S, PARON_S = 0.02, 0.05
 
 
 def montar(que, donde, tipo=None, modo=0):
@@ -73,7 +74,7 @@ class Conexion:
     def __init__(self, servidor, s, k):
         self.servidor, self.s, self.k = servidor, s, k
         self.reloj = servidor.caso.reloj
-        self.t, self.fin, self.recibido, self.enviados = self.reloj(), None, b"", []
+        self.t, self.fin, self.recibido, self.enviados, self.empezados = self.reloj(), None, b"", [], []
         self.primera = threading.Event()
         self.cerrada = False
         for f in (self._leer, self._guion):
@@ -94,6 +95,7 @@ class Conexion:
                 self.primera.set()
 
     def _mandar(self, clave, datos=None):
+        self.empezados.append([self.reloj(), clave])
         self.s.sendall(self.servidor.caso.datos[clave] if datos is None else datos)
         self.enviados.append([self.reloj(), clave])
 
@@ -150,7 +152,8 @@ class Conexion:
             pass
 
     def volcar(self):
-        return {"t": self.t, "fin": self.fin, "cerrada_aqui": self.cerrada, "recibido": b64(self.recibido), "enviados": self.enviados}
+        return {"t": self.t, "fin": self.fin, "cerrada_aqui": self.cerrada, "recibido": b64(self.recibido), "enviados": self.enviados,
+                "empezados": self.empezados}
 
 
 class Servidor:
@@ -485,6 +488,7 @@ class Caso:
         self.cerrojo = threading.Lock()
         self.nucleo = None
         self.indiscretas = []  # conexiones a los otros sockets de la carpeta
+        self.parones = []  # con `pulso`: [desde, hasta] de cada rato en el que el equipo no dejó correr ni al banco
 
     def reloj(self):
         return round(time.monotonic() - self.origen, 4)
@@ -515,6 +519,15 @@ class Caso:
         while True:
             s.accept()
             self.indiscretas.append(nombre)
+
+    def _pulso(self):
+        antes = self.reloj()
+        while True:
+            time.sleep(PULSO_S)
+            ahora = self.reloj()
+            if ahora - antes > PULSO_S + PARON_S:
+                self.parones.append([antes, ahora])
+            antes = ahora
 
     def poner_fichero(self, nombre, texto):
         with open("/mnt/" + nombre, "w") as h:
@@ -616,6 +629,8 @@ class Caso:
         self.preparar()
         if self.d.get("nucleo"):
             self.nucleo_preparar(self.d["nucleo"])
+        if self.d.get("pulso"):
+            threading.Thread(target=self._pulso, daemon=True).start()
         for x in self.d["pasos"]:
             self.hacer(x)
         hilos = [threading.Thread(target=v.despedir) for v in self.vors.values()]
@@ -623,7 +638,7 @@ class Caso:
             h.start()
         for h in hilos:
             h.join()
-        res = {"final": self.reloj(), "vors": {k: v.volcar() for k, v in self.vors.items()}, "indiscretas": self.indiscretas,
+        res = {"final": self.reloj(), "vors": {k: v.volcar() for k, v in self.vors.items()}, "indiscretas": self.indiscretas, "parones": self.parones,
                "servidores": [{"t": s.t, "conexiones": [c.volcar() for c in s.conexiones]} for s in self.servidores]}
         if self.nucleo:
             self.nucleo.kill()

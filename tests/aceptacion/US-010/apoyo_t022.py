@@ -17,6 +17,7 @@ El oráculo sale de:
 Nunca de una implementación: cuando se escribió no existía ninguna. Lo que decidió el evaluador está en el README.
 """
 
+import copy
 import datetime
 import os
 import re
@@ -43,12 +44,14 @@ NO_SE_SABE = "no se sabe"
 CALLA_GJALLARHORN = "gjallarhorn no responde"
 CALLA_MIMIR = "mimir no responde"
 SIN_SENSORES = A.SIN_SENSORES
+LETRAS_MINIMAS = 3  # de una palabra partida o de un equipo acortado, sin contar «…» (decisión 29)
 
 #: Interfaz que fija el evaluador (README).
 RE_APARTE = re.compile(r"silenciad|observaci", re.I)  # el rótulo de la regla 3
 RE_RESTO = re.compile(r"\s*\+(\d+)(?!\d)")  # la última línea del bloque, si no cabe todo
 RE_GRUPO = re.compile(r"(?<![\w+])\+(\d+)(?!\d)")  # las alertas de más de un incidente
 RE_CORTE = re.compile(r"…|\.\.\.")
+RE_CUANDO = re.compile(r"(?:(?:hace|quedan?)\s+)?(?<![\w.,/])\d+ ?(?:min|días?|s|h|d)(?!\w)")
 RE_HACE = re.compile(r"hace\s+(\d+) ?(min|días?|s|h|d)(?!\w)")
 
 # --------------------------------------------------------------------------------------------- lo que llega
@@ -209,6 +212,23 @@ class Lectura:
         self.textos = {c: B.Texto(filas[i:i + self.lineas[c]]) for c, i in donde.items()}
         self.vistas = sorted(donde, key=donde.get)
 
+    def cabria(self, c, desde):
+        """Lo que cabe en una entrada cuyo título empieza en esa posición de su texto, sin mirar cómo se ha repartido el sitio: el equipo acortado al
+        mínimo con la primera palabra entera, el equipo con las dos al mínimo, y la primera palabra entera sin el equipo."""
+        if self.lineas[c] > 1:
+            return True, True, True  # en la segunda línea hay sitio de sobra
+        # El sitio del título llega hasta la antigüedad más larga de las que se ven: van en una columna.
+        horas = [RE_CUANDO.search(self.textos[x].texto) for x in self.vistas]
+        fin = min((m.start() for m in horas if m), default=len(self.textos[c].texto))
+        palabra, sigue = c.titulo.split()[0], len(c.titulo.split()) > 1
+        grupo = RE_GRUPO.search(self.textos[c].texto)
+        grupo = len(next(x for x in self.textos[c].texto.split() if grupo.group() in x)) + 1 if grupo else 0
+        entera = len(palabra) + sigue
+        corto = lambda n: min(n, LETRAS_MINIMAS + 1)  # noqa: E731 - con su «…»
+        sitio = fin - 1 - desde - grupo
+        con = sitio - len(" en ") - corto(len(c.host))
+        return entera <= con, corto(entera) <= con, entera <= sitio
+
     @staticmethod
     def _empieza(fila, c):
         """Por su identificador o, si tiene host, por el host con el identificador detrás, en la misma línea."""
@@ -227,6 +247,18 @@ def palabras_a_la_vista(t, titulo, desde=0):
             return n, t.texto[desde:].split()
         desde = m.end()
     return len(lista), t.texto[desde:].split()
+
+
+def a_la_vista(texto, palabra, desde=0):
+    """(principio, final, cuántas letras) de una palabra entera, o de su principio con «…» detrás. None si no está."""
+    m = re.compile(r"(?<![\w.-])%s(?![\w.-])" % re.escape(palabra)).search(texto, desde)
+    if m:
+        return m.span() + (len(palabra),)
+    for n in range(len(palabra), 0, -1):
+        m = re.compile(r"(?<![\w.-])%s(?:…|\.\.\.)" % re.escape(palabra[:n])).search(texto, desde)
+        if m:
+            return m.span() + (n,)
+    return None
 
 
 def entre(texto, desde, hasta, minimo=0):
@@ -259,6 +291,49 @@ def pasado(res, i, f, en="a"):
     return max(0, f.t - hora - 1.4), f.t - hora + 0.1
 
 
+# --- la grabación. Con el PC cargado, una foto puede llegar tarde o antes de que Vör haya podido repintar. Lo que escribió Vör está grabado con
+# su hora, así que lo que depende de un segundo justo se mira en su instante, y no cuando se pudo hacer la foto (README, decisión 32).
+
+
+def mandado(res, i):
+    """Cuándo empezó y cuándo acabó de mandarse el mensaje `i`. Vör no puede haberlo leído antes de lo primero."""
+    return tuple(min(t for c in res.conexiones for t, x in c[k] if x == "d%d" % i) for k in ("empezados", "enviados"))
+
+
+def fotogramas(res, i=0):
+    """Los fotogramas enteros que enseñan el mensaje `i` de una serie. El pie es lo último que se pinta."""
+    return [v for v in res.a.vistas if v.completa() and B.marca(i) in v.pie]
+
+
+def como_mucho(res, i, v):
+    """Los segundos que Vör puede haber contado como mucho en un fotograma: ninguna carga hace que cuente más."""
+    return v.t - mandado(res, i)[0] + 0.01
+
+
+def ya_viejo(edad_s, v, contado, dice):
+    """Regla 7: si un fotograma tiene que dar por viejo el resumen que llegó con esa edad. Cuando puede haber cumplido los 61 s o no, vale lo que
+    diga la pantalla, y lo demás tiene que ir con ello."""
+    return True if edad_s > RESUMEN_S else False if edad_s + contado < RESUMEN_S + 1 else dice(v)
+
+
+def frenado(res, desde, hasta):
+    """Lo que duraron los parones que tocan ese rato. Sin carga, 0. Solo en los casos con `pulso`."""
+    return sum(b - a for a, b in res.parones if a < hasta and b > desde)
+
+
+def pantalla(res, t):
+    """Lo que se veía en ese instante."""
+    v = copy.copy([v for v in res.a.vistas if v.t <= t][-1])
+    v.t = t
+    return v
+
+
+def lapso_en(res, i, t):
+    """Como `pasado`, para cualquier instante. Lo que Vör tarda en repintar es lo mismo que allí, más lo que el equipo estuvo parado."""
+    empieza, acaba = mandado(res, i)
+    return max(0, t - acaba - 1.4 - frenado(res, t - 3, t)), t - empieza + 0.01
+
+
 class ConVor(B.ConVor):
 
     def setUp(self):
@@ -288,13 +363,15 @@ class ConVor(B.ConVor):
         pasado desde la hora del resumen. Devuelve si el título se ve entero."""
         t, que = lee.textos[c], "«%s»\n%s" % (lee.textos[c], lee.f)
         self.assertEqual(t.tonos(), {c.color} - {None}, "%s tiene que ir en %s: %s" % (c.id, c.color or "ningún color", que))
-        if c.host:
+        if c.host and entero:
             self.assertRegex(t.texto, r"(?<![\w.-])%s(?![\w.-])" % re.escape(c.host), "no dice de qué host es %s: %s" % (c.id, que))
         grupo = RE_GRUPO.search(t.texto)
         self.assertEqual(int(grupo.group(1)) if grupo else 0, c.mas, "las alertas que hay además de la del título (regla 1): " + que)
         principio = t.texto.index(c.id) + len(c.id)
         if con_hora:
             self.hora(t, c, lapso, principio, que)
+        if c.host and not entero:
+            return self.con_equipo(lee, c, principio, que)
         vistas, detras = palabras_a_la_vista(t, c.titulo, principio)
         lista = c.titulo.split()
         if vistas < len(lista) and not entero:
@@ -306,6 +383,31 @@ class ConVor(B.ConVor):
         self.assertEqual(vistas, len(lista), "del título falta «%s», o está partida (regla 10): %s" % (" ".join(lista[vistas:]), que))
         self.assertNotRegex(t.texto, RE_CORTE, "el título está entero y parece cortado: " + que)
         return True
+
+    def con_equipo(self, lee, c, principio, que):
+        """Decisiones 18 y 28 a 31, si puede faltar sitio y la entrada tiene equipo: el equipo se ve, aunque sea acortado. La primera palabra del título
+        solo se parte si con ella entera el equipo no cabe ni acortado. Devuelve si el título se ve entero."""
+        t, lista = lee.textos[c], c.titulo.split()
+        equipo = a_la_vista(t.texto, c.host)
+        self.assertTrue(equipo is None or equipo[2] >= min(LETRAS_MINIMAS, len(c.host)), "del equipo no quedan ni %d letras (decisión): %s" % (LETRAS_MINIMAS, que))
+        if equipo and equipo[0] >= principio:
+            # Sin el equipo, y sin el «en» que lleva delante: el título también puede tener uno.
+            desde = re.search(r"(?:(?<!\S)en\s+)?$", t.texto[:equipo[0]]).start()
+            t = copy.copy(t)
+            t.texto = t.texto[:desde] + " " * (equipo[1] - desde) + t.texto[equipo[1]:]
+        vistas, detras = palabras_a_la_vista(t, c.titulo, principio)
+        cortado = vistas < len(lista)
+        primera = a_la_vista(t.texto, lista[0], principio)
+        self.assertIsNotNone(primera, "del título no se ve nada: " + que)
+        self.assertGreaterEqual(primera[2], min(LETRAS_MINIMAS, len(lista[0])), "de la primera palabra no quedan ni %d letras (decisión): %s" % (LETRAS_MINIMAS, que))
+        if vistas and cortado:
+            self.assertRegex(" ".join(detras), r"^(…|\.\.\.)", "después de una palabra entera solo se corta por palabras enteras, y con «…» (decisión): " + que)
+        cabe_entera, cabe_partida, cabe_sola = lee.cabria(c, primera[0])
+        if equipo is None:
+            self.assertFalse(cabe_partida, "el equipo cabe, aunque sea acortado, y no se ve (decisión): " + que)
+        if not vistas:
+            self.assertFalse(cabe_entera if equipo else cabe_sola, "parte «%s» sin que haga falta (decisión): %s" % (lista[0], que))
+        return not cortado
 
     def hora(self, t, c, lapso, principio, que):
         """La antigüedad o lo que le queda al silencio. A un contador no se le pide ninguna, porque no se sabe desde cuándo."""
@@ -330,6 +432,8 @@ class ConVor(B.ConVor):
             self.assertIsNone(entre(sueltas, 0, 1e12, principio), "se inventa lo que le queda (regla 5): " + que)
             return
         a, b = c.queda - lapso[1], c.queda - lapso[0]
+        if a <= 0 < b and entre(sueltas, 0, b, principio) is None:
+            b = 0  # puede haber vencido ya: vale que lo diga, y si no lo dice, lo que le quede (decisión)
         if b > 0:
             self.assertIsNotNone(entre(sueltas, max(a, 0), b, principio), "le quedan entre %d y %d s (regla 3): %s" % (a, b, que))
         else:
