@@ -25,7 +25,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use crate::args::Orden;
 use crate::fallo::Fallo;
 use crate::paquete;
-use crate::salud;
+use crate::salud::{self, Insanas};
 use crate::systemd::{self, Ficha};
 use crate::unidades::{self, Definiciones};
 use crate::verificar;
@@ -262,7 +262,10 @@ fn instalar(
     let resultado = colocar(base, &marca, &nuevo)
         .and_then(|()| enlazar(base, &marca))
         .and_then(|()| cambiar_unidades(&marca, &dejar, &ir))
-        .and_then(|unidades| arrancar(&unidades).map(|()| unidades));
+        .and_then(|unidades| {
+            arrancar(&unidades).map_err(|i| Fallo::Salud(i.causa))?;
+            Ok(unidades)
+        });
     let reiniciadas = match resultado {
         Ok(u) => u,
         Err(f) => return Err(revertir(base, &marca, f)),
@@ -339,7 +342,12 @@ fn volver(base: &Path) -> Result<String, Fallo> {
         Err(f) => return Err(revertir(base, &marca, f)),
     };
     let salud = arrancar(&reiniciadas);
-    // Sana o no, la vuelta está hecha y no se deshace (T-003).
+    if let Err(insanas) = &salud
+        && let Some(causa) = falla_vanaheimd(&reiniciadas, insanas)
+    {
+        return Err(revertir(base, &marca, Fallo::Salud(causa)));
+    }
+    // Aunque otra unidad no quede sana, la vuelta está hecha y no se deshace (T-003).
     quitar_marca(base)?;
     match salud {
         Ok(()) => Ok(format!(
@@ -348,11 +356,10 @@ fn volver(base: &Path) -> Result<String, Fallo> {
             nombre_de(&marca.enlaces.actual),
             marca.resumen(&reiniciadas)
         )),
-        Err(Fallo::Salud(causa)) => Err(Fallo::Salud(format!(
-            "se volvió a la versión {}, pero no pasó la comprobación de salud: {causa}",
-            marca.version
+        Err(i) => Err(Fallo::Salud(format!(
+            "se volvió a la versión {}, pero no pasó la comprobación de salud: {}",
+            marca.version, i.causa
         ))),
-        Err(f) => Err(f),
     }
 }
 
@@ -718,11 +725,27 @@ fn cambiar_unidades(
 }
 
 /// Arranca o reinicia las unidades y espera a que queden sanas.
-fn arrancar(unidades: &[String]) -> Result<(), Fallo> {
+fn arrancar(unidades: &[String]) -> Result<(), Insanas> {
     avisar_salud(unidades);
-    systemd::reiniciar(unidades)
-        .and_then(|()| salud::vigilar(unidades))
-        .map_err(Fallo::Salud)
+    systemd::reiniciar(unidades)?;
+    salud::vigilar(unidades)
+}
+
+/// Por qué [`salud::VANAHEIMD`] no quedó sano al volver, si no quedó: entonces la vuelta se deshace (T-081), y con las
+/// demás unidades no. Si otra falló antes de saberlo, se mira solo.
+fn falla_vanaheimd(reiniciadas: &[String], insanas: &Insanas) -> Option<String> {
+    match insanas.vanaheimd {
+        Some(true) => Some(insanas.causa.clone()),
+        Some(false) => None,
+        None => {
+            let suyo: Vec<String> = reiniciadas
+                .iter()
+                .filter(|u| *u == salud::VANAHEIMD)
+                .cloned()
+                .collect();
+            salud::vigilar(&suyo).err().map(|i| i.causa)
+        }
+    }
 }
 
 /// Resultado de deshacer una orden.
@@ -850,11 +873,9 @@ fn revertir(base: &Path, marca: &Marca, causa: Fallo) -> Fallo {
         notas.push("la vuelta atrás no terminó: repite la orden para completarla".into());
     }
     if let Err(e) = rearranque {
-        notas.push(format!(
-            "no se pudieron reiniciar con la versión anterior: {e}"
-        ));
+        notas.push(format!("no se pudieron reiniciar con esa versión: {e}"));
     } else if let Err(e) = salud::vigilar(&reiniciadas) {
-        notas.push(format!("con la versión anterior tampoco quedan sanas: {e}"));
+        notas.push(format!("con esa versión tampoco quedan sanas: {}", e.causa));
     }
     let con_notas = |mut mensaje: String| {
         for n in &notas {
@@ -925,10 +946,11 @@ fn quitar_marca(base: &Path) -> Result<(), Fallo> {
 /// Salud de lo que se rearrancó al recoger una orden a medias.
 fn vigilar_recuperadas(unidades: &[String], version: &Version) -> Result<(), Fallo> {
     avisar_salud(unidades);
-    salud::vigilar(unidades).map_err(|causa| {
+    salud::vigilar(unidades).map_err(|i| {
         Fallo::Salud(format!(
             "se recogió la orden anterior, que quedó a medias, pero la versión {version} no pasó la comprobación de \
-             salud: {causa}"
+             salud: {}",
+            i.causa
         ))
     })
 }

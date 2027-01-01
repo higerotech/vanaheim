@@ -138,14 +138,36 @@ verifica antes de instalar es `vanaheim-instalar` (T-003).
 ## Volver a la 0.2.1 o a la 0.2.2 en el Pi
 
 Esas dos versiones llevan un `tmpfiles.d` que, al aplicarse por segunda vez, deja a `vanaheimd` sin poder abrir
-`estado.sock`: `vanaheim-instalar --volver` termina bien, pero Vör sale en SIN DATOS y el registro dice
-`socket: estado=sin_socket`. Pasa también al instalar una de ellas sobre otra. Se arregla sin reiniciar nada:
+`estado.sock`.
+
+Con el instalador de la 0.2.4 o posterior, `--volver` e instalar una de ellas **se rechazan**: código 6, el mensaje nombra
+`estado.sock` y el Pi se queda con la versión que tenía.
+
+Con un instalador anterior, la orden termina bien, pero Vör sale en SIN DATOS y el registro dice
+`socket: estado=sin_socket`. Se arregla sin reiniciar nada:
 
 ```sh
 sudo setfacl -m m::rwx /run/vanaheim
 ```
 
 `vanaheimd` lo reintenta cada 5 s. Reiniciar el Pi también lo arregla. Las versiones posteriores no lo necesitan.
+
+## Cambiar el instalador del Pi
+
+El que se usa es `/usr/local/sbin/vanaheim-instalar`. **Instalar una versión no lo cambia**, aunque el paquete traiga uno
+nuevo: hay que copiarlo a mano cuando una versión lo mejora, y antes de instalarla. La 0.2.4 lo necesita.
+
+Con el paquete ya verificado («Verificar una release a mano»), en el Pi y en la carpeta donde está:
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf vanaheim-X.Y.Z-aarch64.tar.gz bin/vanaheim-instalar
+sudo cp -p /usr/local/sbin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar.previo
+sudo install -o root -g root -m 0755 bin/vanaheim-instalar /usr/local/sbin/vanaheim-instalar
+```
+
+Para deshacerlo: `sudo mv /usr/local/sbin/vanaheim-instalar.previo /usr/local/sbin/vanaheim-instalar`. Ningún servicio lo usa,
+así que no se reinicia nada.
 
 ## Rotar la clave
 

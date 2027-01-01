@@ -376,7 +376,9 @@ name = "instalar"
 version = "0.2.3"
 dependencies = [
  "flate2",
+ "ipc",
  "minisign-verify",
+ "rustix",
  "sha2",
  "signal-hook",
  "tar",

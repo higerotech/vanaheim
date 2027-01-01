@@ -8,6 +8,13 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+### Corregido
+
+- **El instalador ya no da por buena una versión que deja a Vör sin datos (HIG-369).** Si `vanaheimd` no abre su socket en 30 s,
+  se vuelve a la versión anterior con código 6. `--volver` hace lo mismo, así que volver a la 0.2.1 o a la 0.2.2 se rechaza.
+  Tampoco da por sano un servicio ya caído cuando systemd tarda en contestar. **Hay que copiar el instalador al Pi a mano**
+  antes de instalar esta versión: los pasos están en `docs/05-deployment/release.md`.
+
 ## [0.2.3] - 2027-01-01
 
 Corrige la pérdida de permisos al actualizar, que dejó a Vör sin datos al instalar la 0.2.2. Es otra versión intermedia del
