@@ -8,7 +8,6 @@ use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Padding, Paragraph};
-use time::UtcOffset;
 
 use crate::bloques::alertas::Alertas;
 use crate::bloques::{self, APAGADO, Fila};
@@ -26,8 +25,7 @@ pub const RESUMEN_S: f64 = 60.0;
 /// Lo que dice SENSORES hasta que haya uno (T-065).
 const SIN_SENSORES: &str = "sin sensores dados de alta";
 
-/// `zona`: la del Pi, para las horas.
-pub fn pintar(marco: &mut Frame, visto: &Visto, zona: UtcOffset, ahora: Instant) {
+pub fn pintar(marco: &mut Frame, visto: &Visto, ahora: Instant) {
     let area = marco.area();
     let [arriba, cuerpo, pie] = Layout::vertical([
         Constraint::Length(2),
@@ -40,7 +38,7 @@ pub fn pintar(marco: &mut Frame, visto: &Visto, zona: UtcOffset, ahora: Instant)
         segundos: datos.edad,
         caduco: datos.caduco,
     };
-    let lineas = cabecera::lineas(visto, &edad, zona, ahora, area.width.into());
+    let lineas = cabecera::lineas(visto, &edad, ahora, area.width.into());
     marco.render_widget(Paragraph::new(lineas), arriba);
     pintar_pie(marco, pie, visto);
 

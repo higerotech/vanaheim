@@ -7,7 +7,7 @@ use dominio::estado::EstadoGlobal;
 use dominio::sondeo::Estado;
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
-use time::{Duration, OffsetDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime};
 
 use crate::bloques::{antiguedad, recortar};
 use crate::comun::Visto;
@@ -23,13 +23,7 @@ pub struct Edad {
 /// El rótulo, su color y lo que se dice al lado.
 type Titular = (&'static str, Color, String);
 
-pub fn lineas(
-    visto: &Visto,
-    edad: &Edad,
-    zona: UtcOffset,
-    ahora: Instant,
-    ancho: usize,
-) -> Vec<Line<'static>> {
+pub fn lineas(visto: &Visto, edad: &Edad, ahora: Instant, ancho: usize) -> Vec<Line<'static>> {
     let sin_noticias = visto.ultimo.is_none() || viejo(visto, ahora);
     let mut avisos = Vec::new();
     let (rotulo, color, detalle) = match &visto.ultimo {
@@ -47,7 +41,7 @@ pub fn lineas(
             let desde_el_mensaje = ahora.saturating_duration_since(*llegada).as_secs_f64();
             let contacto = |destinos: &[&str]| {
                 let hace = mensaje.sondeo.contacto(destinos);
-                ultimo_contacto(hace, desde_el_mensaje, visto.hora.to_offset(zona))
+                ultimo_contacto(hace, desde_el_mensaje, visto.hora)
             };
             match caida {
                 Some(Caida::Midgard) => (
@@ -82,7 +76,7 @@ pub fn lineas(
             rotulo,
             Span::raw(format!(" {}", recortar(&detalle, libre))),
         ]),
-        Line::from(format!(" {}", avisos.join(" · "))).fg(Color::Yellow),
+        Line::from(recortar(&format!(" {}", avisos.join(" · ")), ancho)).fg(Color::Yellow),
     ]
 }
 
@@ -190,7 +184,6 @@ fn causa(fallo: Option<&str>) -> &'static str {
         Some("ilegible") => "no se entiende lo que envía Nornas",
         Some("token_invalido") => "falta el token o no vale",
         Some("sin_configurar") => "falta la dirección de Nornas o no vale",
-        Some("sin_autorizacion") => "Nornas no acepta el token",
         // De un vanaheimd más nuevo.
         Some(_) => "Nornas no da otro más nuevo",
     }
@@ -198,6 +191,8 @@ fn causa(fallo: Option<&str>) -> &'static str {
 
 #[cfg(test)]
 mod pruebas {
+    use time::UtcOffset;
+
     use super::*;
 
     /// 2027-01-02 a las 02:30 UTC, en una zona de cuatro horas menos: aún es día 1.

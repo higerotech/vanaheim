@@ -16,7 +16,7 @@ pub const VIGENCIA: Duration = Duration::from_secs(10);
 pub struct Visto {
     /// El último mensaje que se entendió, y cuándo llegó.
     pub ultimo: Option<(Arc<Mensaje>, Instant)>,
-    /// La hora del Pi cuando llegó.
+    /// La hora local del Pi cuando llegó.
     pub hora: OffsetDateTime,
     /// Después llegó otro que no se entiende.
     pub ilegible: bool,
