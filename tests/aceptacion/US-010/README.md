@@ -315,7 +315,8 @@ quedan libres.
   le queda a un silencio no lleva `hace` delante.
 - **`+N` de un incidente** va dentro de su entrada. **`+N` de lo que no cabe** abre la última línea del bloque y cuenta entradas, no líneas.
 - **El rótulo de las silenciadas y los contadores** es una línea con `silenciad…` u `observación`. Lo que va aparte está debajo.
-- **Un título cortado** lleva `…` o `...` detrás de la última palabra entera.
+- **Un título cortado** lleva `…` o `...` detrás de la última palabra entera, salvo la excepción de la decisión 28.
+- **Un equipo acortado** es su principio con `…` o `...` detrás. Solo se admite en una entrada a la que le puede faltar sitio.
 - **Palabras fijas,** en mayúsculas o minúsculas: `sin incidentes` (en verde), `no se sabe`, `Gjallarhorn no responde`, `Mimir no responde` (en el título o dentro de RED
   y de NODOS Y SERVICIOS, y no en ALERTAS), `sin sensores dados de alta` y `—` (solo para lo que falta).
 - **`hace N`** de un resumen viejo va en la línea del título de `RED`, `NODOS Y SERVICIOS` y `ALERTAS`. **Atenuado** es con otro estilo que con datos recientes
@@ -343,7 +344,7 @@ quedan libres.
 | h13 | Incidentes que empiezan después de la hora del resumen | 5 |
 | h14 | El resumen sin su hora, y con horas imposibles | 5 |
 | h15 | Mensajes nuevos con un resumen de hace 0 s a 3 días: la antigüedad suma lo que ha pasado | 5 |
-| h16, h17 | El tiempo corre sin mensajes; y el reloj del Pi salta dos horas, tres días atrás y tres meses | 5 |
+| h16, h17 | El tiempo corre sin mensajes, ni atrasado ni adelantado en ningún fotograma; y el reloj del Pi salta dos horas, tres días atrás y tres meses | 5 |
 | h18, h18b, h18c | El resumen de hace 0, 25, 59, 60, 61 y 75 s, 15 min, 1 h, 5 h y 3 días; sin saberse su edad; y uno que cumple los 60 s entre dos mensajes. Al volver, como antes | 7, AC-111 |
 | h19 | Más de 10 s sin mensajes, con el resumen reciente y con uno que ya tenía 40 s | 7, AC-111 |
 | h20 | Atenuado y sin sitio: `+N` cuenta lo mismo y va sin color | 7, 9 |
@@ -382,6 +383,7 @@ Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-
     El detalle de una WAN cede antes que el túnel: ese incidente ya está en ALERTAS.
 17. **La regla 10 vale en ALERTAS.** RED sigue como en T-021.
 18. **Un título cortado termina en `…`, detrás de una palabra entera** (c12). Solo se parte una palabra que no cabe en una línea, y sin perder nada de ella (c15).
+    **Excepción** (Jeremi, 2026-12-29): la primera palabra también se parte si solo así se ve en qué equipo es (decisiones 28 a 31).
 19. **Un nombre larguísimo se recorta** antes que tapar el título, el `+N` o la antigüedad (c16).
 
 ### Cambios en las pruebas de T-020 y T-021
@@ -435,6 +437,50 @@ lado de otra cosa, como el `+N`. Las palabras del detalle de la cabecera no se f
 27. **Con más de 10 s sin mensajes manda la regla 3 de T-020** (k13), aunque además el resumen sea viejo: `hace N s` es lo que hace del último mensaje.
 
 **Sin fijar:** el sitio de la frase, su marca, las palabras del detalle y si con la cabecera ya en SIN DATOS se avisa de un corte de menos de 10 s.
+
+### El equipo antes que una palabra entera (2026-12-29)
+
+Con unas 120×30 y doce incidentes o más, cada uno se queda en una línea estrecha. Si el mismo servicio falla con el mismo título en dos equipos y el equipo no
+cabe, las dos líneas se leen igual. Jeremi aprobó el 2026-12-29 una excepción a la decisión 18: cuando el equipo no cabe ni con la primera palabra entera, se
+corta también esa palabra, por ejemplo `Conte… en mid…`. Si con palabras enteras el equipo cabe, aunque sea acortado, no se parte ninguna. Las pruebas están
+en `prueba_t022_equipos.py` y se escribieron antes que el código.
+
+| Pruebas | Qué comprueban |
+|---|---|
+| d11 | Siete listas de 12 a 24 entradas en 120×30, 126×31 y 140×30, con los límites justos: el equipo se ve donde cabe, y solo se parte una palabra donde hace falta. Se cumple además todo lo de c12 |
+| d12 | Las mismas listas en 80×24, 119×40 y 200×30, donde hay sitio: la primera palabra entera, el equipo a la vista y ninguna palabra partida |
+| d13 | La lectura acepta dieciocho líneas buenas y rechaza catorce con un solo defecto |
+
+Lo que cabe se mide en la pantalla: desde donde empieza el título hasta la columna de la antigüedad, sin el `+N`. No se fija cuántas letras más se enseñan de la
+palabra o del equipo cuando hay sitio para más de una forma de repartirlo.
+
+**Decisiones 28 a 31, del evaluador, validadas por Jeremi el 2026-12-30 (CP-2.1):**
+
+28. **Solo se parte la primera palabra, y solo si con ella entera el equipo no cabe ni acortado al mínimo** (d11, d12). No se parte para enseñar más letras del
+    equipo, ni una segunda palabra detrás de una entera.
+29. **De la palabra y del equipo quedan al menos tres letras** y su `…`, o enteros si son más cortos (d11, d13). Con menos no dicen nada. Tres letras bastan
+    para distinguir midgard, nidavellir y vanaheim; dos equipos que empezaran igual no se distinguirían.
+30. **Si ni así cabe, cede el equipo** y vale la decisión 18, con la palabra entera (d11, d13). El `+N` y la antigüedad no ceden, por la regla 1. Pasa en 120×30 con un
+    nombre de catorce letras y `(+10)` o más, o con cualquier `+N` si además alguna antigüedad es como `hace 12 min`: ahí, dos equipos se pueden seguir leyendo igual.
+31. **Vale igual para los avisos y las silenciadas que tengan equipo** (d11, con avisos). Jeremi habló de incidentes; el problema es el mismo.
+
+### Las horas con el PC cargado (2026-12-29)
+
+h16, h17, h18, h18c y k11 fallaban a veces sin ningún error de Vör, y h19 y k12 podían fallar por lo mismo. Con parones de alrededor de 1 s pasaban cuatro cosas: la foto
+llegaba tarde y el resumen de 60 s ya tenía 61; el silencio podía haber vencido o no; los retrasos se sumaban hasta pasar de los 10 s sin mensajes, que es otra regla;
+o la foto se hacía antes de que Vör hubiera podido repintar. Las reglas que se comprueban son las mismas. Cambia cómo se mide:
+
+- **Se juzga la grabación y no la foto.** El banco graba cada byte con su hora: se mira lo que había en la pantalla en el instante que interesa, y todos los fotogramas.
+- **Nada puede ir adelantado, haya la carga que haya.** Un equipo lento retrasa las cosas, pero no las adelanta. Se cuenta desde que empezó a mandarse el mensaje, y se
+  exige en cada fotograma: ni un silencio vencido antes de tiempo, ni un resumen viejo antes de los 61 s, ni una antigüedad de más.
+- **Lo que va atrasado tiene el mismo margen que antes,** más lo que duraron los parones de ese momento. Los mide el banco con un pulso cada 20 ms (`pulso`) y, sin
+  carga, son 0. Otras pruebas (c11, c12, c15, c18, i13) aún pueden fallar con el PC muy cargado, si la foto se hace antes de que Vör pinte.
+- **Si un fotograma puede estar a los dos lados del límite,** vale cualquiera de los dos, pero entero: con todo lo que va con él.
+
+**Decisión 32, del evaluador, validada por Jeremi el 2026-12-30 (CP-2.1):**
+
+32. **Un silencio que puede haber vencido ya o no** (h16, h17) vale tanto si dice que ha vencido como si dice lo que le queda, sin pasarse. Solo cuando el margen de la
+    medida incluye el final. Sin carga eso solo ocurre en algún fotograma suelto: a los 3,5 s se exige que aún le quede, y a los 7,6 s, que ya no.
 
 ### Sin fijar y sin prueba
 

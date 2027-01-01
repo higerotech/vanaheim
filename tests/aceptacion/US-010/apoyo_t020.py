@@ -350,7 +350,7 @@ class Resultado:
         self.ident, self.error = ident, d.get("error")
         if self.error:
             return
-        self.final, self.indiscretas = d["final"], d["indiscretas"]
+        self.final, self.indiscretas, self.parones = d["final"], d["indiscretas"], d["parones"]
         self.vors = {k: Vor(self, k, v) for k, v in d["vors"].items()}
         self.a = self.vors.get("a")
         self.conexiones = []
