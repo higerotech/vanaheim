@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.31
+version: 0.2.32
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -306,6 +306,21 @@ cambios:
     6, que --volver se deshaga solo si falla vanaheimd y no si falla otro servicio, se revisará cuando el instalador lleve más
     servicios en el Pi.'
   carga: '2027-01-01: comentario en HIG-369'
+- fecha: '2027-01-01'
+  decidido_por: Jeremi Alcalá
+  cambio: 'X1 de T-023: diez reglas. Solo cambia Vör: vanaheimd ya envía el sondeo y Vör lo ignoraba. (1) Manda lo primero que se
+    cumpla: más de 10 s sin mensajes de vanaheimd (SIN DATOS), midgard no responde, midgard vivo sin Yggdrasil, sin autorización,
+    resumen de más de 60 s (SIN DATOS) y el estado del resumen. (2) «midgard no responde (sondeo local)», en rojo, si han caído su
+    ping, su DNS y Nornas; AC-121 no hablaba del DNS. (3) «midgard vivo, Yggdrasil sin responder», en ámbar, si Nornas ha caído y
+    contesta el ping o el DNS. (4) Las dos dicen la hora del último contacto y cuánto hace; sin ninguno, «sin contacto desde que
+    arrancó vanaheimd». (5) Cambia en cuanto el sondeo declara la caída, aunque el resumen sea reciente, pero si la última petición
+    a Nornas salió bien manda el resumen. (6) La segunda línea avisa de otros caídos sin cambiar el estado: nidavellir, el DNS de
+    midgard e internet si fallan sus dos destinos; con midgard caído, solo nidavellir, y añade que puede ser la red del Pi.
+    (7) SIN DATOS por un resumen viejo dice su antigüedad y la causa; a los 60 s justos aún vale. (8) «sin autorización» lleva la
+    causa, ningún estado y nunca el token. (9) Los bloques no cambian: se atenúan a los 60 s. (10) Se entiende sin color y cabe en 80
+    columnas; un destino sin configurar o sin medir no cuenta como caído, y sin datos del sondeo la cabecera funciona igual. El
+    alcance se amplía al resto de Vör, a sus pruebas y a la documentación.'
+  carga: '2027-01-01: X1 en un comentario de HIG-297; issue en In Progress'
 equipo: HIG
 convencion_epicas: hito
 escala:
@@ -1419,7 +1434,7 @@ issues:
   labels:
   - Tipo › Feature
   - Componente › Vanaheim
-  estado: Backlog
+  estado: In Progress
   linear: HIG-297
   asignado: Jeremi
   depende_de:
@@ -1441,19 +1456,23 @@ issues:
     ejecutor: mixto
     agente:
       herramienta: Claude Code
-      modelo: claude-opus-5-5
+      modelo: claude-opus-5-6
     steering:
     - AGENTS.md
     - ~/.claude/CLAUDE.md
     alcance_permitido:
-    - crates/vor/src/cabecera.rs
-    - crates/dominio/src/cabecera.rs
+    - crates/vor/**
+    - crates/dominio/src/**
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
+    - CHANGELOG.md
+    - docs/02-design/**
     alcance_prohibido:
     - .github/**
     - AGENTS.md
     pruebas_protegidas:
+    - tests/aceptacion/US-010/**
     - tests/aceptacion/US-011/**
     - tests/aceptacion/US-012/**
     entorno: sandbox_efimero_sin_red_ni_produccion
@@ -1471,7 +1490,7 @@ issues:
     atribucion:
       refs_trailer: 'Refs: <HIG-…>'
       spec_trailer: 'Spec: <spec>#<AC>'
-      assisted_by: Claude Code:claude-opus-5-5
+      assisted_by: Claude Code:claude-opus-5-6
 - ref_local: T-024
   repo: higerotech/vanaheim
   titulo: 'Vör: detalle de una entidad con gráfica de la última hora, navegación por teclado, ayuda y filtro'
