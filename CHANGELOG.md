@@ -8,6 +8,11 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-01-01
+
+Corrige la pérdida de permisos al actualizar, que dejó a Vör sin datos al instalar la 0.2.2. Es otra versión intermedia del
+Gate 2, que sigue abierto y cortará la 0.3.0.
+
 ### Cambiado
 
 - **Vör, alertas en pantallas estrechas** (T-022, HIG-296): si el mismo fallo está en dos equipos y el nombre del equipo no cabe, se
@@ -210,7 +215,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/higerotech/vanaheim/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/higerotech/vanaheim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/higerotech/vanaheim/compare/v0.1.0...v0.2.0
