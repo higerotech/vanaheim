@@ -1,7 +1,7 @@
 # Plan de construcción de Vanaheim (dimensionamiento-linear). Generado; la fuente de verdad de los AC es vanaheim.yaml.
 schema: plan-construccion/1
 feature: F-vanaheim
-version: 0.2.30
+version: 0.2.31
 fecha: '2026-12-25'
 estado: approved
 checkpoints:
@@ -300,6 +300,12 @@ cambios:
     responder. (7) Los demás servicios, como hasta ahora. Cambia la X1 de T-003 y T-007, que miraba solo active. El instalador en uso
     en el Pi es el de la 0.2.1 y nada lo actualiza: se cambia a mano una vez, antes de instalar la 0.2.4, y queda documentado.'
   carga: '2027-01-01: comentario en HIG-369, en In Progress'
+- fecha: '2027-01-01'
+  decidido_por: Jeremi Alcalá
+  cambio: 'CP-2.1 de T-081: validadas las 17 pruebas y las 10 decisiones del evaluador. La sospecha de la regla 6 se reproduce. La
+    6, que --volver se deshaga solo si falla vanaheimd y no si falla otro servicio, se revisará cuando el instalador lleve más
+    servicios en el Pi.'
+  carga: '2027-01-01: comentario en HIG-369'
 equipo: HIG
 convencion_epicas: hito
 escala:
