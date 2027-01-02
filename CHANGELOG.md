@@ -8,6 +8,11 @@ El cierre de cada gate AI-DLC corta versión (Gate 0 → 0.1.0, Gate 1 → 0.2.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-01-01
+
+Vör distingue midgard apagado de un fallo de Yggdrasil. Es otra versión intermedia del Gate 2, que sigue abierto y cortará la
+0.3.0. El instalador no cambia: sirve el de la 0.2.4.
+
 ### Añadido
 
 - **Vör, la cabecera con el sondeo local** (T-023, HIG-297): si se apaga midgard dice «midgard no responde» en rojo, y si solo
@@ -234,7 +239,8 @@ hasta un incremento 0.1.x.
 - `tools/prd.py` deriva del YAML las secciones de historias, la trazabilidad (`requirementDiagram`), el cuadrante
   DREAD y la RTM; el CI comprueba que están al día.
 
-[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/higerotech/vanaheim/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/higerotech/vanaheim/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/higerotech/vanaheim/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/higerotech/vanaheim/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/higerotech/vanaheim/compare/v0.2.1...v0.2.2
