@@ -488,3 +488,97 @@ o la foto se hacía antes de que Vör hubiera podido repintar. Las reglas que se
   horaria, qué se enseña si Gjallarhorn no responde y aun así llegan incidentes, y las palabras de un resumen sin edad.
 - **El tiempo real de silencio** se prueba hasta unos 14 s; las edades mayores las dice el mensaje.
 - **La consola de verdad,** con sus símbolos y sus 16 colores, se mira a mano (T-026).
+
+## T-023 (HIG-297): la cabecera con el sondeo local
+
+Qué dice la cabecera de Vör cuando midgard o Yggdrasil no responden, de qué otros caídos avisa y qué causa da de un resumen viejo. Cubren **AC-121**, **AC-122**,
+**AC-110**, **AC-112** y las diez reglas de la X1 de T-023 (Jeremi, 2027-01-01), y repasan **AC-114**. Las escribió el evaluador antes de que existiera el código.
+**El implementador no las edita.**
+
+```sh
+python tests/aceptacion/US-010/ejecutar_t023.py -v
+```
+
+Las variables son las de T-020. Tarda alrededor de un minuto con `VANAHEIM_CACHE_CARGO`; la primera vez se suma la compilación. El contenedor está en la zona horaria
+`Asia/Kolkata` (+05:30): una hora en UTC no se le parece, y su día cambia a otra hora.
+
+### Interfaz que se comprueba
+
+Solo lo que hace falta para leer la pantalla. Los símbolos, las demás palabras y dónde va cada cosa dentro de la línea quedan libres.
+
+- **La cabecera** es lo que hay encima de `RED`: dos líneas, siempre.
+- **Textos literales,** enteros y en cualquiera de las dos líneas: `midgard no responde (sondeo local)`, `midgard vivo, Yggdrasil sin responder`, `sin contacto desde que
+  arrancó vanaheimd` y `puede ser la red del Pi`.
+- **El color** es el de la frase, en la letra o en el fondo: rojo la primera y ámbar la segunda.
+- **El último contacto** se lee `último contacto HH:MM, hace N`, o `último contacto DD/MM HH:MM, hace N` si no fue hoy. `N` lleva número y unidad (`s`, `min`, `h`, `d` o
+  `días`), redondeado como sea.
+- **Los avisos** van en la segunda línea. Nombran `nidavellir`, `DNS` o `internet`, en mayúsculas o minúsculas, con alguna palabra como `responde`, `responden` o `caído`.
+  Cuando no toca avisar de uno, su nombre no sale en la cabecera.
+- **Un resumen viejo** dice `hace N`, que es su edad. **Una causa cortada** es su principio con `…` o `...` detrás.
+
+### Casos
+
+| Pruebas | Qué comprueban | Regla |
+|---|---|---|
+| q11 | Las 64 combinaciones de ping, DNS y Nornas, con un resumen bueno, fallando, viejo, ausente y con 401. Nidavellir e internet pasan también por todos sus estados. Los bloques no cambian ni en el color | 1, 2, 3, 5, 6, 9, 10 |
+| q12 | Con Nornas caído, otras tres situaciones: repite un resumen viejo, aún no hubo ninguna petición, y el resumen no cabía en el mensaje | 5 |
+| q13 | Dieciocho combinaciones de avisos, escritas a mano. Un aviso no cambia la primera línea | 6 |
+| q14, q15 | Doce cabeceras en 80×24, 100×26, 119×40, 120×30 y 240×67: nada fijo se corta | 10 |
+| o11 | Diez horas escritas a mano: hoy, ayer por poco, el cambio de año, fin de febrero y hace una semana | 4 |
+| o12 | De quién es el último contacto, con los tres en todos los órdenes, sin alguno y sin ninguno | 4 |
+| o13 | Sin mensajes nuevos la hora no se mueve y `hace` sigue contando, ni atrasado ni adelantado | 4 |
+| o14, o15 | El reloj del Pi salta dos horas, tres días atrás y tres meses; y arranca en 1970 | 4 |
+| y11 | 59, 60 y 61 s con seis sondeos, también si el mensaje aún dice NORMAL | 1, 7, AC-110 |
+| y12 | Un resumen que llega con 60 s y envejece a la vista, con cada fallo: edad y causa, distinta en cada uno | 7 |
+| y13 | Las nueve causas de `vanaheimd` con edades de 61 s a 3 días y sin resumen, en 80 y en 120 columnas | 7, 10 |
+| y14 | Un 401, con avisos, seguido de la caída de Nornas y de midgard, y la vuelta | 8, AC-112 |
+| y15 | Más de 10 s sin mensajes después de midgard caído: nada del sondeo queda a la vista. Tampoco antes del primer mensaje | 1 |
+| y16 | Un apagado entero y su vuelta, escritos a mano | 5 |
+| x11 | `sondeo` ausente, null, vacío, de otro tipo o sin nada que se entienda: 23 formas | 10 |
+| x12, x13 | Entradas rotas, repetidas, en otro orden y a miles; contactos negativos, enormes, con decimales y null | 10 |
+| x14 | Un valor de `fallo` que Vör no conoce | 5 |
+| x15 | Doce ataques a la terminal en el motivo, y motivos larguísimos, de doble ancho o vacíos | AC-114 |
+| x16 | El token y las direcciones, metidos en campos de más, no salen en ningún byte | 8 |
+| x17 | Los avisos del sondeo y el de un mensaje ilegible, a la vez en 80 columnas | 6 |
+| r21 | Con el `vanaheimd` del árbol: se para Nornas, vuelve y luego responde 401 | 3, 4, 5, 8 |
+| r22, r23 | Lo mismo si midgard y nidavellir desaparecen y vuelven, y si midgard no estuvo nunca | 2, 4, 6 |
+| e41 a e46 | La tabla de la X1 a mano; los mensajes cumplen el contrato; sin direcciones reales; la lectura de la cabecera acepta nueve buenas y rechaza veintinueve con un defecto | AGENTS.md |
+
+Se mira cada fotograma de cada mensaje, no solo el último. Si un fotograma puede estar a los dos lados de los 60 s, vale cualquiera de los dos, pero entero.
+
+### Decisiones de T-023
+
+Las reglas no lo decían o admitían dos lecturas. **Validadas por Jeremi en CP-2.1 el 2027-01-01:**
+
+1. **Un ping o un DNS sin configurar no cuenta: decide el otro** (q11, e41). Si falta por medir, se espera; en los dos casos, si uno responde, midgard está vivo. Si no
+   se sabe nada de ninguno, la cabecera no afirma nada de midgard y manda el resumen.
+2. **El último contacto** (o12) es, con midgard caído, el más reciente de su ping, su DNS y Nornas: lo último que se supo de la máquina. Con midgard vivo es el de Nornas.
+3. **Un resumen que no cabe en el mensaje** (`resumen_omitido`, con su edad) también es una petición que salió bien (q12).
+4. **La hora es la local del Pi,** la que da `date`. Si el contacto no fue hoy, lleva el día delante: `último contacto 09/03 23:53, hace 12 min` (o11).
+5. **«Hace» no depende del reloj del Pi** (o14). La hora sí: si el reloj salta, se corrige como tarde con el mensaje siguiente. Vör no puede saber que el reloj está mal;
+   tras un corte de luz puede decir una hora falsa hasta que el Pi se ponga en hora (o15).
+6. **«Puede ser la red del Pi» sale solo si tampoco responde nidavellir** (q13). Solo con midgard caído no hay motivo para sospechar de la red.
+7. **Con midgard caído o Yggdrasil sin responder no se escribe el motivo del resumen** (q11): es de un estado que ya no se enseña.
+8. **Un 401 no es una petición que salió bien:** si después cae Nornas, manda el sondeo (y14). A la vuelta puede tardar hasta 10 s en volver a `sin autorización`.
+9. **De qué no se avisa** (q13): del ping de midgard caído con Nornas arriba, porque la lista de la regla 6 no lo incluye, ni de internet si solo falla un destino y el otro
+   no está configurado o no se ha medido.
+10. **Si es Vör quien ve que el resumen es viejo, la causa sale de `fallo`,** distinta en cada valor (y12). Nombra a Nornas, el token o la configuración. Con
+    `fallo` a null, Nornas repite el mismo resumen. El motivo del estado anterior no se escribe (decisión 25 de T-022).
+11. **Si la causa no cabe en 80 columnas,** se ven la edad y al menos sus 20 primeros caracteres, y termina en `…` (y13). Desde 120, las de `vanaheimd` se leen enteras.
+12. **Una entrada del sondeo que no se entiende no se lleva a las demás** (x12), y el mensaje sigue siendo legible.
+13. **Un `fallo` que Vör no conoce cuenta como fallo** (x14), para una sesión abierta que aguanta una actualización.
+14. **Los avisos del sondeo y los de la conexión caben a la vez en 80 columnas** (x17). Para eso se puede acortar el texto de hoy, mientras diga `ilegible`.
+
+### Cambios en las pruebas anteriores
+
+Ninguna prueba de T-020 a T-022 choca con las reglas nuevas: todas mandan un sondeo con todo arriba. El banco (`banco_t020.py`) gana pasos, sin cambiar
+los que había: parar Nornas o hacer que responda otro código, quitar y poner direcciones, responder al ping y al DNS dentro del contenedor, y poner el reloj a una hora.
+`apoyo_t020.py` guarda además esa hora en el resultado.
+
+### Sin fijar y sin prueba
+
+- **Sin fijar:** en qué línea va el último contacto, el orden de los avisos, las palabras de cada causa, qué dice el último contacto con una cifra imposible (solo que no sea
+  negativa) y qué vale si un destino llega repetido con estados distintos.
+- **Un cambio de zona horaria o de hora de verano** con Vör en marcha.
+- **La medianoche con Vör abierto:** el día puede aparecer con el mensaje siguiente, 5 s después.
+- **Un apagado de verdad** de midgard, con sus tiempos, y la consola del Pi se miran a mano.

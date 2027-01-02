@@ -6,6 +6,8 @@ sondeo local (ADR-0006, punto 6, X1 de T-011) y la definición de hecho de T-011
 Las escribió un agente evaluador independiente antes de que existiera ninguna implementación. **El implementador no las
 edita.** Si un oráculo está mal, lo corrige el evaluador y lo valida Jeremi en CP-2.1.
 
+Cómo enseña Vör el sondeo (**AC-121** y **AC-122**) se prueba en [`../US-010/README.md`](../US-010/README.md), «T-023 (HIG-297)».
+
 ## Cómo se ejecutan
 
 Desde la raíz del repositorio, con Python 3.11 o posterior y Docker:

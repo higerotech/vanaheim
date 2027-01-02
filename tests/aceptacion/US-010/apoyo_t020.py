@@ -351,6 +351,7 @@ class Resultado:
         if self.error:
             return
         self.final, self.indiscretas, self.parones = d["final"], d["indiscretas"], d["parones"]
+        self.pared, self.saltos = d["pared"], d["saltos"]
         self.vors = {k: Vor(self, k, v) for k, v in d["vors"].items()}
         self.a = self.vors.get("a")
         self.conexiones = []

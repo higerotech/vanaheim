@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod bloques;
+mod cabecera;
 mod comun;
 mod estado;
 mod fecha;

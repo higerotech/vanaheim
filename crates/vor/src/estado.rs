@@ -2,7 +2,9 @@
 //! sesión abierta aguante una actualización de `vanaheimd`; los que faltan en el resumen llegan como null.
 
 use dominio::estado::EstadoGlobal;
+use dominio::sondeo::Estado;
 use serde::de::{Deserialize, Deserializer, Error, IgnoredAny};
+use serde_json::value::RawValue;
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Mensaje {
@@ -11,11 +13,60 @@ pub struct Mensaje {
     /// La de `vanaheimd`.
     pub version: Texto,
     pub hlidskjalf: Hlidskjalf,
+    #[serde(default, deserialize_with = "sondeo")]
+    pub sondeo: Sondeo,
+}
+
+/// El sondeo local. Lo que no se entiende se descarta, sin que el mensaje deje de ser legible.
+#[derive(Debug, Default)]
+pub struct Sondeo(Vec<Destino>);
+
+#[derive(Debug, serde::Deserialize)]
+struct Destino {
+    destino: String,
+    estado: EstadoDestino,
+    ultimo_contacto_s: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoDestino {
+    Arriba,
+    Caido,
+    Desconocido,
+    SinConfigurar,
+}
+
+impl Sondeo {
+    fn destino(&self, nombre: &str) -> Option<&Destino> {
+        self.0.iter().find(|d| d.destino == nombre)
+    }
+
+    /// `None`: no está configurado. De uno que no viene no se sabe nada.
+    pub fn estado(&self, nombre: &str) -> Option<Estado> {
+        match self.destino(nombre).map(|d| d.estado) {
+            Some(EstadoDestino::SinConfigurar) => None,
+            Some(EstadoDestino::Arriba) => Some(Estado::Arriba),
+            Some(EstadoDestino::Caido) => Some(Estado::Caido),
+            Some(EstadoDestino::Desconocido) | None => Some(Estado::Desconocido),
+        }
+    }
+
+    /// Los segundos desde el último contacto con cualquiera de ellos; `None` si no hubo ninguno.
+    pub fn contacto(&self, nombres: &[&str]) -> Option<f64> {
+        let contactos = nombres
+            .iter()
+            .filter_map(|n| self.destino(n)?.ultimo_contacto_s);
+        contactos.filter(|s| *s >= 0.0).reduce(f64::min)
+    }
 }
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Hlidskjalf {
     pub cabecera: Cabecera,
+    /// Por qué falló la última petición del resumen. Uno que no se conoce también es un fallo.
+    #[serde(default, deserialize_with = "fallo")]
+    pub fallo: Option<String>,
     /// Segundos desde el último resumen bueno.
     pub edad_s: Option<f64>,
     pub resumen: Option<Resumen>,
@@ -231,6 +282,20 @@ fn estado<'de, D: Deserializer<'de>>(d: D) -> Result<Option<EstadoGlobal>, D::Er
         .transpose()
 }
 
+fn fallo<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let crudo = Option::<&RawValue>::deserialize(d)?;
+    Ok(crudo.map(|c| serde_json::from_str(c.get()).unwrap_or_default()))
+}
+
+fn sondeo<'de, D: Deserializer<'de>>(d: D) -> Result<Sondeo, D::Error> {
+    let crudo = <&RawValue>::deserialize(d)?;
+    let destinos: Vec<&RawValue> = serde_json::from_str(crudo.get()).unwrap_or_default();
+    let legibles = destinos
+        .iter()
+        .filter_map(|d| serde_json::from_str(d.get()).ok());
+    Ok(Sondeo(legibles.collect()))
+}
+
 /// `None` si es ilegible.
 pub fn leer(datos: &[u8]) -> Option<Mensaje> {
     let mensaje: Mensaje = serde_json::from_slice(datos).ok()?;
@@ -248,6 +313,27 @@ mod pruebas {
     fn un_mensaje_legible() {
         let m = leer(BUENO.as_bytes()).expect("legible");
         assert!(m.hlidskjalf.cabecera.estado.is_none() && m.hlidskjalf.resumen.is_none());
+    }
+
+    #[test]
+    fn del_sondeo_se_queda_lo_que_se_entiende() {
+        let con = |sondeo: &str| {
+            let texto = BUENO.replacen(r#""nuevo":[{}]"#, &format!(r#""sondeo":{sondeo}"#), 1);
+            leer(texto.as_bytes()).expect("legible").sondeo
+        };
+        let s = con(
+            r#"[5,{"destino":"nornas","estado":"roto"},{"destino":"a","estado":"caido","ultimo_contacto_s":1e999},
+            {"destino":"midgard","estado":"caido","ultimo_contacto_s":9},{"destino":"nidavellir","estado":"sin_configurar"},
+            {"destino":"b","estado":"arriba","ultimo_contacto_s":-1}]"#,
+        );
+        assert_eq!(s.estado("midgard"), Some(Estado::Caido));
+        assert_eq!(s.estado("nornas"), Some(Estado::Desconocido));
+        assert_eq!(s.estado("nidavellir"), None);
+        assert_eq!(s.contacto(&["nornas", "b", "midgard"]), Some(9.0));
+        assert_eq!(s.contacto(&["nornas", "b"]), None);
+        for malo in ["null", "{}", "1e999", r#""x""#] {
+            assert_eq!(con(malo).estado("midgard"), Some(Estado::Desconocido));
+        }
     }
 
     #[test]

@@ -6,5 +6,6 @@
 //! del borde, fuera de este crate.
 #![forbid(unsafe_code)]
 
+pub mod cabecera;
 pub mod estado;
 pub mod sondeo;
