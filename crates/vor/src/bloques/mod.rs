@@ -198,7 +198,7 @@ fn envolver(
 }
 
 /// Como mucho `ancho` columnas de la terminal, donde un carácter puede ocupar dos o ninguna.
-fn recortar(texto: &str, ancho: usize) -> String {
+pub fn recortar(texto: &str, ancho: usize) -> String {
     if Span::raw(texto).width() <= ancho {
         return texto.to_owned();
     }

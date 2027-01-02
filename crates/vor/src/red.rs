@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use ipc::Conexion;
+use time::OffsetDateTime;
 
 use crate::comun::{COMUN, VIGENCIA};
 use crate::estado;
@@ -48,6 +49,8 @@ fn conexion() -> io::Result<std::convert::Infallible> {
         limite = ahora + VIGENCIA;
         COMUN.anotar(|v| {
             v.ultimo = Some((Arc::new(mensaje), ahora));
+            // Sin zona horaria, la UTC.
+            v.hora = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
             v.ilegible = false;
             v.corte = None;
         });

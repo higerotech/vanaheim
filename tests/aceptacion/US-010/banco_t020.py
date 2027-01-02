@@ -198,10 +198,10 @@ class Servidor:
 
 
 class Nornas(http.server.BaseHTTPRequestHandler):
-    cuerpo = b""
+    cuerpo, codigo = b"", 200
 
     def do_GET(self):
-        self.send_response(200)
+        self.send_response(self.codigo)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(self.cuerpo)))
         self.end_headers()
@@ -488,6 +488,7 @@ class Caso:
         self.cerrojo = threading.Lock()
         self.nucleo = None
         self.indiscretas = []  # conexiones a los otros sockets de la carpeta
+        self.pared, self.saltos = time.time(), []  # la hora de pared al empezar, y [cuándo, cuántos segundos] se desplaza la de los Vör
         self.parones = []  # con `pulso`: [desde, hasta] de cada rato en el que el equipo no dejó correr ni al banco
 
     def reloj(self):
@@ -549,8 +550,31 @@ class Caso:
             os.chmod("/etc/vanaheim/" + nombre, modo)
         os.chmod("/etc/vanaheim", 0o755)
         Nornas.cuerpo = de_b64(d["resumen"])
-        servidor = http.server.ThreadingHTTPServer((d["nornas"], d["puerto"]), Nornas)
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.nornas_en_marcha()
+        if d.get("vecinos"):  # T-023: midgard contesta también al ping (lo hace el kernel) y al DNS; los demás vecinos, solo al ping
+            T._ajuste("ping_group_range", "0 2147483647")
+            for x in d["vecinos"]:
+                self.direcciones.poner(x)
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.bind(("0.0.0.0", 53))
+            threading.Thread(target=self._dns, args=(s, d["nornas"]), daemon=True).start()
+
+    def nornas_en_marcha(self):
+        self.nornas = http.server.ThreadingHTTPServer((self.d["nucleo"]["nornas"], self.d["nucleo"]["puerto"]), Nornas)
+        threading.Thread(target=self.nornas.serve_forever, args=(0.05,), daemon=True).start()
+
+    @staticmethod
+    def _dns(s, midgard):
+        while True:
+            q, quien = s.recvfrom(4096)
+            for _origen, _puerto, datos in T.respuestas_dns("normal", q, midgard):
+                s.sendto(datos, quien)
+
+    def desplazar(self, segundos):
+        """La hora de pared que ven los Vör lanzados con `reloj`."""
+        with open(self.fichero_reloj, "r+b") as h:
+            h.write(struct.pack("q", segundos))
+        self.saltos.append([self.reloj(), segundos])
 
     def nucleo_arrancar(self):
         self.nucleo = subprocess.Popen([self.d["nucleo"]["programa"]], env={"PATH": "/usr/bin:/bin"}, user=B.UID, group=B.GID,
@@ -578,8 +602,22 @@ class Caso:
             self.nucleo.kill()
             self.nucleo.wait()
         elif que == "reloj":
-            with open(self.fichero_reloj, "r+b") as h:
-                h.write(struct.pack("q", x["s"]))
+            self.desplazar(x["s"])
+        elif que == "hora":  # la hora de pared pasa a ser esa, en segundos desde 1970
+            self.desplazar(round(x["epoca"] - time.time()))
+        elif que == "nornas":  # deja de escuchar, vuelve, o contesta con otro código
+            Nornas.codigo = x.get("codigo", 200)
+            if x.get("parar"):
+                self.nornas.shutdown()
+                self.nornas.server_close()
+            elif x.get("arrancar"):
+                self.nornas_en_marcha()
+        elif que == "quitar":  # esas direcciones dejan de contestar
+            for ip in x["ips"]:
+                self.direcciones.quitar(ip)
+        elif que == "poner":
+            for ip in x["ips"]:
+                self.direcciones.poner(ip)
         elif que in ("ver", "no_ver"):  # espera a que un texto aparezca o desaparezca
             hasta = time.monotonic() + x["plazo"]
             while True:
@@ -639,6 +677,7 @@ class Caso:
         for h in hilos:
             h.join()
         res = {"final": self.reloj(), "vors": {k: v.volcar() for k, v in self.vors.items()}, "indiscretas": self.indiscretas, "parones": self.parones,
+               "pared": self.pared, "saltos": self.saltos,
                "servidores": [{"t": s.t, "conexiones": [c.volcar() for c in s.conexiones]} for s in self.servidores]}
         if self.nucleo:
             self.nucleo.kill()
